@@ -31,6 +31,8 @@ let ready: Promise<void> | null = null;
 let audio: AudioContext | null = null;
 let playing: AudioBufferSourceNode[] = [];
 let playUntil = 0;
+/** Куски речи включаются строго по очереди. */
+let order: Promise<void> = Promise.resolve();
 let phrase = 0;
 let loading: Promise<void> | null = null;
 
@@ -51,9 +53,13 @@ function silence(): void {
   tell({ type: "stop" });
 }
 
-function play(samples: Float32Array<ArrayBuffer>, rate: number): void {
-  // Звук ещё не разрешён нажатием: старую фразу потом говорить незачем.
-  if (audio?.state !== "running") return;
+const audible = () => audio?.state === "running";
+const resume = () => audio?.resume().catch(() => undefined);
+
+async function play(id: number, samples: Float32Array<ArrayBuffer>, rate: number): Promise<void> {
+  // Safari иногда сам приостанавливает звук. До первого нажатия возобновить нельзя, и старую фразу говорить незачем.
+  if (!audible()) await Promise.race([resume(), new Promise((resolve) => setTimeout(resolve, 300))]);
+  if (!audio || !audible() || id !== phrase) return;
   const buffer = audio.createBuffer(1, samples.length, rate);
   buffer.copyToChannel(samples, 0);
   const source = audio.createBufferSource();
@@ -82,7 +88,7 @@ export const useVoice = create<VoiceState>((set, get) => {
         if (data.type === "progress") {
           if (get().progress !== null) set({ progress: data.loaded / data.total });
         } else if (data.type === "sound") {
-          if (data.id === phrase) play(data.samples, data.rate);
+          order = order.then(() => play(data.id, data.samples, data.rate));
         } else {
           localStorage.removeItem(TRIES);
           if (data.type === "ready") return resolve();
@@ -162,8 +168,13 @@ export const useVoice = create<VoiceState>((set, get) => {
     stop: () => silence(),
     unlock() {
       const { voice, error } = get();
-      audio ??= new AudioContext();
-      if (audio.state !== "running") void audio.resume();
+      if (!audio) {
+        audio = new AudioContext();
+        audio.onstatechange = () => {
+          if (playing.length && !audible()) void resume();
+        };
+      }
+      if (!audible()) void resume();
       if (!voice || error) return false;
       // Иначе на iPhone голос молчит, когда включён беззвучный режим.
       const session = (navigator as { audioSession?: { type: string } }).audioSession;
