@@ -1,4 +1,4 @@
-:HL["/chess-coach/_next/static/chunks/26ueqmg70pdaf.css","style"]
+:HL["/chess-coach/_next/static/chunks/3luitbeb-ns2_.css","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"/_not-found","h":96,"c":"$Q2"}]]
-0:{"b":"rxsLpRle7-xG9oGY5150h","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"gchOsf7lkcaQLw9KGtvJp","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
