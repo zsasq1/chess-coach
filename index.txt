@@ -1,29 +1,30 @@
 1:"$Sreact.fragment"
-2:"/chess-coach/_next/static/chunks/15ux8serqrqht.js"
-3:I[59665,["$2"],"AppShell"]
-4:I[39756,["$2"],"default"]
-5:I[37457,["$2"],"default"]
-6:I[22016,["$2"],""]
-8:"/chess-coach/_next/static/chunks/17xtuuvc-g_rq.js"
-9:"/chess-coach/_next/static/chunks/20tcp0qlb8udc.js"
-a:"/chess-coach/_next/static/chunks/3xb61xaundvwg.js"
-b:"/chess-coach/_next/static/chunks/2hdau1r-6c01d.js"
-c:"/chess-coach/_next/static/chunks/13yv5q10sveth.js"
-d:"/chess-coach/_next/static/chunks/2i2g1dnav8mph.js"
-e:I[13999,["$2","$8","$9","$a","$b","$c","$d"],"PlayScreen"]
-f:I[97367,["$2"],"OutletBoundary"]
-10:"$Sreact.suspense"
-12:"ViewportBoundary"
-13:I[97367,["$2"],"$12"]
-15:"MetadataBoundary"
-16:I[97367,["$2"],"$15"]
-18:I[68027,["$2"],"default",1]
-:HL["/chess-coach/_next/static/chunks/36p6k3pk9fazg.css","style"]
+2:"/chess-coach/_next/static/chunks/1orzuw2h-s418.js"
+3:"/chess-coach/_next/static/chunks/42-gduziakya_.js"
+4:I[59665,["$2","$3"],"AppShell"]
+5:I[39756,["$2","$3"],"default"]
+6:I[37457,["$2","$3"],"default"]
+7:I[22016,["$2","$3"],""]
+9:"/chess-coach/_next/static/chunks/17xtuuvc-g_rq.js"
+a:"/chess-coach/_next/static/chunks/31rr84ypwqwty.js"
+b:"/chess-coach/_next/static/chunks/3xb61xaundvwg.js"
+c:"/chess-coach/_next/static/chunks/2hdau1r-6c01d.js"
+d:"/chess-coach/_next/static/chunks/25mywg5pbic1q.js"
+e:"/chess-coach/_next/static/chunks/2i2g1dnav8mph.js"
+f:I[13999,["$2","$3","$9","$a","$b","$c","$d","$e"],"PlayScreen"]
+10:I[97367,["$2","$3"],"OutletBoundary"]
+11:"$Sreact.suspense"
+13:"ViewportBoundary"
+14:I[97367,["$2","$3"],"$13"]
+16:"MetadataBoundary"
+17:I[97367,["$2","$3"],"$16"]
+19:I[68027,["$2","$3"],"default",1]
+:HL["/chess-coach/_next/static/chunks/174mmmmr5vd46.css","style"]
 :HL["/chess-coach/_next/static/media/e0d4ce99e5a5209f-s.p.1jwcpm6w583_v.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/chess-coach/_next/static/media/e93dad723b20f1c1-s.p.3psl0_mnhzy2y.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
-7:[["children",{"s":"__PAGE__","h":512,"d":{"r":["$","$1","c",{"children":[["$","$Le",null,{}],[["$","script","script-0",{"src":"/chess-coach/_next/static/chunks/17xtuuvc-g_rq.js","async":true,"nonce":"$undefined"}],["$","script","script-1",{"src":"/chess-coach/_next/static/chunks/20tcp0qlb8udc.js","async":true,"nonce":"$undefined"}],["$","script","script-2",{"src":"/chess-coach/_next/static/chunks/3xb61xaundvwg.js","async":true,"nonce":"$undefined"}],["$","script","script-3",{"src":"/chess-coach/_next/static/chunks/2hdau1r-6c01d.js","async":true,"nonce":"$undefined"}],["$","script","script-4",{"src":"/chess-coach/_next/static/chunks/13yv5q10sveth.js","async":true,"nonce":"$undefined"}],["$","script","script-5",{"src":"/chess-coach/_next/static/chunks/2i2g1dnav8mph.js","async":true,"nonce":"$undefined"}]],["$","$Lf",null,{"children":["$","$10",null,{"name":"Next.MetadataOutlet","children":"$@11"}]}]]}],"p":false,"v":null}}]]
-0:{"P":null,"c":["",""],"q":"","i":false,"t":{"t":{"s":"","h":528,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/chess-coach/_next/static/chunks/36p6k3pk9fazg.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}],["$","script","script-0",{"src":"/chess-coach/_next/static/chunks/15ux8serqrqht.js","async":true,"nonce":"$undefined"}]],["$","html",null,{"lang":"ru","className":"XGY9ya_variable","children":["$","body",null,{"children":["$","$L3",null,{"children":["$","$L4",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L5",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":[["$","div",null,{"className":"mx-auto max-w-6xl p-4 wide:px-8 wide:py-7","children":["$undefined",["$","div",null,{"className":"mb-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1","children":[["$","h1",null,{"className":"text-3xl font-extrabold wide:text-4xl","children":"Такой страницы нет"}],"$undefined"]}],["$","$L6",null,{"href":"/","className":"btn btn-go","children":"Вернуться к игре"}]]}],[]],"forbidden":"$undefined","unauthorized":"$undefined"}]}]}]}]]}],"p":false,"v":null},"c":"$Q7"},"h":{"r":["$","$1","h",{"children":[null,["$","$L13",null,{"children":"$L14"}],["$","$L16",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$10",null,{"name":"Next.Metadata","children":"$L17"}]}],null]}],["$","meta",null,{"name":"next-size-adjust","content":""}]]}],"p":false,"v":null}},"m":"$undefined","G":["$18",[["$","link","0",{"rel":"stylesheet","href":"/chess-coach/_next/static/chunks/36p6k3pk9fazg.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}]]],"S":true,"r":"$undefined","s":"$undefined","a":"$undefined","p":"$undefined","d":"$undefined","b":"Mtg6rCM5qbm5NJT9NPKI2"}
-14:[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1, viewport-fit=cover"}],["$","meta","2",{"name":"theme-color","content":"#282725"}]]
-19:I[27201,["$2"],"IconMark"]
-11:null
-17:[["$","title","0",{"children":"Мой шахматный тренер"}],["$","meta","1",{"name":"description","content":"Партии с личным тренером, разбор ошибок, задачи, уроки и дебюты"}],["$","link","2",{"rel":"manifest","href":"/chess-coach/manifest.webmanifest","crossOrigin":"$undefined"}],["$","meta","3",{"name":"robots","content":"noindex, nofollow"}],["$","meta","4",{"name":"mobile-web-app-capable","content":"yes"}],["$","meta","5",{"name":"apple-mobile-web-app-title","content":"Тренер"}],["$","meta","6",{"name":"apple-mobile-web-app-status-bar-style","content":"black-translucent"}],["$","link","7",{"rel":"icon","href":"/chess-coach/icon.png?icon.1e4jv9aq_61w0.png","sizes":"96x96","type":"image/png"}],["$","link","8",{"rel":"apple-touch-icon","href":"/chess-coach/apple-icon.png?apple-icon.12i0su-kuzelo.png","sizes":"180x180","type":"image/png"}],["$","$L19","9",{}]]
+8:[["children",{"s":"__PAGE__","h":512,"d":{"r":["$","$1","c",{"children":[["$","$Lf",null,{}],[["$","script","script-0",{"src":"/chess-coach/_next/static/chunks/17xtuuvc-g_rq.js","async":true,"nonce":"$undefined"}],["$","script","script-1",{"src":"/chess-coach/_next/static/chunks/31rr84ypwqwty.js","async":true,"nonce":"$undefined"}],["$","script","script-2",{"src":"/chess-coach/_next/static/chunks/3xb61xaundvwg.js","async":true,"nonce":"$undefined"}],["$","script","script-3",{"src":"/chess-coach/_next/static/chunks/2hdau1r-6c01d.js","async":true,"nonce":"$undefined"}],["$","script","script-4",{"src":"/chess-coach/_next/static/chunks/25mywg5pbic1q.js","async":true,"nonce":"$undefined"}],["$","script","script-5",{"src":"/chess-coach/_next/static/chunks/2i2g1dnav8mph.js","async":true,"nonce":"$undefined"}]],["$","$L10",null,{"children":["$","$11",null,{"name":"Next.MetadataOutlet","children":"$@12"}]}]]}],"p":false,"v":null}}]]
+0:{"P":null,"c":["",""],"q":"","i":false,"t":{"t":{"s":"","h":528,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/chess-coach/_next/static/chunks/174mmmmr5vd46.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}],["$","script","script-0",{"src":"/chess-coach/_next/static/chunks/1orzuw2h-s418.js","async":true,"nonce":"$undefined"}],["$","script","script-1",{"src":"/chess-coach/_next/static/chunks/42-gduziakya_.js","async":true,"nonce":"$undefined"}]],["$","html",null,{"lang":"ru","className":"XGY9ya_variable","children":["$","body",null,{"children":["$","$L4",null,{"children":["$","$L5",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L6",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":[["$","div",null,{"className":"mx-auto max-w-6xl p-4 wide:px-8 wide:py-7","children":["$undefined",["$","div",null,{"className":"mb-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1","children":[["$","h1",null,{"className":"text-3xl font-extrabold wide:text-4xl","children":"Такой страницы нет"}],"$undefined"]}],["$","$L7",null,{"href":"/","className":"btn btn-go","children":"Вернуться к игре"}]]}],[]],"forbidden":"$undefined","unauthorized":"$undefined"}]}]}]}]]}],"p":false,"v":null},"c":"$Q8"},"h":{"r":["$","$1","h",{"children":[null,["$","$L14",null,{"children":"$L15"}],["$","$L17",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$11",null,{"name":"Next.Metadata","children":"$L18"}]}],null]}],["$","meta",null,{"name":"next-size-adjust","content":""}]]}],"p":false,"v":null}},"m":"$undefined","G":["$19",[["$","link","0",{"rel":"stylesheet","href":"/chess-coach/_next/static/chunks/174mmmmr5vd46.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}]]],"S":true,"r":"$undefined","s":"$undefined","a":"$undefined","p":"$undefined","d":"$undefined","b":"HttTLRqKM-DtYOlAPTEzM"}
+15:[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1, viewport-fit=cover"}],["$","meta","2",{"name":"theme-color","content":"#282725"}]]
+1a:I[27201,["$2","$3"],"IconMark"]
+12:null
+18:[["$","title","0",{"children":"Мой шахматный тренер"}],["$","meta","1",{"name":"description","content":"Партии с личным тренером, разбор ошибок, задачи, уроки и дебюты"}],["$","link","2",{"rel":"manifest","href":"/chess-coach/manifest.webmanifest","crossOrigin":"$undefined"}],["$","meta","3",{"name":"robots","content":"noindex, nofollow"}],["$","meta","4",{"name":"mobile-web-app-capable","content":"yes"}],["$","meta","5",{"name":"apple-mobile-web-app-title","content":"Тренер"}],["$","meta","6",{"name":"apple-mobile-web-app-status-bar-style","content":"black-translucent"}],["$","link","7",{"rel":"icon","href":"/chess-coach/icon.png?icon.1e4jv9aq_61w0.png","sizes":"96x96","type":"image/png"}],["$","link","8",{"rel":"apple-touch-icon","href":"/chess-coach/apple-icon.png?apple-icon.12i0su-kuzelo.png","sizes":"180x180","type":"image/png"}],["$","$L1a","9",{}]]
