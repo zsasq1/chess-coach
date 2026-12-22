@@ -1,26 +1,218 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: var(--font-golos), system-ui, sans-serif;
+
+  --color-ground: #282725;
+  --color-panel: #1f1e1c;
+  --color-raised: #3b3936;
+  --color-line: #4a4844;
+  --color-ink: #f2f1ee;
+  --color-muted: #aeaba4;
+
+  --color-board-light: #c6c6c0;
+  --color-board-dark: #4a4948;
+
+  --color-go: #83bd62;
+  --color-go-edge: #54853c;
+  --color-go-ink: #11200b;
+  --color-brass: #e6b04a;
+  --color-alarm: #e2614b;
+
+  --color-paper: #fbfaf4;
+  --color-paper-ink: #272523;
+
+  --breakpoint-wide: 62rem;
+}
+
+/* Высокий экран телефона: хватает места на шапку. */
+@custom-variant tall (@media (min-height: 46rem));
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: dark;
+  /* Высота шапки и нижней навигации на телефоне. */
+  --tabbar: calc(3.75rem + env(safe-area-inset-bottom));
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* Во время партии на телефоне вместо разделов внизу кнопки партии. */
+@media (width < 62rem) {
+  body:has([data-game]) {
+    --tabbar: 0px;
+  }
+  body:has([data-game]) [data-tabs] {
+    display: none;
   }
 }
 
+html {
+  background: var(--color-ground);
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-ground);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-brass);
+  outline-offset: 2px;
+}
+
+@layer components {
+  /* Кнопка с нижней гранью: нажимается как кнопка шахматных часов. */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0.5rem 1rem;
+    border-radius: 0.5rem;
+    background: var(--color-raised);
+    color: var(--color-ink);
+    font-weight: 600;
+    line-height: 1.2;
+    box-shadow: inset 0 -3px 0 rgb(0 0 0 / 0.28);
+    transition: translate 80ms, filter 120ms;
+    cursor: pointer;
+    user-select: none;
+  }
+  .btn:hover:not(:disabled) {
+    filter: brightness(1.1);
+  }
+  .btn:active:not(:disabled) {
+    translate: 0 2px;
+    box-shadow: inset 0 -1px 0 rgb(0 0 0 / 0.28);
+  }
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .btn-go {
+    background: var(--color-go);
+    color: var(--color-go-ink);
+    box-shadow: inset 0 -4px 0 var(--color-go-edge);
+    font-weight: 700;
+  }
+  .btn-go:active:not(:disabled) {
+    box-shadow: inset 0 -1px 0 var(--color-go-edge);
+  }
+  .field {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.5rem 0.875rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--color-line);
+    background: var(--color-ground);
+    color: var(--color-ink);
+    /* Меньше 16px Safari на iPhone увеличивает страницу при вводе. */
+    font-size: 1rem;
+  }
+  .field::placeholder {
+    color: var(--color-muted);
+  }
+}
+
+.range {
+  appearance: none;
+  width: 100%;
+  height: 1.75rem;
+  background: transparent;
+  cursor: pointer;
+}
+.range::-webkit-slider-runnable-track {
+  height: 0.5rem;
+  border-radius: 1rem;
+  background: linear-gradient(to right, var(--color-go) var(--fill, 0%), var(--color-raised) var(--fill, 0%));
+}
+.range::-moz-range-track {
+  height: 0.5rem;
+  border-radius: 1rem;
+  background: linear-gradient(to right, var(--color-go) var(--fill, 0%), var(--color-raised) var(--fill, 0%));
+}
+.range::-webkit-slider-thumb {
+  appearance: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-top: -0.5rem;
+  border-radius: 50%;
+  background: var(--color-paper);
+  box-shadow: 0 2px 4px rgb(0 0 0 / 0.4);
+}
+.range::-moz-range-thumb {
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-paper);
+}
+
+/* Тень у нижнего края видна, только пока текст не дочитан. */
+.scroll-cue {
+  background:
+    linear-gradient(transparent, var(--color-paper) 70%) 0 100% / 100% 2.5rem no-repeat local,
+    linear-gradient(transparent, rgb(39 37 35 / 0.32)) 0 100% / 100% 0.75rem no-repeat scroll;
+}
+
+@keyframes typing {
+  0%,
+  60%,
+  100% {
+    opacity: 0.25;
+  }
+  30% {
+    opacity: 1;
+  }
+}
+@keyframes badge {
+  from {
+    scale: 0.3;
+    opacity: 0;
+  }
+}
+@keyframes blink {
+  0%,
+  94%,
+  100% {
+    scale: 1 1;
+  }
+  97% {
+    scale: 1 0.1;
+  }
+}
+.typing-dot {
+  animation: typing 1.2s infinite;
+}
+.badge-pop {
+  animation: badge 180ms cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.coach-eyes {
+  animation: blink 5s infinite;
+  transform-origin: center;
+  transform-box: fill-box;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

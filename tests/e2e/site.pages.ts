@@ -1,0 +1,105 @@
+import { expect, test, type Page } from "@playwright/test";
+import { askCoach, bubble, fen, move, myTurn, resign } from "./helpers";
+
+/** Вместо настоящего DeepSeek отвечает имитация; ключ «плохой» он не принимает. */
+async function fakeDeepSeek(page: Page): Promise<void> {
+  await page.route("https://api.deepseek.com/**", async (route) => {
+    const request = route.request();
+    const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" };
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+    if (request.headers().authorization !== "Bearer sk-good-key-123") {
+      return route.fulfill({ status: 401, headers, json: { error: { message: "bad key" } } });
+    }
+    if (request.url().endsWith("/models")) return route.fulfill({ headers, json: { object: "list", data: [] } });
+    const answer = await fetch(process.env.FAKE_URL!, { method: "POST", body: request.postData() });
+    await route.fulfill({
+      status: answer.status,
+      headers: { ...headers, "Content-Type": answer.headers.get("content-type")! },
+      body: Buffer.from(await answer.arrayBuffer()),
+    });
+  });
+}
+
+test("партия без сервера: игра, сохранение, сдача, разбор, счёт", async ({ page }) => {
+  const problems: string[] = [];
+  page.on("pageerror", (error) => problems.push(error.message));
+  page.on("response", (response) => {
+    if (response.status() >= 400) problems.push(`${response.status()} ${response.url()}`);
+  });
+  await page.goto("./");
+  await page.getByRole("button", { name: "Начать партию" }).click();
+  await myTurn(page);
+  await move(page, "e2", "e4");
+  await expect(page.getByTestId("board")).not.toHaveAttribute("data-fen", /PPPPPPPP/);
+  await myTurn(page);
+  await expect(bubble(page)).toContainText(/Мой ответ: /);
+
+  const position = await fen(page);
+  await page.waitForTimeout(400);
+  await page.reload();
+  await myTurn(page);
+  expect(await fen(page)).toBe(position);
+
+  await resign(page);
+  await page.getByRole("link", { name: "Разобрать партию" }).click();
+  await expect(page.getByRole("heading", { name: "Разбор партии" })).toBeVisible();
+  await expect(bubble(page)).toContainText("Серьёзных ошибок не было");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Ходы" })).toBeVisible();
+
+  await page.goto("./games/");
+  await expect(page.getByText("Поражение")).toBeVisible();
+  await page.goto("./");
+  await page.getByRole("button", { name: "Начать партию" }).click();
+  await expect(page.getByTitle("Счёт всех партий").first()).toContainText("1.0");
+  expect(problems).toEqual([]);
+});
+
+test("ключ DeepSeek: неверный не принимается, с верным тренер говорит и отвечает", async ({ page }) => {
+  await fakeDeepSeek(page);
+  await page.goto("./settings/");
+  await page.getByLabel("Ключ DeepSeek").fill("sk-wrong-key-123");
+  await page.getByRole("button", { name: "Подключить" }).click();
+  await expect(page.getByText("Ключ DeepSeek не подходит")).toBeVisible();
+  await page.getByLabel("Ключ DeepSeek").fill("sk-good-key-123");
+  await page.getByRole("button", { name: "Подключить" }).click();
+  await expect(page.getByText("DeepSeek подключён")).toBeVisible();
+
+  await page.goto("./");
+  await page.getByRole("button", { name: "Начать партию" }).click();
+  await myTurn(page);
+  await move(page, "e2", "e4");
+  await expect(bubble(page)).toContainText("Живой тренер: хороший ход");
+  await myTurn(page);
+  await askCoach(page, "Почему не конь c3?");
+  await expect(bubble(page)).toContainText("Конь c3 — отличная мысль");
+
+  await page.goto("./settings/");
+  await expect(page.getByText(/потрачено примерно/)).toBeVisible();
+  await page.getByRole("button", { name: "Убрать ключ" }).click();
+  await expect(page.getByLabel("Ключ DeepSeek")).toBeVisible();
+});
+
+test("уроки, дебюты и настройки сохраняются в браузере", async ({ page }) => {
+  await page.goto("./lessons/");
+  await page.getByRole("link", { name: /Вилка/ }).click();
+  await page.getByRole("button", { name: "Решать задачи" }).click();
+  await expect(page.getByTestId("board")).toHaveAttribute("data-fen", / w /);
+  await move(page, "b3", "e6", "puzzle");
+  await expect(page.getByTestId("board")).toHaveAttribute("data-fen", /^2r2k2.* w /);
+  await move(page, "e6", "c8", "puzzle");
+  await expect(bubble(page)).toContainText("Верно!");
+  await page.goto("./lessons/");
+  await expect(page.getByText("Решено: 1")).toBeVisible();
+
+  await page.goto("./openings/italian/");
+  await move(page, "e2", "e4", "opening");
+  await expect(page.getByTestId("board")).toHaveAttribute("data-fen", /4P3/);
+
+  await page.goto("./settings/");
+  await page.getByLabel("Имя тренера").fill("Борисыч");
+  await page.getByLabel("Имя тренера").blur();
+  await page.waitForTimeout(400);
+  await page.reload();
+  await expect(page.getByLabel("Имя тренера")).toHaveValue("Борисыч");
+});

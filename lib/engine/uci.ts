@@ -1,0 +1,139 @@
+import type { Score } from "./score";
+
+export type EngineLine = Score & { depth: number; pv: string[] };
+export type Analysis = { fen: string; best: string | null; lines: EngineLine[] };
+
+export type SearchOptions = {
+  multiPv?: number;
+  depth?: number;
+  /** Ограничение по времени в миллисекундах. */
+  movetime?: number;
+  /** Ограничить силу игры (1320…3190). */
+  elo?: number;
+  signal?: AbortSignal;
+};
+
+export interface EngineTransport {
+  send(command: string): void;
+  onLine(listener: (line: string) => void): void;
+  onError(listener: (error: Error) => void): void;
+  close(): void;
+}
+
+type Job = {
+  fen: string;
+  options: SearchOptions;
+  lines: Map<number, EngineLine>;
+  resolve: (analysis: Analysis) => void;
+  reject: (error: Error) => void;
+};
+
+export class AbortedError extends Error {
+  name = "AbortError";
+}
+
+export function parseInfo(line: string): (EngineLine & { index: number }) | null {
+  if (!line.startsWith("info ") || !line.includes(" pv ") || /\b(lower|upper)bound\b/.test(line)) return null;
+  const depth = /\bdepth (\d+)/.exec(line);
+  const score = /\bscore (cp|mate) (-?\d+)/.exec(line);
+  if (!depth || !score) return null;
+  const value = Number(score[2]);
+  return {
+    index: Number(/\bmultipv (\d+)/.exec(line)?.[1] ?? 1),
+    depth: Number(depth[1]),
+    cp: score[1] === "cp" ? value : null,
+    mate: score[1] === "mate" ? value : null,
+    pv: line.slice(line.indexOf(" pv ") + 4).trim().split(/\s+/),
+  };
+}
+
+/** Один движок, одна очередь: запросы выполняются по порядку, устаревшие можно отменить. */
+export class UciEngine {
+  private queue: Job[] = [];
+  private current: Job | null = null;
+  private failure: Error | null = null;
+  private options = new Map<string, string>();
+
+  constructor(private transport: EngineTransport) {
+    transport.onLine((line) => this.handle(line));
+    transport.onError((error) => this.fail(error));
+    transport.send("uci");
+    this.setOption("Hash", "16");
+  }
+
+  analyse(fen: string, options: SearchOptions = {}): Promise<Analysis> {
+    return new Promise((resolve, reject) => {
+      if (this.failure) return reject(this.failure);
+      if (options.signal?.aborted) return reject(new AbortedError("Анализ отменён"));
+      const job: Job = { fen, options, lines: new Map(), resolve, reject };
+      options.signal?.addEventListener("abort", () => this.abort(job), { once: true });
+      this.queue.push(job);
+      this.next();
+    });
+  }
+
+  close(): void {
+    this.fail(new AbortedError("Движок остановлен"));
+    this.transport.close();
+  }
+
+  private setOption(name: string, value: string): void {
+    if (this.options.get(name) === value) return;
+    this.options.set(name, value);
+    this.transport.send(`setoption name ${name} value ${value}`);
+  }
+
+  private abort(job: Job): void {
+    if (this.current === job) {
+      this.transport.send("stop");
+    } else {
+      const index = this.queue.indexOf(job);
+      if (index === -1) return;
+      this.queue.splice(index, 1);
+    }
+    job.reject(new AbortedError("Анализ отменён"));
+  }
+
+  private next(): void {
+    if (this.current) return;
+    const job = this.queue.shift();
+    if (!job) return;
+    this.current = job;
+    const { multiPv = 1, depth, movetime, elo } = job.options;
+    this.setOption("MultiPV", String(multiPv));
+    this.setOption("UCI_LimitStrength", elo ? "true" : "false");
+    if (elo) this.setOption("UCI_Elo", String(elo));
+    this.transport.send(`position fen ${job.fen}`);
+    const limits = [depth && `depth ${depth}`, movetime && `movetime ${movetime}`].filter(Boolean).join(" ");
+    this.transport.send(`go ${limits || "depth 12"}`);
+  }
+
+  private handle(line: string): void {
+    const job = this.current;
+    if (!job) return;
+    if (line.startsWith("bestmove")) {
+      const best = line.split(/\s+/)[1];
+      this.current = null;
+      job.resolve({
+        fen: job.fen,
+        best: best && best !== "(none)" ? best : null,
+        lines: [...job.lines.entries()].sort(([a], [b]) => a - b).map(([, value]) => value),
+      });
+      this.next();
+      return;
+    }
+    const info = parseInfo(line);
+    if (info) {
+      const { index, ...rest } = info;
+      job.lines.set(index, rest);
+    }
+  }
+
+  private fail(error: Error): void {
+    this.failure = error;
+    this.current?.reject(error);
+    this.queue.forEach((job) => job.reject(error));
+    this.current = null;
+    this.queue = [];
+  }
+}

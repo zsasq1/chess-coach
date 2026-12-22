@@ -1,0 +1,598 @@
+import { Chess, DEFAULT_POSITION, type Color, type Move } from "chess.js";
+import { create } from "zustand";
+import { lineToMoves, moveFromUci, parseUci, spokenMove, toUci, tryMove } from "../chess/notation";
+import { loadBook, openingOf } from "../chess/openings";
+import { moveMotifs } from "../chess/tactics";
+import { api, apiFetch, ApiError } from "../client";
+import {
+  buildFacts,
+  describeThreat,
+  evaluationWords,
+  explainMistake,
+  moveNotes,
+  threatPosition,
+  type SquareArrow,
+  type Threat,
+  type TurnFacts,
+} from "../coach/facts";
+import { buildHints, type Hint } from "../coach/hints";
+import { analyseArgs, type ChatEvent, type ChatRequest } from "../coach/schema";
+import { outcomeComment, templateComment, type GameOutcome } from "../coach/templates";
+import { mentions, normalizeText, possibleMentions } from "../coach/validate";
+import { getEngine, resetEngine } from "../engine/browser";
+import { isBad } from "../engine/classify";
+import { chooseOpponentMove } from "../engine/opponent";
+import { expectedPoints, flipScore, formatScore, gameAccuracy } from "../engine/score";
+import type { Analysis } from "../engine/uci";
+import { speak, stopSpeaking } from "../voice";
+import { judgeMove, THINK, type Judgement } from "./judge";
+import { useSettings } from "./settings";
+import type { ChatMessage, MoveRecord, SavedGame } from "./types";
+
+export type Phase = "loading" | "setup" | "player" | "judging" | "mistake" | "coach" | "over";
+
+type GameState = {
+  phase: Phase;
+  id: string;
+  playerColor: Color;
+  level: number;
+  startFen: string;
+  moves: MoveRecord[];
+  chat: ChatMessage[];
+  outcome: GameOutcome | null;
+  reason: string | null;
+  opening: string | null;
+  /** Тренер готовит реплику. */
+  typing: boolean;
+  /** Тренер отвечает на вопрос в чате. */
+  answering: boolean;
+  arrows: SquareArrow[];
+  hintSquare: string | null;
+  hintStep: number;
+  problem: string | null;
+  saveProblem: string | null;
+
+  init(): Promise<void>;
+  start(options: { color: Color; level: number; startFen?: string }): void;
+  play(from: string, to: string, promotion?: string): boolean;
+  takeBack(): void;
+  playOn(): void;
+  hint(): Promise<void>;
+  ask(question: string): Promise<void>;
+  resign(): void;
+  leave(): void;
+  recover(): void;
+};
+
+type Snapshot = Pick<GameState, "startFen" | "moves" | "playerColor">;
+
+export const currentFen = (game: Pick<GameState, "startFen" | "moves">): string =>
+  game.moves.at(-1)?.fen ?? game.startFen;
+
+const fenAt = (game: Snapshot, index: number): string => (index < 0 ? game.startFen : game.moves[index].fen);
+
+/** Полная партия с историей: нужна для троекратного повторения. */
+export function replay(game: Snapshot): Chess {
+  const chess = new Chess(game.startFen);
+  for (const move of game.moves) chess.move(parseUci(move.uci));
+  return chess;
+}
+
+function finished(chess: Chess, playerColor: Color): { outcome: GameOutcome; reason: string } | null {
+  if (!chess.isGameOver()) return null;
+  if (chess.isCheckmate()) return { outcome: chess.turn() === playerColor ? "loss" : "win", reason: "Мат." };
+  if (chess.isStalemate()) return { outcome: "draw", reason: "Пат: ходов нет, но шаха тоже нет." };
+  if (chess.isThreefoldRepetition()) return { outcome: "draw", reason: "Позиция повторилась три раза." };
+  if (chess.isInsufficientMaterial()) return { outcome: "draw", reason: "Фигур не хватает, чтобы поставить мат." };
+  return { outcome: "draw", reason: "Пятьдесят ходов без взятий и ходов пешками." };
+}
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const isAbort = (error: unknown): boolean => (error as Error)?.name === "AbortError";
+const messageId = (): string => crypto.randomUUID().slice(0, 12);
+
+export const useGame = create<GameState>((set, get) => {
+  /** Отменяет всё, что относится к прошлому ходу: анализ, ответ, реплику. */
+  let turn = new AbortController();
+  let talk: AbortController | null = null;
+  const thinking = new Map<string, Promise<Analysis>>();
+  let saving: Promise<unknown> = Promise.resolve();
+
+  function newTurn(): AbortSignal {
+    turn.abort();
+    turn = new AbortController();
+    return turn.signal;
+  }
+
+  /** Анализ позиции игрока идёт заранее и хранится, чтобы оценка появлялась мгновенно. */
+  function think(fen: string): Promise<Analysis> {
+    let analysis = thinking.get(fen);
+    if (!analysis) {
+      analysis = getEngine().analyse(fen, THINK);
+      analysis.catch(() => thinking.delete(fen));
+      thinking.set(fen, analysis);
+      if (thinking.size > 12) thinking.delete(thinking.keys().next().value!);
+    }
+    return analysis;
+  }
+
+  function guard(signal: AbortSignal, work: Promise<void>): void {
+    work.catch((error: unknown) => {
+      if (signal.aborted || isAbort(error)) return;
+      console.error(error);
+      set({ problem: "Шахматный движок остановился. Нажми «Продолжить», и партия пойдёт дальше.", typing: false });
+    });
+  }
+
+  function save(): void {
+    const { id, playerColor, level, startFen, moves, chat, outcome, reason, opening, phase } = get();
+    if (!id || phase === "setup" || phase === "loading") return;
+    const losses = moves.filter((move) => move.by === "player").map((move) => move.loss ?? 0);
+    const body: Omit<SavedGame, "id" | "summary"> = {
+      playerColor, level, startFen, moves, outcome, reason, opening,
+      chat: chat.slice(-80),
+      accuracy: gameAccuracy(losses),
+    };
+    saving = saving
+      .then(() => api(`/api/games/${id}`, { method: "PUT", json: body }))
+      .then(() => set({ saveProblem: null }))
+      .catch((error: Error) => set({ saveProblem: `Партия пока не сохранена. ${error.message}` }));
+  }
+
+  function say(text: string, extra: Partial<ChatMessage> = {}): void {
+    const message: ChatMessage = { id: messageId(), from: "coach", text, ...extra };
+    set((state) => ({ chat: [...state.chat, message], typing: false }));
+    if (useSettings.getState().voice) speak(text);
+  }
+
+  async function comment(facts: TurnFacts, fens: string[], mood: ChatMessage["mood"], signal: AbortSignal, arrows: SquareArrow[]): Promise<void> {
+    set({ typing: true, arrows });
+    let text: string | null = null;
+    try {
+      const recent = get().chat.filter((m) => m.from === "coach").slice(-2).map((m) => m.text.slice(0, 500));
+      const reply = await api<{ text: string | null }>("/api/coach/move", {
+        json: { facts, fens, recent },
+        signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+      });
+      text = reply.text;
+    } catch (error) {
+      if (signal.aborted) return;
+      if (!(error instanceof ApiError) && !(error instanceof DOMException)) console.error(error);
+    }
+    if (signal.aborted) return;
+    say(text ?? templateComment(facts), { mood, arrows });
+    save();
+  }
+
+  function finish(result: { outcome: GameOutcome; reason: string }): void {
+    set({ phase: "over", outcome: result.outcome, reason: result.reason, arrows: [], typing: false });
+    say(outcomeComment(result.outcome, result.reason), { mood: result.outcome === "loss" ? "calm" : "happy" });
+    save();
+  }
+
+  async function updateOpening(): Promise<void> {
+    const book = await loadBook();
+    const { startFen, moves } = get();
+    const opening = openingOf(book, [startFen, ...moves.map((move) => move.fen)]);
+    if (opening) set({ opening });
+  }
+
+  function setLastMove(patch: Partial<MoveRecord>, fen: string): void {
+    set((state) => ({ moves: state.moves.map((move) => (move.fen === fen ? { ...move, ...patch } : move)) }));
+  }
+
+  /** Стрелки, которые показывают, на что нацелен ход тренера. */
+  function ideaArrows(fenBefore: string, uci: string): SquareArrow[] {
+    const motifs = moveMotifs(fenBefore, uci);
+    if (!motifs) return [];
+    const targets = motifs.fork.length ? motifs.fork : motifs.pin ? [motifs.pin.behind] : motifs.attacks ? [motifs.attacks] : [];
+    return targets.slice(0, 3).map((target) => ({ from: motifs.move.to, to: target.square, kind: "idea" }));
+  }
+
+  async function coachTurn(signal: AbortSignal, judged: { fenBefore: string; uci: string; judgement: Judgement; before: Analysis } | null): Promise<void> {
+    const fenBefore = currentFen(get());
+    set({ phase: "coach", hintStep: 0, hintSquare: null });
+    const { level, playerColor } = get();
+    const book = await loadBook();
+    const [uci] = await Promise.all([
+      chooseOpponentMove(getEngine(), fenBefore, level, { signal, isBook: book.has }),
+      pause(550),
+    ]);
+    if (signal.aborted) return;
+    const move = moveFromUci(fenBefore, uci)!;
+    const previous = get().moves.at(-1);
+    set((state) => ({
+      phase: "player",
+      moves: [
+        ...state.moves,
+        { uci, san: move.san, by: "coach", fen: move.after, white: previous?.white ?? 0.5, score: previous?.score ?? "0.0" },
+      ],
+    }));
+    const end = finished(replay(get()), playerColor);
+    if (end) {
+      setLastMove({ white: end.outcome === "draw" ? 0.5 : playerColor === "w" ? 0 : 1, score: end.outcome === "draw" ? "0.0" : "мат" }, move.after);
+      return finish(end);
+    }
+    void updateOpening();
+    save();
+
+    let threat: Threat | null = null;
+    const flipped = threatPosition(move.after);
+    if (flipped) threat = describeThreat(flipped, await getEngine().analyse(flipped, { depth: 11, movetime: 350, signal }));
+    const analysis = await think(move.after);
+    if (signal.aborted) return;
+    const line = analysis.lines[0];
+    const playerPoints = line ? expectedPoints(line) : 0.5;
+    if (line) {
+      setLastMove({ white: playerColor === "w" ? playerPoints : 1 - playerPoints, score: formatScore(line) }, move.after);
+    }
+    const facts = buildFacts({
+      fen: move.after,
+      playerColor,
+      opening: get().opening,
+      playerPoints,
+      paused: false,
+      player: judged
+        ? { fenBefore: judged.fenBefore, uci: judged.uci, cls: judged.judgement.cls, before: judged.before, mistake: null }
+        : undefined,
+      coach: { fenBefore, uci, threat },
+    });
+    const arrows = threat ? [threat.arrow] : ideaArrows(fenBefore, uci);
+    const cls = judged?.judgement.cls;
+    const mood = cls === "best" || cls === "great" || cls === "brilliant" || cls === "excellent" ? "happy" : "calm";
+    await comment(facts, [judged?.fenBefore ?? fenBefore, fenBefore, move.after], mood, signal, arrows);
+  }
+
+  async function playerTurn(signal: AbortSignal, fenBefore: string, move: Move): Promise<void> {
+    const { playerColor, moves } = get();
+    const uci = toUci(move);
+    const [before, book] = await Promise.all([think(fenBefore), loadBook()]);
+    if (signal.aborted) return;
+    const coachMove = moves.at(-2);
+    const mine = moves.slice(0, -1).findLast((m) => m.by === "player");
+    const judgement = await judgeMove({
+      engine: getEngine(),
+      fenBefore,
+      move,
+      before,
+      previous: coachMove ? moveFromUci(fenAt(get(), moves.length - 3), coachMove.uci) : null,
+      previousPoints: mine ? (playerColor === "w" ? mine.white : 1 - mine.white) : null,
+      book,
+      signal,
+    });
+    if (signal.aborted) return;
+    setLastMove(
+      {
+        cls: judgement.cls,
+        loss: Math.round(judgement.loss * 1000) / 1000,
+        white: playerColor === "w" ? judgement.after : 1 - judgement.after,
+        score: judgement.score,
+        best: judgement.bestUci ?? undefined,
+        notes: judgement.mistake?.notes,
+      },
+      move.after,
+    );
+    void updateOpening();
+    const end = finished(replay(get()), playerColor);
+    if (end) return finish(end);
+
+    if (judgement.puzzle) {
+      api("/api/puzzles", { json: { ...judgement.puzzle, gameId: get().id } }).catch((error: Error) => console.error(error));
+    }
+    if (!isBad(judgement.cls)) {
+      save();
+      return coachTurn(signal, { fenBefore, uci, judgement, before });
+    }
+
+    set({ phase: "mistake" });
+    save();
+    const facts = buildFacts({
+      fen: move.after,
+      playerColor,
+      opening: get().opening,
+      playerPoints: judgement.after,
+      paused: true,
+      player: { fenBefore, uci, cls: judgement.cls, before, mistake: judgement.mistake },
+    });
+    const { refutation } = judgement.mistake!;
+    await comment(facts, [fenBefore, move.after], "worried", signal, refutation ? [refutation] : []);
+  }
+
+  /** Продолжить с текущей позиции: после загрузки, возврата хода или сбоя движка. */
+  function carryOn(): void {
+    const state = get();
+    const signal = newTurn();
+    const chess = new Chess(currentFen(state));
+    const last = state.moves.at(-1);
+    set({ typing: false, problem: null });
+    if (chess.turn() !== state.playerColor) {
+      if (last?.by === "player" && last.cls && isBad(last.cls)) return set({ phase: "mistake" });
+      if (last?.by === "player" && !last.cls) {
+        const fenBefore = fenAt(state, state.moves.length - 2);
+        set({ phase: "judging" });
+        return guard(signal, playerTurn(signal, fenBefore, moveFromUci(fenBefore, last.uci)!));
+      }
+      return guard(signal, coachTurn(signal, null));
+    }
+    set({ phase: "player" });
+    guard(signal, think(chess.fen()).then(() => undefined));
+  }
+
+  /** Проверяет ход для чата и описывает результат словами. */
+  async function analyseForChat(raw: string, fens: string[]): Promise<{ result: string; fens: string[] }> {
+    const { fen, previousFen } = { fen: currentFen(get()), previousFen: beforeLastMove(get()) };
+    let args;
+    try {
+      args = analyseArgs.parse(JSON.parse(raw));
+    } catch {
+      return { result: "Не удалось понять, какой ход проверить.", fens };
+    }
+    const san = args.move.trim().replace(/[!?+#]+$/, "").replace(/0/g, "O");
+    const order = args.position === "current" ? [fen, previousFen] : [previousFen, fen];
+    for (const position of order) {
+      const move = position ? tryMove(new Chess(position), san) : null;
+      if (!position || !move) continue;
+      const analysis = await think(position);
+      const reply = await getEngine().analyse(move.after, { depth: 13, movetime: 700 });
+      const uci = toUci(move);
+      const best = analysis.lines[0];
+      const line = analysis.lines.find((l) => l.pv[0] === uci) ?? (reply.lines[0] ? flipScore(reply.lines[0]) : null);
+      const loss = best && line && best.pv[0] !== uci ? Math.max(0, expectedPoints(best) - expectedPoints(line)) : 0;
+      const verdict =
+        best?.pv[0] === uci ? "это лучший ход" : loss < 0.05 ? "хороший ход" : loss < 0.1 ? "ход чуть неточный" : loss < 0.2 ? "ошибка" : "грубая ошибка";
+      const notes = loss >= 0.1 ? explainMistake(position, uci, analysis, reply).notes : moveNotes(moveMotifs(position, uci)!);
+      const answers = reply.lines[0] ? lineToMoves(move.after, reply.lines[0].pv, 3).map(spokenMove).join(", затем ") : "";
+      const mine = move.color === get().playerColor;
+      const points = line ? expectedPoints(line) : 0.5;
+      return {
+        result: [
+          `Ход ${spokenMove(move)} (${mine ? "ходит ученик" : "ходит тренер"}): ${verdict}.`,
+          position === fen ? "Позиция: сейчас на доске." : "Позиция: перед последним ходом ученика.",
+          `После него ${evaluationWords(mine ? points : 1 - points)}.`,
+          notes.join(" "),
+          answers && `Сильнейший ответ: ${answers}.`,
+        ].filter(Boolean).join(" ").slice(0, 1500),
+        fens: [...fens, move.after, ...(reply.lines[0] ? lineToMoves(move.after, reply.lines[0].pv, 3).map((m) => m.after) : [])],
+      };
+    }
+    return { result: `Ход ${args.move} невозможен по правилам ни сейчас, ни перед последним ходом ученика.`, fens };
+  }
+
+  return {
+    phase: "loading",
+    id: "",
+    playerColor: "w",
+    level: 700,
+    startFen: DEFAULT_POSITION,
+    moves: [],
+    chat: [],
+    outcome: null,
+    reason: null,
+    opening: null,
+    typing: false,
+    answering: false,
+    arrows: [],
+    hintSquare: null,
+    hintStep: 0,
+    problem: null,
+    saveProblem: null,
+
+    async init() {
+      if (get().phase !== "loading") return;
+      try {
+        const game = await api<SavedGame | null>("/api/games?active=1");
+        if (get().phase !== "loading") return;
+        if (!game || game.moves.length === 0) return set({ phase: "setup" });
+        set({
+          id: game.id, playerColor: game.playerColor, level: game.level, startFen: game.startFen,
+          moves: game.moves, chat: game.chat, opening: game.opening, outcome: null, reason: null,
+          arrows: game.chat.at(-1)?.arrows ?? [],
+        });
+        carryOn();
+      } catch (error) {
+        set({ phase: "setup", saveProblem: `Не удалось загрузить партию. ${(error as Error).message}` });
+      }
+    },
+
+    start({ color, level, startFen = DEFAULT_POSITION }) {
+      const signal = newTurn();
+      talk?.abort();
+      stopSpeaking();
+      set({
+        id: crypto.randomUUID(), playerColor: color, level, startFen, moves: [], chat: [], outcome: null, reason: null,
+        opening: null, typing: false, answering: false, arrows: [], hintSquare: null, hintStep: 0, problem: null, saveProblem: null,
+      });
+      void updateOpening();
+      if (new Chess(startFen).turn() === color) {
+        set({ phase: "player" });
+        say(startFen === DEFAULT_POSITION ? "Начинаем! Думай сколько нужно, время не ограничено. Твой ход." : "Продолжим с этой позиции. Твой ход.", { mood: "happy" });
+        guard(signal, think(startFen).then(() => undefined));
+      } else {
+        guard(signal, coachTurn(signal, null));
+      }
+    },
+
+    play(from, to, promotion) {
+      const state = get();
+      if (state.phase !== "player") return false;
+      const fenBefore = currentFen(state);
+      const move = tryMove(new Chess(fenBefore), { from, to, promotion } as never);
+      if (!move) return false;
+      const signal = newTurn();
+      stopSpeaking();
+      const last = state.moves.at(-1);
+      set({
+        phase: "judging", typing: false, arrows: [], hintSquare: null, hintStep: 0,
+        moves: [
+          ...state.moves,
+          { uci: toUci(move), san: move.san, by: "player", fen: move.after, white: last?.white ?? 0.5, score: last?.score ?? "0.0" },
+        ],
+      });
+      guard(signal, playerTurn(signal, fenBefore, move));
+      return true;
+    },
+
+    takeBack() {
+      const { moves, phase } = get();
+      if (phase === "over" || phase === "setup" || phase === "loading") return;
+      const index = moves.findLastIndex((move) => move.by === "player");
+      if (index === -1) return;
+      stopSpeaking();
+      set({ moves: moves.slice(0, index), arrows: [], hintSquare: null, hintStep: 0 });
+      carryOn();
+      save();
+    },
+
+    playOn() {
+      if (get().phase !== "mistake") return;
+      const signal = newTurn();
+      stopSpeaking();
+      set({ typing: false, arrows: [] });
+      guard(signal, coachTurn(signal, null));
+    },
+
+    async hint() {
+      if (get().phase === "mistake") get().takeBack();
+      if (get().phase !== "player") return;
+      const fen = currentFen(get());
+      const signal = turn.signal;
+      let hints: Hint[];
+      try {
+        hints = buildHints(fen, await think(fen));
+      } catch (error) {
+        if (!isAbort(error)) set({ problem: "Подсказка не готова: движок остановился. Нажми «Продолжить»." });
+        return;
+      }
+      if (signal.aborted || currentFen(get()) !== fen || hints.length === 0) return;
+      const step = Math.min(get().hintStep, hints.length - 1);
+      const hint = hints[step];
+      set({ hintStep: step + 1, hintSquare: hint.square ?? null, arrows: hint.arrow ? [hint.arrow] : [] });
+      say(hint.text, { mood: "calm", arrows: hint.arrow ? [hint.arrow] : undefined });
+      save();
+    },
+
+    async ask(question) {
+      const text = question.trim().slice(0, 500);
+      if (!text || get().answering) return;
+      stopSpeaking();
+      talk = new AbortController();
+      const { signal } = talk;
+      const gameId = get().id;
+      const dialogue = get().chat.slice(-6).map((m) => ({ from: m.from, text: m.text.slice(0, 1500) }));
+      const answerId = messageId();
+      set((state) => ({ answering: true, chat: [...state.chat, { id: messageId(), from: "player", text }] }));
+      const update = (patch: Partial<ChatMessage>) =>
+        set((state) => ({
+          chat: state.chat.some((m) => m.id === answerId)
+            ? state.chat.map((m) => (m.id === answerId ? { ...m, ...patch } : m))
+            : [...state.chat, { id: answerId, from: "coach", text: "", mood: "calm", ...patch }],
+        }));
+      let answer = "";
+      try {
+        const state = get();
+        const fen = currentFen(state);
+        const previousFen = beforeLastMove(state);
+        const focus = state.phase === "mistake" && previousFen ? previousFen : fen;
+        const over = new Chess(focus).isGameOver();
+        const analysis = over ? null : await think(focus);
+        const lines = (analysis?.lines ?? []).slice(0, 3).map((line) => {
+          const points = expectedPoints(line);
+          const mine = new Chess(focus).turn() === state.playerColor;
+          return `${lineToMoves(focus, line.pv, 4).map(spokenMove).join(", затем ")}: ${evaluationWords(mine ? points : 1 - points)}`;
+        });
+        const last = state.moves.findLast((move) => move.by === "player");
+        const lastWhite = state.moves.at(-1)?.white ?? 0.5;
+        const facts = buildFacts({
+          fen, playerColor: state.playerColor, opening: state.opening, paused: false,
+          playerPoints: state.playerColor === "w" ? lastWhite : 1 - lastWhite,
+          player: last?.cls && previousFen && analysis
+            ? {
+                fenBefore: previousFen, uci: last.uci, cls: last.cls, before: { fen: previousFen, best: null, lines: [] },
+                mistake: last.notes ? { notes: last.notes, refutation: null } : null,
+              }
+            : undefined,
+        });
+        const context: ChatRequest["context"] = {
+          facts, fen, previousFen, lines, dialogue,
+          history: replay(state).pgn({ maxWidth: 0 }).replace(/\[.*?\]\s*/g, "").slice(-4000),
+        };
+        let fens = [fen, ...(previousFen ? [previousFen] : []), ...(analysis?.lines ?? []).flatMap((l) => lineToMoves(focus, l.pv, 4).map((m) => m.after))];
+        const steps: ChatRequest["steps"] = [];
+        for (;;) {
+          const response = await apiFetch("/api/coach/chat", { json: { question: text, context, steps }, signal });
+          let more = false;
+          for await (const event of readEvents(response)) {
+            if (event.type === "text") update({ text: (answer += event.delta) });
+            else if (event.type === "error") throw new ApiError(502, event.message);
+            else if (event.type === "analyse") {
+              const calls = [];
+              for (const call of event.calls) {
+                const checked = await analyseForChat(call.args, fens);
+                fens = checked.fens;
+                calls.push({ ...call, result: checked.result });
+              }
+              steps.push({ reasoning: event.reasoning, content: event.content, calls });
+              answer = "";
+              update({ text: "" });
+              more = true;
+            }
+          }
+          if (!more || steps.length > 3) break;
+        }
+        answer = normalizeText(answer);
+        if (!answer) throw new ApiError(502, "Ответ получился пустым");
+        const possible = possibleMentions(fens);
+        update({ text: answer, unsure: mentions(answer).some((m) => !possible.has(m.piece + m.square)) || undefined });
+        if (useSettings.getState().voice) speak(answer);
+      } catch (error) {
+        if (signal.aborted || get().id !== gameId) return;
+        const message = error instanceof ApiError ? error.message : "Не получилось ответить";
+        update({ text: `Сейчас не могу ответить. ${message}.${error instanceof ApiError && error.code === "no_key" ? " Добавь его в разделе «Настройки»." : " Попробуй спросить ещё раз."}` });
+      } finally {
+        if (get().id === gameId) {
+          set({ answering: false });
+          save();
+        }
+      }
+    },
+
+    resign() {
+      if (["setup", "loading", "over"].includes(get().phase)) return;
+      if (get().moves.length === 0) return get().leave();
+      newTurn();
+      stopSpeaking();
+      finish({ outcome: "loss", reason: "Партия закончилась сдачей." });
+    },
+
+    leave() {
+      newTurn();
+      talk?.abort();
+      stopSpeaking();
+      set({ phase: "setup", arrows: [], typing: false, answering: false, moves: [], chat: [], startFen: DEFAULT_POSITION, id: "", opening: null, outcome: null });
+    },
+
+    recover() {
+      resetEngine();
+      thinking.clear();
+      carryOn();
+    },
+  };
+
+  function beforeLastMove(state: Snapshot): string | null {
+    const index = state.moves.findLastIndex((move) => move.by === "player");
+    return index === -1 ? null : fenAt(state, index - 1);
+  }
+});
+
+async function* readEvents(response: Response): AsyncGenerator<ChatEvent> {
+  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    buffer += value ?? "";
+    const rows = buffer.split("\n");
+    buffer = rows.pop() ?? "";
+    for (const row of rows) if (row) yield JSON.parse(row) as ChatEvent;
+    if (done) return;
+  }
+}

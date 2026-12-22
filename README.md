@@ -1,36 +1,77 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Личный шахматный тренер
 
-## Getting Started
+Сайт, где тренер играет с тобой, объясняет каждый ход, останавливает партию при серьёзной ошибке и потом делает из ошибок задачи.
 
-First, run the development server:
+**Играть: https://zsasq1.github.io/chess-coach/**
+
+## Две версии сайта
+
+| | На GitHub Pages | Со своим сервером |
+|---|---|---|
+| Партии, задачи, настройки | В браузере, на каждом устройстве свои | В базе, общие на всех устройствах |
+| Вход | Открыт всем, но у каждого свои партии | По паролю |
+| Ключ DeepSeek | Вводится в «Настройках», хранится в браузере | Лежит на сервере |
+
+Код один. Версия без сервера отвечает на те же запросы прямо в браузере: `lib/local/backend.ts`.
+
+## Запуск на своём компьютере
+
+Нужен Node.js 24.
 
 ```bash
+npm install
+cp .env.example .env.local
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Открой http://localhost:3000. Без настроек всё уже работает: вход открыт, данные лежат в папке `.data`, тренер говорит готовыми фразами.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Чтобы тренер заговорил живым языком и заработал чат, создай ключ на [platform.deepseek.com](https://platform.deepseek.com), пополни счёт и впиши ключ в `.env.local` в строку `DEEPSEEK_API_KEY`. Затем перезапусти сайт.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Публикация на GitHub Pages
 
-## Learn More
+```bash
+npm run publish:pages
+```
 
-To learn more about Next.js, take a look at the following resources:
+Команда собирает сайт и отправляет его в ветку `gh-pages`. Через минуту-две он обновится по ссылке выше.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Публикация со своим сервером
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+1. Создай базу на [neon.com](https://neon.com) и скопируй строку подключения. Таблицы сайт создаст сам.
+2. Создай проект на [vercel.com](https://vercel.com) из этой папки: `npx vercel`.
+3. В настройках проекта на Vercel добавь переменные `DATABASE_URL`, `APP_PASSWORD`, `SESSION_SECRET`, `DEEPSEEK_API_KEY`.
+   Секрет можно получить командой `openssl rand -hex 32`.
+4. Опубликуй: `npx vercel --prod`.
 
-## Deploy on Vercel
+Без `APP_PASSWORD` и `SESSION_SECRET` опубликованный сайт закрыт полностью. Если сменить пароль, все старые входы перестанут действовать.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Как устроено
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Stockfish работает в браузере и решает, какой ход хороший. DeepSeek только пересказывает проверенные факты.
+- Каждое упоминание фигуры и поля в реплике сверяется с позицией (`lib/coach/validate.ts`). Реплика, которая не прошла проверку, заменяется готовой фразой.
+- Сила соперника задаётся в `lib/engine/opponent.ts`. Числа уровней приблизительные.
+
+## Проверки
+
+```bash
+npm run typecheck && npm run lint && npm test
+npm run build:e2e && npm run test:e2e   # сценарии в браузере, DeepSeek имитируется
+npm run build:pages && npm run test:pages  # версия для GitHub Pages
+npm run calibrate                       # сила соперника, около 40 секунд
+npm run check:coach                     # настоящий DeepSeek, нужен ключ, стоит несколько центов
+```
+
+Для сценариев в браузере один раз поставь браузеры: `npx playwright install chromium webkit`.
+
+## Чужие материалы
+
+| Что | Откуда | Лицензия |
+|---|---|---|
+| Stockfish 19 (`public/engine`) | [stockfish.js](https://github.com/nmrugg/stockfish.js) | GPL-3.0, текст в `COPYING.txt` |
+| Задачи (`data/lessons`) | [Lichess](https://database.lichess.org/) | CC0 |
+| Названия дебютов (`data/openings-book.json`) | [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) | CC0 |
+
+Обновить данные: `npx tsx scripts/build-puzzles.mts` и `npx tsx scripts/build-openings.mts`.
+
+Доска и фигуры (`public/board`) нарисованы для этого проекта, их создаёт `npx tsx scripts/build-board.mts`.

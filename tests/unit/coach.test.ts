@@ -1,0 +1,164 @@
+import { Chess } from "chess.js";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import data from "@/data/openings-book.json";
+import { positionKey } from "@/lib/chess/notation";
+import { createBook, openingOf } from "@/lib/chess/openings";
+import { buildFacts, describeThreat, explainMistake, moveNotes, threatPosition } from "@/lib/coach/facts";
+import { buildHints } from "@/lib/coach/hints";
+import { templateComment } from "@/lib/coach/templates";
+import { mentions, normalizeText, validateComment } from "@/lib/coach/validate";
+import { moveMotifs } from "@/lib/chess/tactics";
+import type { UciEngine } from "@/lib/engine/uci";
+import { nodeEngine } from "@/scripts/node-engine";
+
+let engine: UciEngine;
+beforeAll(async () => { engine = await nodeEngine(); });
+afterAll(() => engine.close());
+
+async function mistake(fen: string, uci: string) {
+  const chess = new Chess(fen);
+  const move = chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4) });
+  const before = await engine.analyse(fen, { multiPv: 3, depth: 12 });
+  const after = await engine.analyse(move.after, { depth: 12 });
+  return { before, after, fenAfter: move.after, ...explainMistake(fen, uci, before, after) };
+}
+
+describe("объяснение ошибок", () => {
+  it("детский мат: предупреждает о мате", async () => {
+    // 1.e4 e5 2.Bc4 Nc6 3.Qh5 Nf6?? 4.Qxf7#
+    const fen = "r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3";
+    const result = await mistake(fen, "g8f6");
+    expect(result.notes[0]).toBe("Теперь у меня есть мат в 1 ход.");
+    expect(result.refutation).toMatchObject({ from: "h5", to: "f7" });
+  });
+  it("фигура поставлена под бой", async () => {
+    const fen = "rnbqkbnr/ppp1ppp1/7p/3p4/8/5N2/PPPPPPPP/RNBQKB1R w KQkq - 0 3";
+    const result = await mistake(fen, "f3g5");
+    expect(result.notes[0]).toContain("Конь g5 попадает под бой");
+  });
+  it("ход снимает защиту с другой фигуры", async () => {
+    const fen = "4k3/pp3ppp/8/2b5/4N3/3P4/PP3PPP/2r1NRK1 w - - 0 1";
+    const result = await mistake(fen, "d3d4");
+    expect(result.notes.length).toBeGreaterThan(0);
+  });
+  it("не называет лучший ход", async () => {
+    const fen = "r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3";
+    const { before, notes } = await mistake(fen, "g8f6");
+    const best = before.lines[0].pv[0].slice(2, 4);
+    expect(notes.join(" ")).not.toContain(best);
+  });
+});
+
+describe("угрозы и подсказки", () => {
+  it("замечает угрозу мата после Фh5", async () => {
+    const fen = "r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3";
+    const flipped = threatPosition(fen)!;
+    const threat = describeThreat(flipped, await engine.analyse(flipped, { depth: 10 }));
+    expect(threat?.text).toBe("Я угрожаю поставить мат в 1 ход.");
+    expect(threat?.arrow.to).toBe("f7");
+  });
+  it("в начальной позиции угроз нет", async () => {
+    const fen = threatPosition(new Chess().fen())!;
+    expect(describeThreat(fen, await engine.analyse(fen, { depth: 10 }))).toBeNull();
+  });
+  it("первые две ступени не раскрывают ход", async () => {
+    const fen = "r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 3 3";
+    const hints = buildHints(fen, await engine.analyse(fen, { depth: 10 }));
+    expect(hints).toHaveLength(3);
+    expect(hints[0].text).toContain("мат в один ход");
+    expect(hints[1].text).toContain("ферзь на h5");
+    expect(hints[1].text).not.toContain("f7");
+    expect(hints[2].text).toContain("ферзь бьёт на f7");
+    expect(hints[2].arrow).toMatchObject({ from: "h5", to: "f7" });
+  });
+});
+
+describe("факты и шаблоны", () => {
+  it("комментарий без ИИ складывается из проверенных фактов", async () => {
+    const start = new Chess().fen();
+    const before = await engine.analyse(start, { multiPv: 3, depth: 10 });
+    const first = new Chess(start);
+    first.move("e4");
+    const fenBefore = first.fen();
+    first.move("e5");
+    const facts = buildFacts({
+      fen: first.fen(), playerColor: "w", opening: "Открытый дебют", playerPoints: 0.53, paused: false,
+      player: { fenBefore: start, uci: "e2e4", cls: "book", before, mistake: null },
+      coach: { fenBefore, uci: "e7e5", threat: null },
+    });
+    const text = templateComment(facts);
+    expect(text).toContain("Мой ответ: пешка e5.");
+    expect(text).toContain("Пешка борется за центр.");
+    expect(facts.secret).toBeNull();
+    expect(validateComment(text, { fens: [start, fenBefore, first.fen()] }).ok).toBe(true);
+  });
+  it("вилка описана с правильными падежами", () => {
+    const notes = moveNotes(moveMotifs("r3k3/8/8/1N6/8/8/8/4K3 w - - 0 1", "b5c7")!);
+    expect(notes[0]).toBe("Конь c7 нападает сразу на ладью a8 и короля e8: это вилка.");
+  });
+});
+
+describe("проверка ответов ИИ", () => {
+  const fens = [new Chess().fen()];
+  it("исправляет кириллицу в названиях полей", () => {
+    expect(normalizeText("Пешка **е4** и конь с3")).toBe("Пешка e4 и конь c3");
+    expect(normalizeText("у тебя с 4 пешками")).toBe("у тебя с 4 пешками");
+  });
+  it("находит упоминания в разных падежах", () => {
+    expect(mentions("конём на f3, слона c4 и Nxe5")).toEqual([
+      { piece: "n", square: "f3" }, { piece: "b", square: "c4" }, { piece: "n", square: "e5" },
+    ]);
+    expect(mentions("в конце партии")).toEqual([]);
+  });
+  it("отклоняет выдуманные фигуры и ходы", () => {
+    expect(validateComment("Выводи коня на f3.", { fens }).ok).toBe(true);
+    expect(validateComment("Твой ферзь на h5 очень силён.", { fens }).ok).toBe(false);
+    expect(validateComment("Сыграй слон c4.", { fens }).ok).toBe(false);
+  });
+  it("не даёт раскрыть лучший ход во время паузы", () => {
+    const secret = { piece: "n", to: "f3" };
+    expect(validateComment("Лучше было конь f3.", { fens, secret }).ok).toBe(false);
+    expect(validateComment("Подумай о развитии фигур.", { fens, secret }).ok).toBe(true);
+  });
+  it("отклоняет пустой, длинный и нерусский ответ", () => {
+    expect(validateComment("   ", { fens }).ok).toBe(false);
+    expect(validateComment("а".repeat(500), { fens }).ok).toBe(false);
+    expect(validateComment("Great move!", { fens }).ok).toBe(false);
+  });
+});
+
+describe("дебюты", () => {
+  const book = createBook(data as never);
+  it("узнаёт итальянскую партию и её продолжение", () => {
+    const chess = new Chess();
+    const fens: string[] = [];
+    for (const san of ["e4", "e5", "Nf3", "Nc6", "Bc4", "a6", "a3", "a5"]) { chess.move(san); fens.push(chess.fen()); }
+    expect(book.has(positionKey(fens[4]))).toBe(true);
+    expect(openingOf(book, fens)).toBe("Итальянская партия");
+  });
+  it("незнакомая позиция не книжная", () => {
+    expect(book.has(positionKey("4k3/8/8/8/8/8/8/4K3 w - - 0 1"))).toBe(false);
+  });
+});
+
+describe("факты не выдумывают материал", () => {
+  it("вскрытое нападение: называет ход и фигуру под боем", async () => {
+    const { notes } = await mistake("2kr2r1/1ppq4/p1pb3p/4p2b/2P1N3/P6P/1PQ2PPK/R4RN1 b - - 0 20", "d7f5");
+    expect(notes[0]).toBe("Я отвечу: конь бьёт на d6 с шахом. Откроется линия, и под боем окажется ферзь f5.");
+  });
+  it("проходная пешка: говорит о превращении, а не о выигрыше ферзя", async () => {
+    const { notes } = await mistake("8/8/5k1p/K7/2P1p3/8/7P/8 w - - 0 44", "a5b6");
+    expect(notes[0]).toBe("Я отвечу: пешка e3, и моя пешка пройдёт в ферзи.");
+  });
+  it("не обещает ладью, когда ладей на доске нет", async () => {
+    const { notes } = await mistake("8/1b6/4N1KP/8/2pp4/2k3P1/8/8 w - - 0 62", "h6h7");
+    expect(notes.join(" ")).not.toContain("ладь");
+  });
+  it("после взятия не говорит, что фигуру можно было забрать", async () => {
+    const { notes } = await mistake("8/8/1R3pkp/1pP5/1P3PKP/r7/8/8 w - - 2 48", "b6b5");
+    expect(notes.join(" ")).not.toContain("можно было выгодно забрать");
+  });
+  it("неравный размен называет обе фигуры", () => {
+    expect(moveNotes(moveMotifs("3qk3/8/8/8/8/8/8/3RK3 w - - 0 1", "d1d8")!)[0]).toBe("Размен выгоден: ферзя за ладью.");
+  });
+});

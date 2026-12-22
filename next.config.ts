@@ -1,10 +1,11 @@
 import type { NextConfig } from "next";
 
-const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+const shared: NextConfig = {
+  // Тесты и сборка для GitHub лежат отдельно и не мешают обычному запуску.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
+  outputFileTracingRoot: import.meta.dirname,
   turbopack: {
+    root: import.meta.dirname,
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],
@@ -14,4 +15,34 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+/** Папка сайта на GitHub, например /chess-coach. Задана — собираем версию без сервера. */
+const pagesPath = process.env.PAGES_PATH;
+
+const withServer: NextConfig = {
+  ...shared,
+  serverExternalPackages: ["@electric-sql/pglite"],
+  async headers() {
+    return [
+      {
+        source: "/engine/:file*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+      {
+        source: "/board/:file*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=604800" }],
+      },
+    ];
+  },
+};
+
+const withoutServer: NextConfig = {
+  ...shared,
+  output: "export",
+  basePath: pagesPath,
+  trailingSlash: true,
+  // Маршруты сервера и proxy написаны в .ts и в эту сборку не попадают.
+  pageExtensions: ["tsx"],
+  env: { NEXT_PUBLIC_STATIC: "1", NEXT_PUBLIC_BASE_PATH: pagesPath ?? "" },
+};
+
+export default pagesPath ? withoutServer : withServer;

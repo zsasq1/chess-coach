@@ -1,0 +1,74 @@
+import type { MoveClass } from "../engine/classify";
+import type { SquareArrow } from "../coach/facts";
+import type { ReviewSummary } from "../coach/schema";
+
+export type MoveRecord = {
+  uci: string;
+  san: string;
+  by: "player" | "coach";
+  /** Позиция после хода. */
+  fen: string;
+  /** Шансы белых после хода, 0…1. */
+  white: number;
+  /** Оценка для шкалы: «1.3», «М4». */
+  score: string;
+  cls?: MoveClass;
+  loss?: number;
+  /** Лучший ход вместо сделанного. */
+  best?: string;
+  notes?: string[];
+};
+
+export type ChatMessage = {
+  id: string;
+  from: "coach" | "player";
+  text: string;
+  mood?: "happy" | "calm" | "worried";
+  arrows?: SquareArrow[];
+  /** Ответ не прошёл проверку: стоит посмотреть на доску самому. */
+  unsure?: boolean;
+};
+
+export type SavedGame = {
+  id: string;
+  playerColor: "w" | "b";
+  level: number;
+  startFen: string;
+  moves: MoveRecord[];
+  chat: ChatMessage[];
+  outcome: "win" | "loss" | "draw" | null;
+  reason: string | null;
+  opening: string | null;
+  accuracy: number | null;
+  summary: ReviewSummary | null;
+  updatedAt?: string;
+};
+
+export type NewPuzzle = {
+  gameId: string;
+  fen: string;
+  solution: string[];
+  accepted: string[];
+  played: string;
+  note: string;
+};
+
+export type Puzzle = NewPuzzle & { id: number; stage: number; dueAt: string };
+
+export type Settings = {
+  coachName: string;
+  voice: boolean;
+  evalBar: boolean;
+  arrows: boolean;
+  badges: boolean;
+  level: number;
+};
+
+export const DEFAULT_SETTINGS: Settings = {
+  coachName: "Семёныч",
+  voice: true,
+  evalBar: true,
+  arrows: true,
+  badges: true,
+  level: 700,
+};

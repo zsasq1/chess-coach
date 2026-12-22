@@ -1,0 +1,133 @@
+import { bookHash } from "./hash";
+import { positionKey } from "./notation";
+
+/** Русские названия дебютов. Чего здесь нет, показываем по-английски. */
+const RUSSIAN: Record<string, string> = {
+  "Sicilian Defense": "Сицилианская защита",
+  "Ruy Lopez": "Испанская партия",
+  "French Defense": "Французская защита",
+  "Queen's Gambit": "Ферзевый гамбит",
+  "Queen's Gambit Declined": "Отказанный ферзевый гамбит",
+  "Queen's Gambit Accepted": "Принятый ферзевый гамбит",
+  "Italian Game": "Итальянская партия",
+  "English Opening": "Английское начало",
+  "King's Gambit": "Королевский гамбит",
+  "King's Gambit Accepted": "Принятый королевский гамбит",
+  "King's Gambit Declined": "Отказанный королевский гамбит",
+  "King's Indian Defense": "Староиндийская защита",
+  "King's Indian Attack": "Королевская индийская атака",
+  "Caro-Kann Defense": "Защита Каро-Канн",
+  "Nimzo-Indian Defense": "Защита Нимцовича",
+  "Queen's Pawn Game": "Дебют ферзевых пешек",
+  "Semi-Slav Defense": "Полуславянская защита",
+  "Slav Defense": "Славянская защита",
+  "Dutch Defense": "Голландская защита",
+  "Benoni Defense": "Защита Бенони",
+  "Grünfeld Defense": "Защита Грюнфельда",
+  "Neo-Grünfeld Defense": "Защита Грюнфельда",
+  "Queen's Indian Defense": "Новоиндийская защита",
+  "Bogo-Indian Defense": "Защита Боголюбова",
+  "Old Indian Defense": "Старая индийская защита",
+  "Indian Defense": "Индийская защита",
+  "Alekhine Defense": "Защита Алехина",
+  "Scotch Game": "Шотландская партия",
+  "Petrov's Defense": "Русская партия",
+  "Four Knights Game": "Дебют четырёх коней",
+  "Three Knights Opening": "Дебют трёх коней",
+  "Zukertort Opening": "Дебют Цукерторта",
+  "Scandinavian Defense": "Скандинавская защита",
+  "Philidor Defense": "Защита Филидора",
+  "Réti Opening": "Дебют Рети",
+  "Nimzowitsch Defense": "Дебют Нимцовича",
+  "Vienna Game": "Венская партия",
+  "Bishop's Opening": "Дебют слона",
+  "Modern Defense": "Современная защита",
+  "King's Pawn Game": "Открытый дебют",
+  "King's Pawn Opening": "Открытый дебют",
+  "King's Knight Opening": "Дебют королевского коня",
+  "Van Geet Opening": "Дебют Ван Гета",
+  "Catalan Opening": "Каталонское начало",
+  "Pirc Defense": "Защита Пирца",
+  "Bird Opening": "Дебют Бёрда",
+  "Tarrasch Defense": "Защита Тарраша",
+  "Polish Opening": "Дебют Сокольского",
+  "Polish Defense": "Польская защита",
+  "Blackmar-Diemer Gambit": "Гамбит Блэкмара-Димера",
+  "Blackmar-Diemer Gambit Accepted": "Принятый гамбит Блэкмара-Димера",
+  "Blackmar-Diemer Gambit Declined": "Отказанный гамбит Блэкмара-Димера",
+  "Hungarian Opening": "Венгерский дебют",
+  "Grob Opening": "Дебют Гроба",
+  "Nimzo-Larsen Attack": "Дебют Ларсена",
+  "Center Game": "Центральный дебют",
+  "Center Game Accepted": "Центральный дебют",
+  "Danish Gambit": "Северный гамбит",
+  "Danish Gambit Accepted": "Принятый северный гамбит",
+  "Danish Gambit Declined": "Отказанный северный гамбит",
+  "Latvian Gambit": "Латышский гамбит",
+  "Latvian Gambit Accepted": "Принятый латышский гамбит",
+  "Ponziani Opening": "Дебют Понциани",
+  "Rat Defense": "Современная защита",
+  "Trompowsky Attack": "Атака Тромповского",
+  "Benko Gambit": "Волжский гамбит",
+  "Benko Gambit Accepted": "Принятый волжский гамбит",
+  "Benko Gambit Declined": "Отказанный волжский гамбит",
+  "Englund Gambit": "Гамбит Энглунда",
+  "Richter-Veresov Attack": "Дебют Вересова",
+  "Owen Defense": "Защита Оуэна",
+  "English Defense": "Английская защита",
+  "Torre Attack": "Атака Торре",
+  "London System": "Лондонская система",
+  "Rapport-Jobava System": "Лондонская система с конём c3",
+  "Colle System": "Система Колле",
+  "Elephant Gambit": "Центральный контргамбит",
+  "Portuguese Opening": "Португальское начало",
+  "Van't Kruijs Opening": "Дебют Вант-Круйса",
+  "St. George Defense": "Защита Святого Георгия",
+  "Mieses Opening": "Дебют Мизеса",
+  "Barnes Opening": "Дебют Барнса",
+  "Ware Opening": "Дебют Уэйра",
+  "Anderssen's Opening": "Дебют Андерсена",
+  "Saragossa Opening": "Дебют Сарагоса",
+};
+
+export type OpeningBook = {
+  has(key: string): boolean;
+  /** Русское название позиции или null. */
+  name(key: string): string | null;
+};
+
+export function russianOpening(name: string): string {
+  const family = name.split(":")[0].split(", with")[0].trim();
+  return RUSSIAN[family] ?? family;
+}
+
+export function createBook(data: { names: Record<string, string>; unnamed: string[] }): OpeningBook {
+  const unnamed = new Set(data.unnamed);
+  return {
+    has: (key) => {
+      const hash = bookHash(key);
+      return hash in data.names || unnamed.has(hash);
+    },
+    name: (key) => {
+      const name = data.names[bookHash(key)];
+      return name ? russianOpening(name) : null;
+    },
+  };
+}
+
+let book: Promise<OpeningBook> | null = null;
+
+/** База подгружается отдельно, чтобы не утяжелять первую загрузку страницы. */
+export function loadBook(): Promise<OpeningBook> {
+  book ??= import("@/data/openings-book.json").then((module) => createBook(module.default as never));
+  return book;
+}
+
+/** Последнее известное название по ходу партии. */
+export function openingOf(book: OpeningBook, fens: string[]): string | null {
+  for (let i = fens.length - 1; i >= 0; i--) {
+    const name = book.name(positionKey(fens[i]));
+    if (name) return name;
+  }
+  return null;
+}

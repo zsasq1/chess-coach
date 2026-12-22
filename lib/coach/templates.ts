@@ -1,0 +1,47 @@
+import type { MoveClass } from "../engine/classify";
+import type { TurnFacts } from "./facts";
+
+const PRAISE: Record<MoveClass, string[]> = {
+  brilliant: ["Вот это да, блестящий ход!", "Великолепно! Такие ходы запоминаются."],
+  great: ["Замечательно! Это был единственный сильный ход.", "Очень точно! Другие ходы были заметно слабее."],
+  best: ["Отлично, это лучший ход!", "Точно в цель!", "Превосходно, сильнее не сыграть.", "Да, именно так!"],
+  excellent: ["Отличный ход!", "Очень хорошо!", "Так держать!"],
+  good: ["Хороший ход.", "Неплохо, продолжай.", "Нормальный, крепкий ход."],
+  book: ["Всё по теории.", "Известный дебютный ход, молодец.", "Так играют и мастера."],
+  forced: ["Других ходов и не было.", "Единственный возможный ход."],
+  inaccuracy: ["Можно, но есть ход точнее.", "Небольшая неточность, ничего страшного."],
+  mistake: ["Подожди, здесь есть проблема.", "Давай посмотрим на этот ход ещё раз."],
+  miss: ["Тут был хороший шанс, не спеши.", "Остановись на секунду: здесь есть возможность получше."],
+  blunder: ["Ой, осторожно!", "Стоп, это поправимо."],
+};
+
+/** Одинаковая позиция даёт одинаковую фразу, а разные чередуются. */
+function pick(options: string[], seed: string): string {
+  let hash = 7;
+  for (const char of seed) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return options[hash % options.length];
+}
+
+/** Реплика тренера без ИИ. */
+export function templateComment(facts: TurnFacts): string {
+  const parts: string[] = [];
+  if (facts.player) {
+    parts.push(pick(PRAISE[facts.player.cls], facts.board));
+    if (facts.player.better) parts.push(`Сильнее было: ${facts.player.better}.`);
+    else parts.push(...facts.player.notes.slice(0, facts.paused ? 2 : 1));
+  }
+  if (facts.coach) {
+    parts.push(`${facts.player ? "Мой ответ" : "Мой ход"}: ${facts.coach.move}.`);
+    if (facts.coach.threat) parts.push(facts.coach.threat);
+    else if (facts.coach.notes[0]) parts.push(facts.coach.notes[0]);
+  }
+  return parts.join(" ");
+}
+
+export type GameOutcome = "win" | "loss" | "draw";
+
+export function outcomeComment(outcome: GameOutcome, reason: string): string {
+  if (outcome === "win") return `${reason} Поздравляю, это твоя победа! Давай посмотрим, что получилось лучше всего.`;
+  if (outcome === "loss") return `${reason} В этот раз победа за мной, но партия была полезной. Посмотрим ключевые моменты?`;
+  return `${reason} Ничья. Давай разберём, где можно было сыграть на победу.`;
+}

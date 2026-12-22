@@ -1,0 +1,71 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import type { ChatMessage } from "@/lib/game/types";
+import { Icon } from "./icons";
+
+export const UNSURE_NOTE = "Проверь этот ответ на доске: тренер мог перепутать поле.";
+
+export function Conversation({ chat, name }: { chat: ChatMessage[]; name: string }) {
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = end.current?.parentElement;
+    box?.scrollTo({ top: box.scrollHeight });
+  }, [chat]);
+  return (
+    <div className="flex h-full flex-col gap-2 overflow-y-auto pr-1" role="log" aria-label="Разговор с тренером">
+      {chat.map((message) => (
+        <div
+          key={message.id}
+          className={
+            message.from === "coach"
+              ? "mr-8 rounded-lg rounded-tl-none bg-raised px-3 py-2"
+              : "ml-8 self-end rounded-lg rounded-tr-none bg-go px-3 py-2 text-go-ink"
+          }
+        >
+          <span className="sr-only">{message.from === "coach" ? `${name}: ` : "Ты: "}</span>
+          {message.text || "…"}
+          {message.unsure && <p className="mt-1 text-sm text-brass">{UNSURE_NOTE}</p>}
+        </div>
+      ))}
+      <div ref={end} />
+    </div>
+  );
+}
+
+export function AskForm({
+  onAsk, busy, onFocus, placeholder,
+}: {
+  onAsk: (question: string) => void;
+  busy: boolean;
+  onFocus?: () => void;
+  placeholder: string;
+}) {
+  const [text, setText] = useState("");
+  return (
+    <form
+      className="flex gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!text.trim() || busy) return;
+        onAsk(text);
+        setText("");
+      }}
+    >
+      <input
+        className="field min-w-0 flex-1"
+        value={text}
+        maxLength={500}
+        onChange={(event) => setText(event.target.value)}
+        onFocus={onFocus}
+        placeholder={placeholder}
+        aria-label="Вопрос тренеру"
+        enterKeyHint="send"
+        autoComplete="off"
+      />
+      <button type="submit" className="btn px-3" disabled={busy || !text.trim()} aria-label="Спросить">
+        <Icon name="send" />
+      </button>
+    </form>
+  );
+}
