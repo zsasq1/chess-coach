@@ -17,6 +17,9 @@
 /.next/
 /.next-e2e/
 /.next-pages/
+
+# движок голоса: копируется из node_modules перед сборкой
+/public/voice/
 /out/
 
 # production

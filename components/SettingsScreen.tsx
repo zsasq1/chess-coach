@@ -10,6 +10,7 @@ import { useData } from "@/lib/useData";
 import { speak } from "@/lib/voice";
 import { LookPicker } from "./LookPicker";
 import { PageBody, Problem } from "./Page";
+import { VoicePicker } from "./VoicePicker";
 
 type Toggle = { key: keyof Settings & ("voice" | "evalBar" | "arrows" | "badges"); label: string; hint: string };
 const TOGGLES: Toggle[] = [
@@ -42,6 +43,7 @@ export function SettingsScreen() {
             }}
           />
         </label>
+        <VoicePicker />
         <div className="flex flex-col divide-y divide-line">
           {TOGGLES.map(({ key, label, hint }) => (
             <label key={key} className="flex cursor-pointer items-center justify-between gap-4 py-3">
@@ -97,7 +99,9 @@ export function SettingsScreen() {
         <p className="text-sm text-muted">
           Ходы считает <a className="underline" href="https://github.com/nmrugg/stockfish.js">Stockfish</a>{" "}
           (<a className="underline" href={asset("/engine/COPYING.txt")}>лицензия GPL-3.0</a>). Задачи и названия дебютов взяты из открытой базы{" "}
-          <a className="underline" href="https://database.lichess.org">Lichess</a>.
+          <a className="underline" href="https://database.lichess.org">Lichess</a>.{" "}
+          Живой голос: <a className="underline" href="https://huggingface.co/Supertone/supertonic-3">Supertonic 3</a> (лицензия OpenRAIL-M), ударения:{" "}
+          <a className="underline" href="https://github.com/Den4ikAI/ruaccent">RUAccent</a>.
         </p>
       </div>
     </PageBody>

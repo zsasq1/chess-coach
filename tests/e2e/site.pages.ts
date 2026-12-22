@@ -155,3 +155,29 @@ test("доска и фигуры по ссылке на репозиторий",
   await expect(link).toBeVisible();
   expect(await images()).not.toContain("blob:");
 });
+
+test("живой голос: подменённый файл не принимается, игра идёт дальше с голосом браузера", async ({ page, browserName }) => {
+  test.skip(browserName === "webkit", "Playwright не подменяет в WebKit загрузки из фонового потока");
+  let answer: "none" | "wrong" = "none";
+  // Настоящие файлы весят 147 МБ, поэтому в тесте проверяются только сбои.
+  await page.context().route("https://huggingface.co/**", (route) =>
+    answer === "none"
+      ? route.fulfill({ status: 503, headers: { "Access-Control-Allow-Origin": "*" }, body: "" })
+      : route.fulfill({ headers: { "Access-Control-Allow-Origin": "*" }, body: "не тот файл" }),
+  );
+  await page.goto("./settings/");
+  const install = page.getByRole("button", { name: "Скачать живой голос" });
+  await install.click();
+  await expect(page.getByText("Голос не скачался")).toBeVisible();
+  expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
+  answer = "wrong";
+  await install.click();
+  await expect(page.getByText("не прошёл проверку")).toBeVisible();
+  await expect(install).toBeVisible();
+
+  await page.goto("./");
+  await page.getByRole("button", { name: "Начать партию" }).click();
+  await myTurn(page);
+  await move(page, "e2", "e4");
+  await expect(bubble(page)).toContainText("Мой ответ");
+});

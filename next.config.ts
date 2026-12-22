@@ -24,6 +24,14 @@ const withServer: NextConfig = {
   async headers() {
     return [
       {
+        // Нужны живому голосу, чтобы работать в несколько потоков.
+        source: "/:path*",
+        headers: [
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+          { key: "Cross-Origin-Embedder-Policy", value: "require-corp" },
+        ],
+      },
+      {
         source: "/engine/:file*",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },

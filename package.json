@@ -3,11 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/copy-voice.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/copy-voice.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
     "calibrate": "tsx scripts/calibrate.mts",
+    "prebuild:pages": "node scripts/copy-voice.mjs",
     "build:pages": "NEXT_DIST_DIR=.next-pages PAGES_PATH=/chess-coach next build && rm -rf .next-pages/login && touch .next-pages/.nojekyll",
     "publish:pages": "scripts/publish-pages.sh",
     "test:pages": "playwright test -c playwright.pages.config.ts",
@@ -15,6 +18,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "test:e2e": "E2E_PORT=3210 playwright test game & E2E_PORT=3310 playwright test site; wait",
+    "prebuild:e2e": "node scripts/copy-voice.mjs",
     "build:e2e": "NEXT_DIST_DIR=.next-e2e next build"
   },
   "dependencies": {
@@ -23,6 +27,7 @@
     "chess.js": "^1.4.0",
     "drizzle-orm": "^0.45.4",
     "next": "16.5.3",
+    "onnxruntime-web": "1.31.1",
     "openai": "^7.80.0",
     "react": "19.3.1",
     "react-chessboard": "^5.12.4",

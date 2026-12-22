@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { useSettings } from "@/lib/game/settings";
 import { useLook } from "@/lib/look";
+import { useVoice } from "@/lib/voice/neural";
 import { Icon, type IconName } from "./icons";
 
 export const NAV: { href: string; label: string; icon: IconName }[] = [
@@ -20,13 +21,19 @@ export function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const load = useSettings((state) => state.load);
   const loadLook = useLook((state) => state.load);
+  const loadVoice = useVoice((state) => state.load);
   const bare = path === "/login";
 
   useEffect(() => {
     if (bare) return;
     void load();
     void loadLook();
-  }, [bare, load, loadLook]);
+    void loadVoice();
+    // После перезагрузки партия продолжается без кнопки «Начать»: звук разрешит любое нажатие.
+    const unlock = () => useSettings.getState().voice && useVoice.getState().voice && useVoice.getState().unlock();
+    addEventListener("click", unlock);
+    return () => removeEventListener("click", unlock);
+  }, [bare, load, loadLook, loadVoice]);
 
   if (bare) return <>{children}</>;
   const active = (href: string) =>

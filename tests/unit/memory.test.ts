@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { accessMode, checkPassword, createSession, hasAccess, SESSION_DAYS, validSession } from "@/lib/auth";
 import { nextReview } from "@/lib/game/repetition";
-import { speakable } from "@/lib/voice";
+import { speakable } from "@/lib/voice/text";
 
 afterEach(() => vi.unstubAllEnvs());
 

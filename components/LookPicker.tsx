@@ -97,7 +97,7 @@ function SetButton({ name, samples, chosen, busy, onPick }: {
       {samples && (
         <span className="flex overflow-hidden rounded">
           {/* eslint-disable-next-line @next/next/no-img-element -- картинки чужие, сжимать их на сервере нельзя */}
-          {samples.map((url) => <img key={url} src={url} alt="" loading="lazy" className="size-10 odd:bg-board-dark even:bg-board-light" />)}
+          {samples.map((url) => <img key={url} src={url} alt="" loading="lazy" crossOrigin="anonymous" className="size-10 odd:bg-board-dark even:bg-board-light" />)}
         </span>
       )}
       {name}
