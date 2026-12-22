@@ -1,0 +1,11 @@
+{
+  "name": "Мой шахматный тренер",
+  "short_name": "Тренер",
+  "lang": "ru",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#282725",
+  "theme_color": "#282725",
+  "icons": [{ "src": "board/icon-512.png", "sizes": "512x512", "type": "image/png" }]
+}

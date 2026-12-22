@@ -1,0 +1,36 @@
+1:"$Sreact.fragment"
+2:"/chess-coach/_next/static/chunks/1_u2nrukyp21-.js"
+3:I[59665,["$2"],"AppShell"]
+4:I[39756,["$2"],"default"]
+5:I[37457,["$2"],"default"]
+6:I[22016,["$2"],""]
+f:"/chess-coach/_next/static/chunks/098qmgw_mezcr.js"
+10:"/chess-coach/_next/static/chunks/1frnm-2uo284y.js"
+11:"/chess-coach/_next/static/chunks/2hdau1r-6c01d.js"
+12:"/chess-coach/_next/static/chunks/2i2g1dnav8mph.js"
+13:"/chess-coach/_next/static/chunks/13yv5q10sveth.js"
+14:I[39401,["$2","$f","$10","$11","$12","$13"],"OpeningScreen"]
+15:I[97367,["$2"],"OutletBoundary"]
+16:"$Sreact.suspense"
+19:"ViewportBoundary"
+1a:I[97367,["$2"],"$19"]
+1b:"MetadataBoundary"
+1c:I[97367,["$2"],"$1b"]
+1d:I[27201,["$2"],"IconMark"]
+:HL["/chess-coach/_next/static/chunks/12dpqqe5zqu12.css","style"]
+8:X
+b:X
+b:C
+e:[["children",{"s":"__PAGE__","h":160,"d":{"r":["$","$1","c",{"children":[["$","$L14",null,{"course":{"id":"italian","name":"Итальянская партия","side":"w","short":"Быстрое развитие и давление на f7","ideas":["Слон на c4 смотрит на пешку f7. Её защищает только король, поэтому это самое слабое место чёрных в начале партии.","Сначала выводим фигуры и прячем короля, а потом готовим продвижение пешки на d4."],"lines":[{"id":"main","name":"Спокойный вариант","moves":[{"san":"e4","note":"Пешка занимает центр и открывает дорогу слону и ферзю."},{"san":"e5"},{"san":"Nf3","note":"Конь выходит в игру и сразу нападает на пешку e5."},{"san":"Nc6"},{"san":"Bc4","note":"Слон встаёт на активное поле и смотрит на f7."},{"san":"Bc5"},{"san":"c3","note":"Готовим ход пешкой на d4."},{"san":"Nf6"},{"san":"d3","note":"Защищаем пешку e4 и открываем второго слона."},{"san":"d6"},{"san":"O-O","note":"Король в безопасности, ладья ближе к центру."},{"san":"O-O"},{"san":"Re1","note":"Ладья поддерживает центр."},{"san":"a6"},{"san":"Bb3","note":"Слон заранее уходит от нападения пешкой и остаётся на важной диагонали."}]},{"id":"two-knights","name":"Чёрные сразу выводят второго коня","moves":[{"san":"e4","note":"Начинаем с центра."},{"san":"e5"},{"san":"Nf3","note":"Нападаем на пешку e5."},{"san":"Nc6"},{"san":"Bc4","note":"Слон смотрит на f7."},{"san":"Nf6"},{"san":"d3","note":"Чёрные напали на пешку e4, поэтому спокойно её защищаем."},{"san":"Be7"},{"san":"O-O","note":"Прячем короля."},{"san":"O-O"},{"san":"Re1","note":"Укрепляем пешку e4."},{"san":"d6"},{"san":"c3","note":"Готовим пешку на d4 и оставляем слону поле для отхода."}]}]}}],[["$","script","script-0",{"src":"/chess-coach/_next/static/chunks/098qmgw_mezcr.js","async":true}],["$","script","script-1",{"src":"/chess-coach/_next/static/chunks/1frnm-2uo284y.js","async":true}],["$","script","script-2",{"src":"/chess-coach/_next/static/chunks/2hdau1r-6c01d.js","async":true}],["$","script","script-3",{"src":"/chess-coach/_next/static/chunks/2i2g1dnav8mph.js","async":true}],["$","script","script-4",{"src":"/chess-coach/_next/static/chunks/13yv5q10sveth.js","async":true}]],["$","$L15",null,{"children":["$","$16",null,{"name":"Next.MetadataOutlet","children":"$@17"}]}]]}],"p":"$@18","v":null,"s":"$8"}}]]
+c:[["children",{"s":{"n":"id","t":"d","k":"italian","s":[]},"h":96,"d":{"r":["$","$1","c",{"children":[null,["$","$L4",null,{"parallelRouterKey":"children","template":["$","$L5",null,{}]}]]}],"p":"$@d","v":"$b","s":"$8"},"c":"$Qe"}]]
+9:[["children",{"s":"openings","h":96,"d":{"r":["$","$1","c",{"children":[null,["$","$L4",null,{"parallelRouterKey":"children","template":["$","$L5",null,{}]}]]}],"p":"$@a","v":"$b","s":"$8"},"c":"$Qc"}]]
+0:{"t":{"t":{"s":"","h":80,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/chess-coach/_next/static/chunks/12dpqqe5zqu12.css","precedence":"next"}],["$","script","script-0",{"src":"/chess-coach/_next/static/chunks/1_u2nrukyp21-.js","async":true}]],["$","html",null,{"lang":"ru","className":"XGY9ya_variable","children":["$","body",null,{"children":["$","$L3",null,{"children":["$","$L4",null,{"parallelRouterKey":"children","template":["$","$L5",null,{}],"notFound":[["$","div",null,{"className":"mx-auto max-w-6xl p-4 wide:px-8 wide:py-7","children":["$undefined",["$","div",null,{"className":"mb-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1","children":[["$","h1",null,{"className":"text-3xl font-extrabold wide:text-4xl","children":"Такой страницы нет"}],"$undefined"]}],["$","$L6",null,{"href":"/","className":"btn btn-go","children":"Вернуться к игре"}]]}],[]]}]}]}]}]]}],"p":"$@7","v":null,"s":"$8"},"c":"$Q9"},"h":{"r":["$","$1","h",{"children":[null,["$","$L1a",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1, viewport-fit=cover"}],["$","meta","2",{"name":"theme-color","content":"#282725"}]]}],["$","$L1c",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$16",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"Итальянская партия — Мой шахматный тренер"}],["$","meta","1",{"name":"description","content":"Партии с личным тренером, разбор ошибок, задачи, уроки и дебюты"}],["$","link","2",{"rel":"manifest","href":"/chess-coach/manifest.webmanifest"}],["$","meta","3",{"name":"robots","content":"noindex, nofollow"}],["$","meta","4",{"name":"mobile-web-app-capable","content":"yes"}],["$","meta","5",{"name":"apple-mobile-web-app-title","content":"Тренер"}],["$","meta","6",{"name":"apple-mobile-web-app-status-bar-style","content":"black-translucent"}],["$","link","7",{"rel":"icon","href":"/chess-coach/icon.png?icon.1e4jv9aq_61w0.png","sizes":"96x96","type":"image/png"}],["$","link","8",{"rel":"apple-touch-icon","href":"/chess-coach/apple-icon.png?apple-icon.12i0su-kuzelo.png","sizes":"180x180","type":"image/png"}],["$","$L1d","9",{}]]}]}],null]}],["$","meta",null,{"name":"next-size-adjust","content":""}]]}],"p":"$@1e","v":null,"s":"$8"}},"u":"$@1f","b":"1sQZnwwCrOYVf0Wmq1m68"}
+17:null
+8:300
+1f:true
+8:C
+d:"$undefined"
+a:"$undefined"
+7:"$undefined"
+1e:"$undefined"
+18:"$undefined"
