@@ -30,9 +30,18 @@ const table = async (name: Table, mode: IDBTransactionMode): Promise<IDBObjectSt
 
 export const read = async <T>(name: Table, key: IDBValidKey): Promise<T | undefined> => done((await table(name, "readonly")).get(key));
 export const readAll = async <T>(name: Table): Promise<T[]> => done((await table(name, "readonly")).getAll());
-export const write = async (name: Table, value: unknown, key?: IDBValidKey): Promise<void> => {
-  await done((await table(name, "readwrite")).put(value, key));
-};
-export const erase = async (name: Table, key: IDBValidKey): Promise<void> => {
-  await done((await table(name, "readwrite")).delete(key));
-};
+
+/** Запись считается сделанной, только когда браузер закончил её целиком: до этого места может не хватить. */
+async function change(name: Table, act: (store: IDBObjectStore) => void): Promise<void> {
+  const store = await table(name, "readwrite");
+  const { transaction } = store;
+  await new Promise<void>((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(transaction.error);
+    act(store);
+    transaction.commit();
+  });
+}
+
+export const write = (name: Table, value: unknown, key?: IDBValidKey): Promise<void> => change(name, (store) => void store.put(value, key));
+export const erase = (name: Table, key: IDBValidKey): Promise<void> => change(name, (store) => void store.delete(key));

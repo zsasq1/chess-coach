@@ -88,7 +88,10 @@ test("уроки, дебюты и настройки сохраняются в �
   await move(page, "b3", "e6", "puzzle");
   await expect(page.getByTestId("board")).toHaveAttribute("data-fen", /^2r2k2.* w /);
   await move(page, "e6", "c8", "puzzle");
-  await expect(bubble(page)).toContainText("Верно!");
+  // «Верно!» видно уже после первого хода, а эта кнопка — только когда задача решена.
+  await expect(page.getByRole("button", { name: "Следующая задача" })).toBeVisible();
+  // Тест уходит со страницы за миллисекунды, и браузер обрывает запись. Человек так быстро не успеет.
+  await page.waitForTimeout(400);
   await page.goto("./lessons/");
   await expect(page.getByText("Решено: 1")).toBeVisible();
 
