@@ -86,7 +86,7 @@ function LineTrainer({ course, line, onRestart }: { course: OpeningCourse; line:
   const inGame = phase !== "setup" && phase !== "loading" && phase !== "over";
   return (
     <div className="grid grid-cols-1 gap-4 wide:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)] wide:gap-6">
-      <div className="mx-auto w-full max-w-[min(100%,calc(100dvh-13rem))] wide:max-w-[calc(100dvh-14rem)]">
+      <div className="mx-auto w-full max-w-[min(100%,calc(var(--screen)-13rem))] wide:max-w-[calc(var(--screen)-14rem)]">
         <LazyBoard
           id="opening"
           fen={fen}

@@ -181,3 +181,31 @@ test("живой голос: подменённый файл не принима
   await move(page, "e2", "e4");
   await expect(bubble(page)).toContainText("Мой ответ");
 });
+
+test("с домашнего экрана iPhone: часы и вырез камеры ничего не закрывают", async ({ page, browserName }, info) => {
+  test.skip(browserName !== "chromium" || info.project.name !== "desktop", "Края экрана умеет имитировать только Chrome");
+  await page.setViewportSize({ width: 393, height: 852 });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 59, topMax: 59, bottom: 34, bottomMax: 34 } });
+  for (const path of ["", "puzzles/", "lessons/", "lessons/fork/", "openings/", "openings/italian/", "games/", "settings/"]) {
+    await page.goto(`./${path}`);
+    await expect(page.getByRole("navigation", { name: "Разделы" })).toBeVisible();
+    const main = page.getByRole("main");
+    await expect.poll(() => main.evaluate((node) => node.getBoundingClientRect().top), path).toBeGreaterThanOrEqual(59);
+    // Подписи разделов целиком на экране, страница не шире экрана.
+    expect(await page.evaluate(() => {
+      const range = document.createRange();
+      return [...document.querySelectorAll("[data-tabs] a")].every((link) => {
+        range.selectNodeContents(link);
+        const { left, right } = range.getBoundingClientRect();
+        return left >= 4 && right <= innerWidth - 4;
+      }) && document.documentElement.scrollWidth <= innerWidth;
+    }), path).toBe(true);
+  }
+  await page.goto("./");
+  await page.getByRole("button", { name: "Начать партию" }).click();
+  await myTurn(page);
+  const bar = await page.getByRole("navigation", { name: "Кнопки партии" }).boundingBox();
+  expect(Math.round(bar!.y + bar!.height)).toBe(852);
+  expect((await page.getByRole("button", { name: "Меню" }).boundingBox())!.y + 52).toBeLessThanOrEqual(852 - 34);
+});

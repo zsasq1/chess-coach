@@ -32,6 +32,9 @@
   color-scheme: dark;
   /* Высота шапки и нижней навигации на телефоне. */
   --tabbar: calc(3.75rem + env(safe-area-inset-bottom));
+  /* С домашнего экрана iPhone сайт занимает весь экран: сверху часы и вырез камеры, их обходим. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --screen: calc(100dvh - var(--safe-top));
 }
 
 /* Во время партии на телефоне вместо разделов внизу кнопки партии. */
@@ -47,9 +50,23 @@
 html {
   background: var(--color-ground);
   -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  /* Быстрые нажатия не должны увеличивать страницу. */
+  touch-action: manipulation;
+}
+
+/* Полоса под часами: при прокрутке текст не проезжает под ними. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 30;
+  height: var(--safe-top);
+  background: var(--color-ground);
 }
 
 body {
+  padding: var(--safe-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
   background: var(--color-ground);
   color: var(--color-ink);
   font-family: var(--font-sans);

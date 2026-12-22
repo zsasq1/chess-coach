@@ -117,7 +117,7 @@ function Review({ game }: { game: SavedGame }) {
       aside={<span className="text-muted">{outcome}. {game.reason} {game.opening}</span>}
     >
       <div className="grid grid-cols-1 gap-6 wide:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]">
-        <div className="mx-auto flex w-full max-w-[min(100%,calc(100dvh-13rem))] flex-col gap-3 wide:max-w-[calc(100dvh-15rem)]">
+        <div className="mx-auto flex w-full max-w-[min(100%,calc(var(--screen)-13rem))] flex-col gap-3 wide:max-w-[calc(var(--screen)-15rem)]">
           <div className="flex flex-col gap-2 wide:flex-row">
             {evalBar && (
               <div className="wide:w-7 wide:shrink-0">

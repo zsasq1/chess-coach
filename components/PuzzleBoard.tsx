@@ -157,7 +157,7 @@ function Trainer({ task, onFinish, onNext, nextLabel = "Следующая за�
 
   return (
     <div className="grid grid-cols-1 gap-4 wide:grid-cols-[minmax(0,1fr)_minmax(20rem,25rem)] wide:gap-6">
-      <div className="mx-auto w-full max-w-[min(100%,calc(100dvh-13rem))] wide:max-w-[calc(100dvh-9rem)]">
+      <div className="mx-auto w-full max-w-[min(100%,calc(var(--screen)-13rem))] wide:max-w-[calc(var(--screen)-9rem)]">
         <LazyBoard
           id="puzzle"
           fen={fen}

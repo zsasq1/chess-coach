@@ -2,7 +2,7 @@
 
 import { Chess, type Color, type PieceSymbol, type Square } from "chess.js";
 import { useMemo, useState, type CSSProperties } from "react";
-import { Chessboard, defaultArrowOptions } from "react-chessboard";
+import { Chessboard } from "react-chessboard";
 import { PIECE } from "@/lib/chess/pieces";
 import type { SquareArrow } from "@/lib/coach/facts";
 import type { MoveClass } from "@/lib/engine/classify";
@@ -38,6 +38,30 @@ function squarePosition(square: string, orientation: Color): { column: number; r
   const file = square.charCodeAt(0) - 97;
   const rank = Number(square[1]) - 1;
   return orientation === "w" ? { column: file, row: 7 - rank } : { column: 7 - file, row: rank };
+}
+
+/** Свои стрелки вместо библиотечных: те рисуют ход коня углом, и две стрелки вилки сливаются в одну линию. */
+function Arrows({ arrows, orientation }: { arrows: SquareArrow[]; orientation: Color }) {
+  return (
+    <svg viewBox="0 0 8 8" className="pointer-events-none absolute inset-0 z-[5] size-full" aria-hidden="true" data-testid="arrows">
+      {arrows.filter(({ from, to }) => from !== to).map(({ from, to, kind }) => {
+        const start = squarePosition(from, orientation);
+        const end = squarePosition(to, orientation);
+        const [dx, dy] = [end.column - start.column, end.row - start.row];
+        const length = Math.hypot(dx, dy);
+        // Рисуем стрелку вправо, затем поворачиваем. Начало чуть отступает от фигуры, остриё — в центре поля.
+        return (
+          <path
+            key={`${from}${to}${kind}`}
+            d={`M.3-.085H${length - 0.36}V-.23L${length - 0.02} 0L${length - 0.36} .23V.085H.3z`}
+            transform={`translate(${start.column + 0.5} ${start.row + 0.5}) rotate(${(Math.atan2(dy, dx) * 180) / Math.PI})`}
+            fill={ARROW_COLOR[kind]}
+            opacity="0.82"
+          />
+        );
+      })}
+    </svg>
+  );
 }
 
 export default function Board({
@@ -116,12 +140,9 @@ export default function Board({
             lightSquareStyle: { backgroundColor: "transparent" },
             darkSquareNotationStyle: { color: "rgb(255 255 255 / 0.62)", fontWeight: 700 },
             lightSquareNotationStyle: { color: "rgb(0 0 0 / 0.5)", fontWeight: 700 },
-            arrows: arrows
-              .filter((arrow) => arrow.from !== arrow.to)
-              .map((arrow) => ({ startSquare: arrow.from, endSquare: arrow.to, color: ARROW_COLOR[arrow.kind] })),
-            arrowOptions: { ...defaultArrowOptions, opacity: 0.8 },
           }}
         />
+        <Arrows arrows={arrows} orientation={orientation} />
       </div>
       {badge && badgeAt && (
         <div

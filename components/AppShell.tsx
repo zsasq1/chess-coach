@@ -44,7 +44,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <nav
         aria-label="Разделы"
         data-tabs
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] wide:sticky wide:top-0 wide:h-dvh wide:border-t-0 wide:pb-0"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-panel px-1 pb-[env(safe-area-inset-bottom)] wide:sticky wide:top-[var(--safe-top)] wide:h-[var(--screen)] wide:border-t-0 wide:px-0 wide:pb-0"
       >
         <ul className="grid grid-cols-6 wide:flex wide:flex-col wide:gap-1 wide:p-3">
           {NAV.map(({ href, label, icon }) => (
@@ -52,7 +52,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Link
                 href={href}
                 aria-current={active(href) ? "page" : undefined}
-                className="flex h-[3.75rem] flex-col items-center justify-center gap-0.5 rounded-lg text-[0.6875rem] font-medium text-muted hover:text-ink aria-[current=page]:text-go wide:h-11 wide:flex-row wide:justify-start wide:gap-3 wide:px-3 wide:text-base wide:aria-[current=page]:bg-raised wide:aria-[current=page]:text-ink"
+                className="flex h-[3.75rem] flex-col items-center justify-center gap-0.5 rounded-lg text-[0.625rem] font-medium tracking-tight text-muted hover:text-ink aria-[current=page]:text-go wide:h-11 wide:flex-row wide:justify-start wide:gap-3 wide:px-3 wide:text-base wide:tracking-normal wide:aria-[current=page]:bg-raised wide:aria-[current=page]:text-ink"
               >
                 <Icon name={icon} />
                 {label}

@@ -63,7 +63,7 @@ export function LessonScreen({ lesson }: { lesson: Lesson }) {
       {(problem || progress.error) && <Problem text={problem ?? progress.error!} />}
       {!practising ? (
         <div className="grid grid-cols-1 gap-5 wide:grid-cols-[minmax(0,1fr)_minmax(20rem,28rem)] wide:gap-8">
-          <div className="mx-auto w-full max-w-[min(100%,calc(100dvh-13rem))] wide:max-w-[calc(100dvh-11rem)]">
+          <div className="mx-auto w-full max-w-[min(100%,calc(var(--screen)-13rem))] wide:max-w-[calc(var(--screen)-11rem)]">
             <LazyBoard id="lesson" fen={lesson.example.fen} orientation={lesson.example.side} movable={null} arrows={lesson.example.arrows} />
             <p className="mt-2 text-muted">{lesson.example.caption}</p>
           </div>

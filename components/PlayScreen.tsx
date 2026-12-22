@@ -72,9 +72,9 @@ export function PlayScreen() {
 
   if (setup) {
     return (
-      <div className="mx-auto grid max-w-[78rem] grid-cols-1 gap-5 p-4 wide:h-dvh wide:grid-cols-[minmax(0,1fr)_minmax(21rem,26rem)] wide:p-5">
+      <div className="mx-auto grid max-w-[78rem] grid-cols-1 gap-5 p-4 wide:h-[var(--screen)] wide:grid-cols-[minmax(0,1fr)_minmax(21rem,26rem)] wide:p-5">
         <h1 className="sr-only">Партия с тренером</h1>
-        <div className="hidden w-full max-w-[calc(100dvh-2.5rem)] place-self-center wide:block">
+        <div className="hidden w-full max-w-[calc(var(--screen)-2.5rem)] place-self-center wide:block">
           <LazyBoard id="play" fen={game.startFen} orientation="w" movable={null} />
         </div>
         <section aria-label="Тренер" className="flex flex-col gap-4 wide:rounded-xl wide:bg-panel wide:p-5">
@@ -104,11 +104,11 @@ export function PlayScreen() {
   return (
     <div
       data-game
-      className="mx-auto grid h-[max(100dvh,34rem)] max-w-[84rem] grid-cols-1 pt-[env(safe-area-inset-top)] wide:h-dvh wide:grid-cols-[minmax(0,1fr)_minmax(20rem,25rem)] wide:gap-6 wide:p-5"
+      className="mx-auto grid h-[max(var(--screen),34rem)] max-w-[84rem] grid-cols-1 wide:h-[var(--screen)] wide:grid-cols-[minmax(0,1fr)_minmax(20rem,25rem)] wide:gap-6 wide:p-5"
     >
       <h1 className="sr-only">Партия с тренером</h1>
 
-      <section aria-label="Доска" className="mx-auto flex min-h-0 w-full flex-col wide:max-w-[max(24rem,calc(100dvh-13rem))] wide:justify-center">
+      <section aria-label="Доска" className="mx-auto flex min-h-0 w-full flex-col wide:max-w-[max(24rem,calc(var(--screen)-13rem))] wide:justify-center">
         {/* Над доской: ходы и тренер. Длинная реплика растёт вверх, а доска стоит на месте. */}
         <div className="relative min-h-0 flex-1 wide:h-32 wide:flex-none">
           <div className="wide:hidden">
@@ -179,7 +179,7 @@ export function PlayScreen() {
           </div>
         </div>
 
-        <div className="mx-auto flex w-full max-w-[max(18rem,calc(100dvh-16rem))] flex-col wide:max-w-none wide:flex-row wide:gap-2">
+        <div className="mx-auto flex w-full max-w-[max(18rem,calc(var(--screen)-16rem))] flex-col wide:max-w-none wide:flex-row wide:gap-2">
           {settings.evalBar && (
             <div className="wide:w-7 wide:shrink-0">
               <EvalBar white={move?.white ?? 0.5} score={move?.score ?? "0.0"} orientation={game.playerColor} />
