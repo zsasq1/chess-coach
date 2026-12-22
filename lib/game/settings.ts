@@ -11,20 +11,24 @@ type SettingsState = Settings & {
   change(patch: Partial<Settings>): Promise<void>;
 };
 
+let loading: Promise<void> | null = null;
+
 export const useSettings = create<SettingsState>((set, get) => ({
   ...DEFAULT_SETTINGS,
   loaded: false,
   canLogout: false,
   error: null,
-  async load() {
-    if (get().loaded) return;
-    try {
-      set({ ...(await api<Settings & { canLogout: boolean }>("/api/settings")), loaded: true, error: null });
-    } catch (error) {
-      set({ loaded: true, error: (error as Error).message });
-    }
-  },
+  load: () =>
+    (loading ??= (async () => {
+      try {
+        set({ ...(await api<Settings & { canLogout: boolean }>("/api/settings")), loaded: true, error: null });
+      } catch (error) {
+        set({ loaded: true, error: (error as Error).message });
+      }
+    })()),
   async change(patch) {
+    // Сохраняем все настройки сразу, поэтому сначала нужны прежние: иначе их затрут стандартные.
+    if (!get().loaded) await get().load();
     set(patch);
     if (patch.voice === false) stopSpeaking();
     const { coachName, voice, evalBar, arrows, badges, level } = get();

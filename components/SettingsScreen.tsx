@@ -8,6 +8,7 @@ import type { Settings } from "@/lib/game/types";
 import { asset, STATIC } from "@/lib/site";
 import { useData } from "@/lib/useData";
 import { speak } from "@/lib/voice";
+import { LookPicker } from "./LookPicker";
 import { PageBody, Problem } from "./Page";
 
 type Toggle = { key: keyof Settings & ("voice" | "evalBar" | "arrows" | "badges"); label: string; hint: string };
@@ -32,6 +33,7 @@ export function SettingsScreen() {
             key={String(settings.loaded)}
             className="field mt-1.5 font-normal"
             defaultValue={settings.coachName}
+            disabled={!settings.loaded}
             maxLength={24}
             onBlur={(event) => {
               const coachName = event.target.value.trim();
@@ -52,6 +54,7 @@ export function SettingsScreen() {
                 role="switch"
                 className="peer sr-only"
                 checked={settings[key]}
+                disabled={!settings.loaded}
                 onChange={(event) => {
                   void settings.change({ [key]: event.target.checked });
                   if (key === "voice" && event.target.checked) speak("Теперь я говорю вслух.");
@@ -64,6 +67,7 @@ export function SettingsScreen() {
             </label>
           ))}
         </div>
+        <LookPicker />
         <section>
           <h2 className="mb-1 text-xl font-bold">Живой тренер</h2>
           {ai.error && <p className="text-muted">Не удалось узнать состояние. {ai.error}</p>}

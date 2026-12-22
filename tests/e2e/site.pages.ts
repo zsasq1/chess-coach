@@ -106,3 +106,52 @@ test("уроки, дебюты и настройки сохраняются в �
   await page.reload();
   await expect(page.getByLabel("Имя тренера")).toHaveValue("Борисыч");
 });
+
+test("доска и фигуры по ссылке на репозиторий", async ({ page }) => {
+  // Имитация GitHub: своя картинка вместо чужих.
+  const picture = await (await page.request.get("./board/icon-512.png")).body();
+  const sets = ["w", "b"].flatMap((color) => [..."pnbrqk"].map((type) => ({ path: `pieces/silver_set/${color}${type}.png` })));
+  const headers = { "Access-Control-Allow-Origin": "*" };
+  await page.route("https://api.github.com/**", (route) =>
+    route.request().url().includes("/repos/someone/pieces/")
+      ? route.fulfill({ headers, json: { tree: [{ path: "boards/stone.png" }, ...sets] } })
+      : route.fulfill({ status: 404, headers, json: {} }),
+  );
+  await page.route("https://raw.githubusercontent.com/**", (route) => route.fulfill({ headers, contentType: "image/png", body: picture }));
+  const images = () =>
+    page.getByTestId("look-preview").evaluate((node) => [node, node.children[7]].map((n) => getComputedStyle(n).backgroundImage).join(" "));
+
+  await page.goto("./settings/");
+  const link = page.getByLabel("Ссылка на репозиторий с картинками");
+  const find = page.getByRole("button", { name: "Найти доски и фигуры" });
+  await link.fill("https://example.com/a/b");
+  await find.click();
+  await expect(page.getByText("Нужна ссылка вида")).toBeVisible();
+  await link.fill("https://github.com/someone/nothing");
+  await find.click();
+  await expect(page.getByText("Такого открытого репозитория")).toBeVisible();
+  await link.fill("https://github.com/someone/pieces.git");
+  await find.click();
+  await page.getByLabel("Доска", { exact: true }).selectOption("stone");
+  await page.getByText("Фигуры: стандартные").click();
+  await page.getByRole("button", { name: "silver set" }).click();
+  await expect(page.getByText("Фигуры: silver set")).toBeVisible();
+  await expect.poll(images).toMatch(/blob:.* .*blob:/);
+  await expect(page.getByRole("status").filter({ hasText: "Загружаю" })).toHaveCount(0);
+  await expect(page.getByText("Браузер не дал сохранить")).toHaveCount(0);
+
+  // Вид остаётся после перезагрузки и на доске в партии.
+  await page.waitForTimeout(400);
+  await page.goto("./");
+  await page.getByRole("button", { name: "Начать партию" }).click();
+  await myTurn(page);
+  const piece = page.locator("#play-square-e2 span[aria-hidden]").first();
+  await expect.poll(() => piece.evaluate((node) => getComputedStyle(node).backgroundImage)).toContain("blob:");
+  await move(page, "e2", "e4");
+  await expect(page.getByTestId("board")).not.toHaveAttribute("data-fen", /PPPPPPPP/);
+
+  await page.goto("./settings/");
+  await page.getByRole("button", { name: "Вернуть стандартный вид" }).click();
+  await expect(link).toBeVisible();
+  expect(await images()).not.toContain("blob:");
+});
