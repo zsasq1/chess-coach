@@ -12,6 +12,7 @@ export function Conversation({ chat, name }: { chat: ChatMessage[]; name: string
     const box = end.current?.parentElement;
     box?.scrollTo({ top: box.scrollHeight });
   }, [chat]);
+  // Короткий разговор прижат к полю ввода: на телефоне клавиатура сдвигает верх панели за экран.
   return (
     <div className="flex h-full flex-col gap-2 overflow-y-auto pr-1" role="log" aria-label="Разговор с тренером">
       {chat.map((message) => (
@@ -19,8 +20,8 @@ export function Conversation({ chat, name }: { chat: ChatMessage[]; name: string
           key={message.id}
           className={
             message.from === "coach"
-              ? "mr-8 rounded-lg rounded-tl-none bg-raised px-3 py-2"
-              : "ml-8 self-end rounded-lg rounded-tr-none bg-go px-3 py-2 text-go-ink"
+              ? "mr-8 rounded-lg rounded-tl-none bg-raised px-3 py-2 first:mt-auto"
+              : "ml-8 self-end rounded-lg rounded-tr-none bg-go px-3 py-2 text-go-ink first:mt-auto"
           }
         >
           <span className="sr-only">{message.from === "coach" ? `${name}: ` : "Ты: "}</span>

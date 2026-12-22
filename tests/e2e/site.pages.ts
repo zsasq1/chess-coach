@@ -201,6 +201,9 @@ test("с домашнего экрана iPhone: часы и вырез каме
         return left >= 4 && right <= innerWidth - 4;
       }) && document.documentElement.scrollWidth <= innerWidth;
     }), path).toBe(true);
+    // Страницу короче экрана iOS 27 обрезает снизу, и панель разделов повисает над пустой полосой.
+    expect(await page.evaluate(() => document.documentElement.getBoundingClientRect().height), path).toBeGreaterThanOrEqual(852);
+    if (path === "games/") expect(await page.evaluate(() => document.documentElement.scrollHeight), path).toBe(852);
   }
   await page.goto("./");
   await page.getByRole("button", { name: "Начать партию" }).click();
@@ -208,4 +211,10 @@ test("с домашнего экрана iPhone: часы и вырез каме
   const bar = await page.getByRole("navigation", { name: "Кнопки партии" }).boundingBox();
   expect(Math.round(bar!.y + bar!.height)).toBe(852);
   expect((await page.getByRole("button", { name: "Меню" }).boundingBox())!.y + 52).toBeLessThanOrEqual(852 - 34);
+  // Клавиатура сдвигает верх чата за экран, поэтому последняя реплика стоит у самого поля ввода.
+  await page.getByRole("button", { name: "Чат" }).click();
+  const chat = page.getByRole("dialog");
+  const last = await chat.getByRole("log").locator("> div:not(:empty)").last().boundingBox();
+  const input = await chat.getByRole("textbox", { name: "Вопрос тренеру" }).boundingBox();
+  expect(input!.y - (last!.y + last!.height)).toBeLessThan(40);
 });

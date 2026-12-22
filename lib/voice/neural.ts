@@ -115,7 +115,7 @@ export const useVoice = create<VoiceState>((set, get) => {
     load: () =>
       (loading ??= (async () => {
         const voice = await read<VoiceName>("values", KEY).catch(() => undefined);
-        if (sessionStorage.getItem(RESUME)) {
+        if (typeof sessionStorage !== "undefined" && sessionStorage.getItem(RESUME)) {
           sessionStorage.removeItem(RESUME);
           void get().install();
         } else if (voice && tries() >= 3) {
