@@ -1,7 +1,7 @@
-:HL["/chess-coach/_next/static/chunks/3-fn4br-q9z-8.css","style"]
+:HL["/chess-coach/_next/static/chunks/26ueqmg70pdaf.css","style"]
 :HL["/chess-coach/_next/static/media/e0d4ce99e5a5209f-s.p.1jwcpm6w583_v.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/chess-coach/_next/static/media/e93dad723b20f1c1-s.p.3psl0_mnhzy2y.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 3:[["children",{"s":"__PAGE__","h":160}]]
 2:[["children",{"s":{"n":"theme","t":"d","k":"backrank","s":[]},"h":96,"c":"$Q3"}]]
 1:[["children",{"s":"lessons","h":96,"c":"$Q2"}]]
-0:{"b":"PIK58-YLZtAqwtHqP7Oji","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"rxsLpRle7-xG9oGY5150h","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
