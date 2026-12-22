@@ -5,7 +5,9 @@ import { useMemo, useState } from "react";
 import { figurine, plural } from "@/lib/chess/pieces";
 import { api } from "@/lib/client";
 import type { Puzzle } from "@/lib/game/types";
+import { useSettings } from "@/lib/game/settings";
 import { useData } from "@/lib/useData";
+import { CoachBubble } from "./CoachBubble";
 import { Loading, PageBody, Problem } from "./Page";
 import { PuzzleBoard, type PuzzleTask } from "./PuzzleBoard";
 
@@ -13,6 +15,7 @@ const WHEN = ["завтра", "через 3 дня", "через неделю", 
 
 export function PuzzlesScreen() {
   const { data, error, reload } = useData<{ due: Puzzle[]; total: number }>("/api/puzzles");
+  const coachName = useSettings((state) => state.coachName);
   const [index, setIndex] = useState(0);
   const [note, setNote] = useState<string | null>(null);
   const puzzle = data?.due[index];
@@ -66,11 +69,13 @@ export function PuzzlesScreen() {
         </>
       ) : (
         <div className="max-w-xl">
-          <p className="text-lg">
-            {data.total === 0
-              ? "Здесь появятся позиции из твоих партий, где был серьёзный зевок и один ясный лучший ход."
-              : "На сегодня всё решено. Задачи вернутся, когда придёт время их повторить."}
-          </p>
+          <CoachBubble mood={data.total === 0 ? "hint" : "laugh"} name={coachName}>
+            <p>
+              {data.total === 0
+                ? "Здесь появятся позиции из твоих партий, где был серьёзный зевок и один ясный лучший ход."
+                : "На сегодня всё решено. Задачи вернутся, когда придёт время их повторить."}
+            </p>
+          </CoachBubble>
           <div className="mt-5 flex flex-wrap gap-3">
             <Link href="/" className="btn btn-go">Сыграть партию</Link>
             <Link href="/lessons" className="btn">Решать задачи из уроков</Link>

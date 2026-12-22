@@ -12,6 +12,8 @@ test("без пароля закрыты страницы и API", async ({ page
   for (const path of ["/api/coach/move", "/api/coach/chat", "/api/coach/review"]) {
     expect((await request.post(path, { data: {} })).status(), path).toBe(401);
   }
+  // Тренер встречает уже на экране входа.
+  expect((await request.get("/coach/hello.webp", { maxRedirects: 0 })).status()).toBe(200);
   const forged = await request.get("/api/games", { headers: { Cookie: `coach_session=${Date.now() + 1e9}.подделка` } }).catch(() => null);
   if (forged) expect(forged.status()).toBe(401);
 });

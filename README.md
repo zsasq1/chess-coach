@@ -77,6 +77,8 @@ npm run check:coach                     # настоящий DeepSeek, нуже�
 
 Обновить данные: `npx tsx scripts/build-puzzles.mts` и `npx tsx scripts/build-openings.mts`.
 
+Тренер Виктор: анимации из папки GIF превращает в кадры `npx tsx scripts/build-coach.mts <папка>`. Какая эмоция когда появляется, описано в `lib/coach/emotions.ts`.
+
 Доска и фигуры (`public/board`) нарисованы для этого проекта, их создаёт `npx tsx scripts/build-board.mts`.
 
 В «Настройках» можно поставить другие доску и фигуры по ссылке на репозиторий GitHub. Они загружаются только в браузер игрока. Чужие картинки в этот проект не добавлять: права на них у авторов.

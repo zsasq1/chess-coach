@@ -50,3 +50,25 @@ it("превращение возвращает пешку, фигуру мож�
   expect((await playAndTakeBack(start, "a7", "a8", "q")).startsWith("Q7/")).toBe(true);
   expect((await playAndTakeBack(start, "a7", "a8", "r")).startsWith("R7/")).toBe(true);
 });
+
+async function faceAfter(startFen: string, from: string, to: string): Promise<string | undefined> {
+  game().start({ color: "w", level: 700, startFen });
+  const greeting = game().chat.length;
+  expect(game().play(from, to)).toBe(true);
+  await vi.waitFor(() => expect(game().chat.length).toBeGreaterThan(greeting), { timeout: 15_000, interval: 20 });
+  return game().chat.at(-1)!.mood;
+}
+
+it("тренер плачет о потерянном ферзе, но не о размене", async () => {
+  expect(await faceAfter("r1b1kbnr/pppp1ppp/2n5/4p1q1/4P3/5N2/PPPPQPPP/RNB1KB1R w KQkq - 4 4", "f3", "g5")).toBe("cry");
+  expect(await faceAfter("rnbqkb1r/ppp2ppp/5n2/8/8/5N2/PPP2PPP/RNBQKB1R w KQkq - 0 6", "d1", "d8")).not.toMatch(/cry|check/);
+});
+
+it("мат в пользу ученика — кубок, сдача — благодарность за партию", async () => {
+  expect(await faceAfter("6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1", "a1", "a8")).toBe("champion");
+  game().start({ color: "w", level: 700 });
+  game().play("e2", "e4");
+  await settled();
+  game().resign();
+  expect(game().chat.at(-1)!.mood).toBe("love");
+});

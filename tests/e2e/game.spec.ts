@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { askCoach, bubble, fake, fen, loadGame, login, move, myTurn, resign, startGame } from "./helpers";
+import { askCoach, bubble, face, fake, fen, loadGame, login, move, myTurn, resign, startGame } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
   await fake("ok");
@@ -26,6 +26,7 @@ test("партия: ход, зевок, возврат, подсказки, ча
   await expect(page.getByRole("button", { name: "Играть дальше" })).toBeVisible();
   await expect(bubble(page)).toContainText("Зевок");
   await expect(bubble(page)).toContainText("подожди, тут опасно");
+  await expect(face(page)).toHaveAttribute("data-mood", "blunder");
   expect((await fen(page))!.split(" ")[1], "тренер не ходит, пока партия на паузе").toBe("b");
   await page.getByRole("button", { name: "Вернуть ход" }).click();
   await myTurn(page);
@@ -33,10 +34,13 @@ test("партия: ход, зевок, возврат, подсказки, ча
 
   // Три ступени подсказок.
   await page.getByRole("button", { name: "Подсказка" }).click();
+  await expect(face(page)).toHaveAttribute("data-mood", "idea");
   await page.getByRole("button", { name: "Какая фигура?" }).click();
   await expect(bubble(page)).toContainText("Присмотрись к одной фигуре");
+  await expect(face(page)).toHaveAttribute("data-mood", "hint");
   await page.getByRole("button", { name: "Показать ход" }).click();
   await expect(bubble(page)).toContainText("Лучший ход здесь");
+  await expect(face(page)).toHaveAttribute("data-mood", "secret");
 
   // Вопрос тренеру: ход проверяет движок в браузере.
   await askCoach(page, "Почему не конь c3?");

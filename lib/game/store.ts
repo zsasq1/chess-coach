@@ -4,6 +4,7 @@ import { lineToMoves, moveFromUci, parseUci, spokenMove, toUci, tryMove } from "
 import { loadBook, openingOf } from "../chess/openings";
 import { moveMotifs } from "../chess/tactics";
 import { api, apiFetch, ApiError } from "../client";
+import { mistakeMood, outcomeMood, turnMood, type Mood } from "../coach/emotions";
 import {
   buildFacts,
   describeThreat,
@@ -87,6 +88,7 @@ function finished(chess: Chess, playerColor: Color): { outcome: GameOutcome; rea
   return { outcome: "draw", reason: "Пятьдесят ходов без взятий и ходов пешками." };
 }
 
+const tookOn = (move: Move | null, square: string): boolean => Boolean(move?.captured && move.to === square);
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const isAbort = (error: unknown): boolean => (error as Error)?.name === "AbortError";
 const messageId = (): string => crypto.randomUUID().slice(0, 12);
@@ -145,7 +147,7 @@ export const useGame = create<GameState>((set, get) => {
     if (useSettings.getState().voice) speak(text);
   }
 
-  async function comment(facts: TurnFacts, fens: string[], mood: ChatMessage["mood"], signal: AbortSignal, arrows: SquareArrow[]): Promise<void> {
+  async function comment(facts: TurnFacts, fens: string[], mood: Mood, signal: AbortSignal, arrows: SquareArrow[]): Promise<void> {
     set({ typing: true, arrows });
     let text: string | null = null;
     try {
@@ -166,7 +168,7 @@ export const useGame = create<GameState>((set, get) => {
 
   function finish(result: { outcome: GameOutcome; reason: string }): void {
     set({ phase: "over", outcome: result.outcome, reason: result.reason, arrows: [], typing: false });
-    say(outcomeComment(result.outcome, result.reason), { mood: result.outcome === "loss" ? "calm" : "happy" });
+    say(outcomeComment(result.outcome, result.reason), { mood: outcomeMood(result.outcome, replay(get()).isCheckmate()) });
     save();
   }
 
@@ -179,6 +181,13 @@ export const useGame = create<GameState>((set, get) => {
 
   function setLastMove(patch: Partial<MoveRecord>, fen: string): void {
     set((state) => ({ moves: state.moves.map((move) => (move.fen === fen ? { ...move, ...patch } : move)) }));
+  }
+
+  /** Ход тренера, после которого получилась эта позиция. */
+  function lastCoachMove(fen: string): Move | null {
+    const state = get();
+    const index = state.moves.findLastIndex((move) => move.fen === fen);
+    return index === -1 ? null : moveFromUci(fenAt(state, index - 1), state.moves[index].uci);
   }
 
   /** Стрелки, которые показывают, на что нацелен ход тренера. */
@@ -238,8 +247,15 @@ export const useGame = create<GameState>((set, get) => {
       coach: { fenBefore, uci, threat },
     });
     const arrows = threat ? [threat.arrow] : ideaArrows(fenBefore, uci);
-    const cls = judged?.judgement.cls;
-    const mood = cls === "best" || cls === "great" || cls === "brilliant" || cls === "excellent" ? "happy" : "calm";
+    const answered = judged && moveFromUci(judged.fenBefore, judged.uci);
+    const mood = turnMood({
+      cls: judged?.judgement.cls,
+      captured: answered?.captured,
+      traded: Boolean(answered && (tookOn(move, answered.to) || tookOn(lastCoachMove(judged.fenBefore), answered.to))),
+      playerChecks: answered?.san.includes("+"),
+      coachChecks: move.san.includes("+"),
+      threat: threat !== null,
+    });
     await comment(facts, [judged?.fenBefore ?? fenBefore, fenBefore, move.after], mood, signal, arrows);
   }
 
@@ -295,7 +311,7 @@ export const useGame = create<GameState>((set, get) => {
       player: { fenBefore, uci, cls: judgement.cls, before, mistake: judgement.mistake },
     });
     const { refutation } = judgement.mistake!;
-    await comment(facts, [fenBefore, move.after], "worried", signal, refutation ? [refutation] : []);
+    await comment(facts, [fenBefore, move.after], mistakeMood(judgement.cls), signal, refutation ? [refutation] : []);
   }
 
   /** Продолжить с текущей позиции: после загрузки, возврата хода или сбоя движка. */
@@ -405,7 +421,7 @@ export const useGame = create<GameState>((set, get) => {
       void updateOpening();
       if (new Chess(startFen).turn() === color) {
         set({ phase: "player" });
-        say(startFen === DEFAULT_POSITION ? "Начинаем! Думай сколько нужно, время не ограничено. Твой ход." : "Продолжим с этой позиции. Твой ход.", { mood: "happy" });
+        say(startFen === DEFAULT_POSITION ? "Начинаем! Думай сколько нужно, время не ограничено. Твой ход." : "Продолжим с этой позиции. Твой ход.", { mood: "wink" });
         guard(signal, think(startFen).then(() => undefined));
       } else {
         guard(signal, coachTurn(signal, null));
@@ -467,7 +483,7 @@ export const useGame = create<GameState>((set, get) => {
       const step = Math.min(get().hintStep, hints.length - 1);
       const hint = hints[step];
       set({ hintStep: step + 1, hintSquare: hint.square ?? null, arrows: hint.arrow ? [hint.arrow] : [] });
-      say(hint.text, { mood: "calm", arrows: hint.arrow ? [hint.arrow] : undefined });
+      say(hint.text, { mood: hint.arrow ? "secret" : step === 0 ? "idea" : "hint", arrows: hint.arrow ? [hint.arrow] : undefined });
       save();
     },
 
@@ -485,7 +501,7 @@ export const useGame = create<GameState>((set, get) => {
         set((state) => ({
           chat: state.chat.some((m) => m.id === answerId)
             ? state.chat.map((m) => (m.id === answerId ? { ...m, ...patch } : m))
-            : [...state.chat, { id: answerId, from: "coach", text: "", mood: "calm", ...patch }],
+            : [...state.chat, { id: answerId, from: "coach", text: "", mood: "idea", ...patch }],
         }));
       let answer = "";
       try {
@@ -542,12 +558,13 @@ export const useGame = create<GameState>((set, get) => {
         answer = normalizeText(answer);
         if (!answer) throw new ApiError(502, "Ответ получился пустым");
         const possible = possibleMentions(fens);
-        update({ text: answer, unsure: mentions(answer).some((m) => !possible.has(m.piece + m.square)) || undefined });
+        const unsure = mentions(answer).some((m) => !possible.has(m.piece + m.square));
+        update({ text: answer, ...(unsure && { unsure, mood: "embarrassed" }) });
         if (useSettings.getState().voice) speak(answer);
       } catch (error) {
         if (signal.aborted || get().id !== gameId) return;
         const message = error instanceof ApiError ? error.message : "Не получилось ответить";
-        update({ text: `Сейчас не могу ответить. ${message}.${error instanceof ApiError && error.code === "no_key" ? " Добавь его в разделе «Настройки»." : " Попробуй спросить ещё раз."}` });
+        update({ mood: "embarrassed", text: `Сейчас не могу ответить. ${message}.${error instanceof ApiError && error.code === "no_key" ? " Добавь его в разделе «Настройки»." : " Попробуй спросить ещё раз."}` });
       } finally {
         if (get().id === gameId) {
           set({ answering: false });

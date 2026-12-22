@@ -22,6 +22,9 @@ export async function move(page: Page, from: string, to: string, board = "play")
 
 export const fen = (page: Page) => page.getByTestId("board").getAttribute("data-fen");
 
+/** Лицо тренера: подпись видимого портрета. */
+export const face = (page: Page) => page.getByTestId("coach-face").filter({ visible: true }).first();
+
 /** Ждём, пока снова наступит ход игрока. */
 export async function myTurn(page: Page, color: "w" | "b" = "w"): Promise<void> {
   await expect(page.getByTestId("board")).toHaveAttribute("data-fen", new RegExp(` ${color} `));

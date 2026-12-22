@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { askCoach, bubble, fen, move, myTurn, resign } from "./helpers";
+import { askCoach, bubble, face, fen, move, myTurn, resign } from "./helpers";
 
 /** Вместо настоящего DeepSeek отвечает имитация; ключ «плохой» он не принимает. */
 async function fakeDeepSeek(page: Page): Promise<void> {
@@ -105,6 +105,40 @@ test("уроки, дебюты и настройки сохраняются в �
   await page.waitForTimeout(400);
   await page.reload();
   await expect(page.getByLabel("Имя тренера")).toHaveValue("Борисыч");
+
+  // Прежнее имя по умолчанию меняется один раз, потом тренера можно так назвать самому.
+  const rename = async () => {
+    await page.getByLabel("Имя тренера").fill("Семёныч");
+    await page.getByLabel("Имя тренера").blur();
+    await page.waitForTimeout(400);
+  };
+  await rename();
+  await page.evaluate(() => localStorage.removeItem("coach-renamed"));
+  await page.reload();
+  await expect(page.getByLabel("Имя тренера")).toHaveValue("Виктор");
+  await page.waitForTimeout(400);
+  await rename();
+  await page.reload();
+  await expect(page.getByLabel("Имя тренера")).toBeEnabled();
+  await expect(page.getByLabel("Имя тренера")).toHaveValue("Семёныч");
+});
+
+test("лицо тренера: машет при встрече, замирает и не двигается, если движение отключено", async ({ page }) => {
+  const picture = () => face(page).evaluate((node) => (node as HTMLCanvasElement).toDataURL());
+  await page.goto("./");
+  await expect(face(page)).toHaveAttribute("data-mood", "hello");
+  const empty = await page.evaluate(() => Object.assign(document.createElement("canvas"), { width: 256, height: 256 }).toDataURL());
+  await expect.poll(picture).not.toBe(empty);
+  const first = await picture();
+  await expect.poll(picture, "анимация идёт").not.toBe(first);
+  await page.waitForTimeout(4000);
+  const last = await picture();
+  await page.waitForTimeout(900);
+  expect(await picture(), "анимация закончилась").toBe(last);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.reload();
+  await expect.poll(picture).toBe(last);
 });
 
 test("доска и фигуры по ссылке на репозиторий", async ({ page }) => {

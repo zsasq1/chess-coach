@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { HttpError, readJson, route } from "@/lib/api";
+import { MOODS } from "@/lib/coach/emotions";
 import { reviewSummary } from "@/lib/coach/schema";
 import { getDb, schema } from "@/lib/db";
 
@@ -35,7 +36,7 @@ const gameSchema = z.object({
         id: z.string().max(40),
         from: z.enum(["coach", "player"]),
         text: z.string().max(4000),
-        mood: z.enum(["happy", "calm", "worried"]).optional(),
+        mood: z.enum(MOODS).optional(),
         arrows: z.array(arrow).max(4).optional(),
         unsure: z.boolean().optional(),
       }),

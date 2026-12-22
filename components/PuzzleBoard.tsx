@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { moveFromUci, parseUci, spokenMove, toUci, tryMove } from "@/lib/chess/notation";
 import { PIECE } from "@/lib/chess/pieces";
 import { moveMotifs } from "@/lib/chess/tactics";
+import type { Mood } from "@/lib/coach/emotions";
 import { moveNotes, type SquareArrow } from "@/lib/coach/facts";
 import { useSettings } from "@/lib/game/settings";
 import { CoachBubble } from "./CoachBubble";
@@ -51,7 +52,7 @@ function Trainer({ task, onFinish, onNext, nextLabel = "Следующая за�
   const [status, setStatus] = useState<Status>(task.setup ? "setup" : "solve");
   const [hint, setHint] = useState(0);
   const [clean, setClean] = useState(true);
-  const [text, setText] = useState(task.intro);
+  const [remark, setRemark] = useState<{ text: string; mood: Mood }>({ text: task.intro, mood: "focus" });
   const alive = useRef(true);
   const side: Color = useMemo(() => {
     const turn = new Chess(task.fen).turn();
@@ -81,7 +82,8 @@ function Trainer({ task, onFinish, onNext, nextLabel = "Следующая за�
 
   function finish(first: boolean, message: string) {
     setStatus("done");
-    setText(message);
+    // «Верно!» с первой попытки — победа, со второй или с подсказкой — одобрение.
+    setRemark({ text: message, mood: first ? "victory" : "good_move" });
     onFinish?.(first);
   }
 
@@ -94,7 +96,7 @@ function Trainer({ task, onFinish, onNext, nextLabel = "Следующая за�
       return finish(clean, [clean ? "Верно!" : "Теперь правильно!", notes[0], task.outro].filter(Boolean).join(" "));
     }
     setStatus("reply");
-    setText(["Верно!", notes[0], "Продолжай."].filter(Boolean).join(" "));
+    setRemark({ text: ["Верно!", notes[0], "Продолжай."].filter(Boolean).join(" "), mood: "good_move" });
     await wait(600);
     if (!alive.current) return;
     apply(after, reply);
@@ -130,7 +132,7 @@ function Trainer({ task, onFinish, onNext, nextLabel = "Следующая за�
     }
     setStatus("wrong");
     setClean(false);
-    setText("Не совсем. Подумай, чем соперник ответит на этот ход, и попробуй ещё раз.");
+    setRemark({ text: "Не совсем. Подумай, чем соперник ответит на этот ход, и попробуй ещё раз.", mood: "confused" });
     await wait(900);
     if (!alive.current) return;
     setFen(position);
@@ -145,15 +147,14 @@ function Trainer({ task, onFinish, onNext, nextLabel = "Следующая за�
     setClean(false);
     if (hint === 0) {
       setHint(1);
-      setText(`Присмотрись к одной фигуре: это ${PIECE[best.piece].nom} на ${best.from}.`);
+      setRemark({ text: `Присмотрись к одной фигуре: это ${PIECE[best.piece].nom} на ${best.from}.`, mood: "hint" });
     } else {
       setHint(2);
-      setText(`Правильный ход: ${spokenMove(best)}. Сделай его на доске.`);
+      setRemark({ text: `Правильный ход: ${spokenMove(best)}. Сделай его на доске.`, mood: "secret" });
     }
   }
 
   const arrows: SquareArrow[] = hint === 2 && best ? [{ from: best.from, to: best.to, kind: "hint" }] : [];
-  const mood = status === "done" ? "happy" : status === "wrong" ? "worried" : "calm";
 
   return (
     <div className="grid grid-cols-1 gap-4 wide:grid-cols-[minmax(0,1fr)_minmax(20rem,25rem)] wide:gap-6">
@@ -170,8 +171,8 @@ function Trainer({ task, onFinish, onNext, nextLabel = "Следующая за�
         />
       </div>
       <div className="flex flex-col gap-4">
-        <CoachBubble mood={mood} name={coachName} typing={status === "checking"}>
-          <p>{text}</p>
+        <CoachBubble mood={status === "checking" ? "thinking" : remark.mood} name={coachName} typing={status === "checking"}>
+          <p>{remark.text}</p>
         </CoachBubble>
         <p className="text-muted">Ты играешь {side === "w" ? "белыми" : "чёрными"}.</p>
         {status === "done" ? (

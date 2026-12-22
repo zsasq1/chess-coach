@@ -11,6 +11,10 @@ type SettingsState = Settings & {
   change(patch: Partial<Settings>): Promise<void>;
 };
 
+/** Прежнее имя тренера по умолчанию. Заменяем его один раз: потом так можно назвать тренера самому. */
+const OLD_NAME = "Семёныч";
+const RENAMED = "coach-renamed";
+
 let loading: Promise<void> | null = null;
 
 export const useSettings = create<SettingsState>((set, get) => ({
@@ -22,6 +26,9 @@ export const useSettings = create<SettingsState>((set, get) => ({
     (loading ??= (async () => {
       try {
         set({ ...(await api<Settings & { canLogout: boolean }>("/api/settings")), loaded: true, error: null });
+        if (typeof localStorage === "undefined" || localStorage.getItem(RENAMED)) return;
+        localStorage.setItem(RENAMED, "1");
+        if (get().coachName === OLD_NAME) void get().change({ coachName: DEFAULT_SETTINGS.coachName });
       } catch (error) {
         set({ loaded: true, error: (error as Error).message });
       }

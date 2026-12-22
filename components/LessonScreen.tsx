@@ -68,7 +68,7 @@ export function LessonScreen({ lesson }: { lesson: Lesson }) {
             <p className="mt-2 text-muted">{lesson.example.caption}</p>
           </div>
           <div className="flex flex-col gap-5">
-            <CoachBubble mood="happy" name={coachName}>
+            <CoachBubble mood="idea" name={coachName}>
               <div className="flex flex-col gap-3">
                 {lesson.text.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
               </div>
@@ -81,7 +81,9 @@ export function LessonScreen({ lesson }: { lesson: Lesson }) {
       ) : task ? (
         <PuzzleBoard task={task} onFinish={(first) => void finish(first)} onNext={() => setShown(null)} />
       ) : puzzles ? (
-        <p className="text-lg">Все задачи этой темы пройдены. Отличная работа!</p>
+        <div className="max-w-xl">
+          <CoachBubble mood="victory" name={coachName}><p>Все задачи этой темы пройдены. Отличная работа!</p></CoachBubble>
+        </div>
       ) : (
         <Loading />
       )}

@@ -1,4 +1,5 @@
 import type { MoveClass } from "../engine/classify";
+import type { Mood } from "../coach/emotions";
 import type { SquareArrow } from "../coach/facts";
 import type { ReviewSummary } from "../coach/schema";
 
@@ -23,7 +24,7 @@ export type ChatMessage = {
   id: string;
   from: "coach" | "player";
   text: string;
-  mood?: "happy" | "calm" | "worried";
+  mood?: Mood;
   arrows?: SquareArrow[];
   /** Ответ не прошёл проверку: стоит посмотреть на доску самому. */
   unsure?: boolean;
@@ -65,7 +66,7 @@ export type Settings = {
 };
 
 export const DEFAULT_SETTINGS: Settings = {
-  coachName: "Семёныч",
+  coachName: "Виктор",
   voice: true,
   evalBar: true,
   arrows: true,

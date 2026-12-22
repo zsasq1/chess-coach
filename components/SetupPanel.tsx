@@ -37,7 +37,7 @@ export function SetupPanel({
   const fill = ((level - MIN_LEVEL) / (MAX_LEVEL - MIN_LEVEL)) * 100;
   return (
     <div className="flex flex-col gap-6">
-      <CoachBubble mood="happy" name={coachName}>
+      <CoachBubble mood="hello" name={coachName}>
         <p>{intro ?? "Привет! Сыграем? Я буду объяснять каждый ход, а если ошибёшься, ход можно вернуть."}</p>
       </CoachBubble>
 

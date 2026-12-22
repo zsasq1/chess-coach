@@ -103,7 +103,7 @@ function LineTrainer({ course, line, onRestart }: { course: OpeningCourse; line:
         />
       </div>
       <div className="flex flex-col gap-4">
-        <CoachBubble mood={done ? "happy" : wrong ? "worried" : "calm"} name={coachName}>
+        <CoachBubble mood={done ? "victory" : wrong ? "confused" : "idea"} name={coachName}>
           <p>{text}</p>
         </CoachBubble>
         <progress className="h-2 w-full overflow-hidden rounded-full [&::-webkit-progress-bar]:bg-raised [&::-webkit-progress-value]:bg-go" max={moves.length} value={step} aria-label="Пройдено ходов" />

@@ -11,7 +11,7 @@ import { useData } from "@/lib/useData";
 import { unlockVoice } from "@/lib/voice";
 import { NAV } from "./AppShell";
 import { CoachBubble } from "./CoachBubble";
-import { CoachFace } from "./CoachFace";
+import { CoachFace, preloadFaces } from "./CoachFace";
 import { AskForm, Conversation, UNSURE_NOTE } from "./Conversation";
 import { classColor, MoveBadge } from "./MoveBadge";
 import { EvalBar } from "./EvalBar";
@@ -34,6 +34,16 @@ export function PlayScreen() {
   useEffect(() => {
     void init();
   }, [init]);
+
+  useEffect(() => {
+    // Сначала доска и движок, потом лица.
+    const stop = new AbortController();
+    const timer = setTimeout(() => void preloadFaces(stop.signal), 1500);
+    return () => {
+      clearTimeout(timer);
+      stop.abort();
+    };
+  }, []);
 
   const last = game.moves.length - 1;
   // Просмотр прошлых ходов: null — показываем текущую позицию, -1 — начальную.
@@ -70,6 +80,13 @@ export function PlayScreen() {
     <MoveList moves={game.moves} startFen={game.startFen} current={index} badges={settings.badges} onSelect={go} />
   );
 
+  const busy = !game.problem && (waiting || game.phase === "coach");
+  const face = {
+    mood: game.problem ? "embarrassed" : busy ? "thinking" : (lastCoach?.mood ?? "calm"),
+    cue: lastCoach?.id,
+    loop: busy,
+  } as const;
+
   if (setup) {
     return (
       <div className="mx-auto grid max-w-[78rem] grid-cols-1 gap-5 p-4 wide:h-[var(--screen)] wide:grid-cols-[minmax(0,1fr)_minmax(21rem,26rem)] wide:p-5">
@@ -79,7 +96,7 @@ export function PlayScreen() {
         </div>
         <section aria-label="Тренер" className="flex flex-col gap-4 wide:rounded-xl wide:bg-panel wide:p-5">
           {game.phase === "loading" ? (
-            <CoachBubble mood="calm" name={settings.coachName} typing />
+            <CoachBubble mood="thinking" name={settings.coachName} typing />
           ) : (
             <SetupPanel onStart={({ color, level }) => game.start({ color, level })} />
           )}
@@ -119,8 +136,8 @@ export function PlayScreen() {
           </div>
           <div className="pointer-events-none absolute inset-0 flex flex-col justify-end">
            <div className="pointer-events-auto flex min-h-0 gap-3.5 bg-ground px-3 pt-1 pb-2 wide:px-0 tall:pb-2.5">
-            <Avatar score={score?.coach} className="w-14 self-end wide:w-[4.5rem]">
-              <CoachFace mood={waiting ? "thinking" : (lastCoach?.mood ?? "calm")} className="w-full" />
+            <Avatar score={score?.coach} className="w-14 self-end tall:w-[4.5rem] wide:w-[5.5rem]">
+              <CoachFace {...face} className="w-full" />
             </Avatar>
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
               <div className="flex h-6 shrink-0 items-center gap-1.5 wide:h-7">
@@ -149,7 +166,7 @@ export function PlayScreen() {
                   <svg viewBox="0 0 12 14" className="absolute bottom-0 -left-[0.6875rem] w-3 text-paper" aria-hidden="true">
                     <path d="M12 14V0C10 7 6 12 0 14z" fill="currentColor" />
                   </svg>
-                  <div aria-live="polite" data-testid="coach-bubble" className="scroll-cue min-h-0 overflow-y-auto rounded-[inherit] px-3 py-1.5 tall:py-2">
+                  <div aria-live="polite" data-testid="coach-bubble" className="scroll-cue min-h-0 flex-1 overflow-y-auto rounded-[inherit] px-3 py-1.5 tall:py-2">
                     {waiting ? (
                       <span className="flex h-5 items-center gap-1.5" role="status" aria-label={`${settings.coachName} думает`}>
                         {[0, 1, 2].map((i) => (
@@ -276,7 +293,7 @@ export function PlayScreen() {
       </aside>
 
       {sheet && (
-        <Sheet title={sheet === "chat" ? settings.coachName : "Меню"} tall={sheet === "chat"} onClose={() => setSheet(null)}>
+        <Sheet title={sheet === "chat" ? settings.coachName : "Меню"} face={sheet === "chat" && <CoachFace {...face} className="size-14 rounded-md" />} tall={sheet === "chat"} onClose={() => setSheet(null)}>
           {sheet === "chat" ? (
             <>
               <div className="min-h-0 flex-1"><Conversation chat={game.chat} name={settings.coachName} /></div>
@@ -337,7 +354,7 @@ function Resign({ onResign }: { onResign: () => void }) {
 }
 
 /** Панель, которая на телефоне выдвигается снизу. */
-function Sheet({ title, tall, onClose, children }: { title: string; tall: boolean; onClose: () => void; children: ReactNode }) {
+function Sheet({ title, face, tall, onClose, children }: { title: string; face?: ReactNode; tall: boolean; onClose: () => void; children: ReactNode }) {
   return (
     <div className="fixed inset-0 z-40 flex flex-col justify-end bg-black/50 wide:hidden" onClick={onClose}>
       <div
@@ -347,8 +364,9 @@ function Sheet({ title, tall, onClose, children }: { title: string; tall: boolea
         onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => event.key === "Escape" && onClose()}
       >
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-bold">{title}</h2>
+        <div className="flex items-center gap-3">
+          {face}
+          <h2 className="flex-1 text-lg font-bold">{title}</h2>
           <button type="button" className="btn px-3" aria-label="Закрыть" onClick={onClose}><Icon name="close" /></button>
         </div>
         {children}
