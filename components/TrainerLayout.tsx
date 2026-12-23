@@ -13,8 +13,7 @@ export function TrainerLayout({ top, coach, board, children, below }: { top?: Re
         top ? "wide:grid-rows-[auto_auto_auto_1fr]" : "wide:grid-rows-[auto_auto_1fr]"
       }`}
     >
-      {/* --gap — наименьший промежуток. Он же стоит по краям, иначе крайние вышли бы уже остальных. */}
-      <div className="stage h-[max(calc(var(--screen)-var(--topbar)),34rem)] gap-y-(--gap) pt-(--gap) pb-[calc(var(--gap)+env(safe-area-inset-bottom))] [--coach:8.25rem] [--gap:0.625rem] tall:[--coach:12.5rem] tall:[--gap:1rem] wide:contents">
+      <div className="stage h-[max(calc(var(--screen)-var(--topbar)),34rem)] [--coach:8.25rem] [--gap:0.625rem] tall:[--coach:10.5rem] tall:[--gap:1rem] wide:contents">
         {top && <div className="wide:col-start-2">{top}</div>}
         <div className={`stage-coach px-4 wide:col-start-2 wide:px-0 ${top ? "wide:tall:-mt-2" : ""}`}>{coach}</div>
         {/* На совсем низком экране доска чуть уже: тренеру нужны хотя бы четыре строки. */}

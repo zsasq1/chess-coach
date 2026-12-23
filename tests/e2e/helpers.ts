@@ -25,32 +25,6 @@ export const fen = (page: Page) => page.getByTestId("board").getAttribute("data-
 /** Лицо тренера: подпись видимого портрета. */
 export const face = (page: Page) => page.getByTestId("coach-face").filter({ visible: true }).first();
 
-/** Экран с доской на телефоне: блоки разделяют одинаковые промежутки, кнопки крупные, подписи в одну строку, прокрутки нет. */
-export async function expectEven(page: Page, { gap, button }: { gap: number; button: number }, when: string): Promise<void> {
-  const seen = await page.locator(".stage").evaluate((stage) => {
-    const blocks = [...stage.children].map((node) => node.getBoundingClientRect()).filter((box) => box.height > 0);
-    const rows = [...stage.querySelectorAll("button, a")].filter((node) => node.checkVisibility() && !node.closest(".stage-coach, [data-testid=board]"));
-    return {
-      gaps: blocks.slice(1).map((box, i) => box.top - blocks[i].bottom),
-      heights: rows.map((node) => node.getBoundingClientRect().height),
-      lines: rows.map((node) => {
-        const text = document.createRange();
-        text.selectNodeContents(node);
-        return text.getBoundingClientRect().height;
-      }),
-      below: innerHeight - blocks.at(-1)!.bottom,
-      scroll: [document.documentElement.scrollHeight - innerHeight, document.documentElement.scrollWidth - innerWidth],
-    };
-  });
-  expect(seen.gaps, when).toHaveLength(3);
-  expect(Math.max(...seen.gaps) - Math.min(...seen.gaps), `${when}: промежутки одинаковые, ${seen.gaps}`).toBeLessThanOrEqual(2);
-  expect(Math.min(...seen.gaps), `${when}: промежутки`).toBeGreaterThanOrEqual(gap);
-  expect(Math.min(...seen.heights), `${when}: высота кнопок`).toBeGreaterThanOrEqual(button);
-  expect(Math.max(...seen.lines), `${when}: подпись в одну строку`).toBeLessThan(32);
-  expect(seen.below, `${when}: низ`).toBeGreaterThanOrEqual(gap);
-  expect(seen.scroll, `${when}: прокрутка`).toEqual([0, 0]);
-}
-
 /** Ждём, пока снова наступит ход игрока. */
 export async function myTurn(page: Page, color: "w" | "b" = "w"): Promise<void> {
   await expect(page.getByTestId("board")).toHaveAttribute("data-fen", new RegExp(` ${color} `));

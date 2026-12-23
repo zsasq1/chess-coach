@@ -147,7 +147,7 @@ export function PlayScreen() {
         {/* На телефоне блоки делят свободное место поровну, на компьютере идут подряд. */}
         <div className="stage min-h-0 flex-1 wide:contents">
           {/* Высота постоянная: обычные пять строк видны сразу, длинная реплика прокручивается внутри облачка. */}
-          <div className="stage-coach flex flex-col justify-end max-wide:tall:[--coach:8.25rem] wide:h-32 wide:shrink-0">
+          <div className="stage-coach flex flex-col justify-end wide:h-32 wide:shrink-0">
             <div className="flex min-h-0 gap-3.5 max-wide:flex-1 max-wide:px-4 wide:pt-1 wide:pb-1.5 tall:wide:pb-2.5">
               <Avatar
                 score={

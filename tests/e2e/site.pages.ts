@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { Chess, DEFAULT_POSITION } from "chess.js";
-import { askCoach, bubble, expectEven, face, fen, move, myTurn, resign } from "./helpers";
+import { askCoach, bubble, face, fen, move, myTurn, resign } from "./helpers";
 import { solve } from "./puzzles";
+import { expectStage, PHONES } from "./stage";
 
 /** Вместо настоящего DeepSeek отвечает имитация; ключ «плохой» он не принимает. */
 async function fakeDeepSeek(page: Page): Promise<void> {
@@ -287,10 +288,7 @@ async function seedGame(page: Page): Promise<void> {
   });
 }
 
-for (const { width, height, gap, button } of [
-  { width: 402, height: 874, gap: 10, button: 56 },
-  { width: 375, height: 667, gap: 6, button: 48 },
-]) {
+for (const { width, height, control } of PHONES) {
   test(`партия на телефоне: всё на одном экране, доска стоит на месте, ${width}×${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto("./");
@@ -299,7 +297,7 @@ for (const { width, height, gap, button } of [
     const board = await page.getByTestId("board").boundingBox();
     expect(board!.width, "доска во всю ширину").toBe(width);
     const steady = async (when: string) => {
-      await expectEven(page, { gap, button }, when);
+      await expectStage(page, control, when);
       expect(await page.getByTestId("board").boundingBox(), when).toEqual(board);
     };
     await steady("начало");
@@ -379,7 +377,7 @@ test("с домашнего экрана iPhone: часы и вырез каме
   await page.getByRole("button", { name: "Начать партию" }).click();
   await myTurn(page);
   await checkMenu("партия", "Сдаться");
-  await expectEven(page, { gap: 10, button: 56 }, "партия с домашнего экрана");
+  await expectStage(page, 56, "партия с домашнего экрана");
   for (const name of ["Чат", "Назад", "Вперёд"]) {
     const box = (await page.getByRole("navigation", { name: "Кнопки партии" }).getByRole("button", { name }).boundingBox())!;
     expect(box.y + box.height, name).toBeLessThanOrEqual(852 - 34);

@@ -9,7 +9,7 @@ export function TopBar({ children }: { children: ReactNode }) {
 }
 
 const BACK =
-  "grid size-9 shrink-0 place-items-center rounded-lg text-muted hover:text-ink wide:-ml-1 wide:flex wide:w-full wide:items-center wide:gap-1";
+  "grid shrink-0 max-wide:-mx-1 max-wide:size-11 wide:h-9 place-items-center rounded-lg text-muted hover:text-ink wide:-ml-1 wide:flex wide:w-full wide:items-center wide:gap-1";
 
 /** Страница с шапкой. fit — экран тренировки: на телефоне он без полей, доска во всю ширину. */
 export function PageBody({
