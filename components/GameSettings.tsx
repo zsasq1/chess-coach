@@ -86,7 +86,7 @@ function Switch({ field, label, hint }: Row) {
   const unable = field === "haptics" && settings.loaded && !canVibrate();
   return (
     <Line
-      label={<label htmlFor={id} className="after:absolute after:inset-0 after:cursor-pointer">{label}</label>}
+      label={<label htmlFor={id} className="[text-wrap-style:balance] after:absolute after:inset-0 after:cursor-pointer">{label}</label>}
       name={label}
       hint={unable ? undefined : hint}
       note={unable && "На айфоне сайты не могут включать вибрацию"}
@@ -127,7 +127,7 @@ function Premove() {
         hint={PREMOVE_HINT}
         first
       >
-        <span aria-hidden="true" className="flex items-center gap-2 text-muted">
+        <span aria-hidden="true" className="flex items-center gap-1 text-muted">
           {PREMOVES.find(({ value }) => value === premove)!.label}
           <Icon name="next" className={`transition-[rotate] duration-250 ease-soft ${open ? "rotate-90" : ""}`} />
         </span>
@@ -163,7 +163,7 @@ function Line({ label, name, hint, note, first = false, children }: {
   const id = useId();
   return (
     <div className={first ? "" : "border-t border-line/45"}>
-      <div className="relative flex min-h-15 items-center gap-4 px-4 py-2.5">
+      <div className="relative flex min-h-15 items-center gap-3 px-4 py-2.5">
         <div className="min-w-0 flex-1">
           <div className="flex items-center text-[1.0625rem] leading-snug font-semibold">
             {label}
@@ -173,7 +173,7 @@ function Line({ label, name, hint, note, first = false, children }: {
                 aria-label={`Что такое «${name}»?`}
                 aria-expanded={open}
                 aria-controls={id}
-                className="relative z-1 -my-2 grid size-11 shrink-0 place-items-center"
+                className="relative z-1 -my-2 -mr-3.5 grid size-11 shrink-0 place-items-center"
                 onClick={() => setOpen(!open)}
               >
                 <span className={`grid size-5 place-items-center rounded-full text-[0.8125rem] leading-none font-extrabold text-ground transition-colors duration-200 ${open ? "bg-ink" : "bg-muted"}`}>?</span>

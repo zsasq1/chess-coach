@@ -218,7 +218,7 @@ p {
     width: 3.25rem;
     height: 2rem;
     border-radius: 1rem;
-    background: var(--color-raised);
+    background: var(--color-line);
     cursor: pointer;
     transition: background-color 200ms;
     &::before {

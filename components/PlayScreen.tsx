@@ -185,7 +185,7 @@ export function PlayScreen() {
                 <div className="flex h-5 shrink-0 items-center gap-1.5 tall:h-6 wide:h-7!">
                   <span className="truncate font-bold">{settings.coachName}</span>
                   {(over || !settings.hideLevel) && <span className="text-muted tabular-nums max-wide:text-sm">({game.level})</span>}
-                  <p aria-live="polite" className={`ml-auto shrink-0 text-sm wide:hidden ${yourTurn ? "font-semibold" : "text-muted"}`}>{shortStatus}</p>
+                  <p aria-live="polite" className={`ml-auto shrink-0 text-sm wide:hidden ${yourTurn || pending ? "font-semibold" : "text-muted"}`}>{shortStatus}</p>
                   <button
                     type="button"
                     className="relative z-10 -my-3 -mr-2.5 grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:text-ink max-wide:-ml-2.5 wide:-my-2 wide:-mr-1 wide:ml-auto wide:size-10"
