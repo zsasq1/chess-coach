@@ -8,7 +8,7 @@ import { openReport, sample } from "./report";
 const heading = (page: Page) => page.getByRole("heading", { name: "Отчёт о партии" });
 /** Число в таблице: сколько раз сторона сделала ход с такой оценкой. */
 const count = (page: Page, cls: MoveClass, side: Side) =>
-  page.getByRole("button", { name: `${CLASS_LABEL[cls]}, ${side === "player" ? "ты" : "виктор"}: ` });
+  page.getByRole("button", { name: `${side === "player" ? "Ты" : "Виктор"}: ${CLASS_LABEL[cls].toLowerCase()}, ` });
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
 /** Кладёт в браузер готовые партии разных лет: для списка и статистики ходы не важны. */

@@ -78,7 +78,7 @@ export function Report({
         <button
           key={side}
           type="button"
-          aria-label={`${CLASS_LABEL[cls]}, ${names[side].toLowerCase()}: ${n}. Открыть первый`}
+          aria-label={`${names[side]}: ${CLASS_LABEL[cls].toLowerCase()}, ${n}. Открыть первый`}
           className={`${look} cursor-pointer hover:bg-raised active:bg-raised`}
           style={{ color: classColor(cls) }}
           onClick={() => onOpen(game.moves.findIndex((move) => move.by === side && move.cls === cls))}

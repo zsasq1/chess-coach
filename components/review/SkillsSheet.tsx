@@ -121,12 +121,15 @@ type Props = {
 };
 
 function Content({ report, game, progress, focus, onOpen }: Props) {
-  useEffect(() => {
-    // Окно открывают разные кнопки. Здесь фокус ещё на нажатой: само окно забирает его позже.
-    const from = document.activeElement as HTMLElement;
-    const focusVisible = from.matches(":focus-visible");
-    return () => from.focus({ preventScroll: true, focusVisible } as FocusOptions);
-  }, []);
+  // Окно открывают разные кнопки. Пока содержимое рисуется впервые, фокус ещё на нажатой: окно заберёт его позже.
+  const [opener] = useState(() => {
+    const button = document.activeElement as HTMLElement;
+    return { button, focusVisible: button.matches(":focus-visible") };
+  });
+  useEffect(
+    () => () => opener.button.focus({ preventScroll: true, focusVisible: opener.focusVisible } as FocusOptions),
+    [opener],
+  );
 
   const points = (skill: Skill) => progress && (progress.points[skill.id] ?? 0);
   const shown = focus && skillOf(focus);
