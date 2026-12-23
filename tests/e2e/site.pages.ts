@@ -129,22 +129,28 @@ test("уроки, дебюты и настройки сохраняются в �
 });
 
 test("лицо тренера: машет один раз и не двигается, если движение отключено", async ({ page }) => {
+  // Записываем каждый нарисованный кадр: взмах короче секунды и может закончиться раньше, чем догрузится страница.
+  await page.addInitScript(() => {
+    const frames: number[] = ((window as never as { frames: number[] }).frames = []);
+    const draw = CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...args: number[]) {
+      frames.push(args[2] / args[4]);
+      return draw.apply(this, args as never);
+    } as never;
+  });
+  const frames = () => page.evaluate(() => (window as never as { frames: number[] }).frames);
   const picture = () => face(page).locator("canvas").evaluate((node) => (node as HTMLCanvasElement).toDataURL());
   await page.goto("./");
   await expect(face(page)).toHaveAttribute("data-mood", "hello");
-  const empty = await page.evaluate(() => Object.assign(document.createElement("canvas"), { width: 256, height: 256 }).toDataURL());
-  await expect.poll(picture).not.toBe(empty);
-  const first = await picture();
-  await expect.poll(picture, "анимация идёт").not.toBe(first);
-  // Один взмах длится около секунды, повторов нет.
-  await page.waitForTimeout(2000);
+  await expect.poll(frames, "один взмах").toEqual([0, 1, 2, 3, 4]);
   const last = await picture();
   await page.waitForTimeout(2500);
-  expect(await picture(), "анимация не повторяется").toBe(last);
+  expect(await frames(), "анимация не повторяется").toHaveLength(5);
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.reload();
-  await expect.poll(picture).toBe(last);
+  await expect.poll(frames, "сразу последний кадр").toEqual([4]);
+  expect(await picture()).toBe(last);
 });
 
 test("доска и фигуры по ссылке на репозиторий", async ({ page }) => {
