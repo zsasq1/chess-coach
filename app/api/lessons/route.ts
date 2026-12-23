@@ -1,14 +1,14 @@
-import { sql } from "drizzle-orm";
+import { asc, sql } from "drizzle-orm";
 import { z } from "zod";
 import { readJson, route } from "@/lib/api";
 import { getDb, schema } from "@/lib/db";
 
 const { lessonProgress } = schema;
 
-/** Решённые задачи по темам: { fork: ["00abc", …] }. */
+/** Решённые задачи по темам, недавние в конце: { fork: ["00abc", …] }. */
 export const GET = route(async () => {
   const db = await getDb();
-  const rows = await db.select().from(lessonProgress);
+  const rows = await db.select().from(lessonProgress).orderBy(asc(lessonProgress.updatedAt));
   const solved: Record<string, string[]> = {};
   for (const row of rows) if (row.solved) (solved[row.theme] ??= []).push(row.puzzleId);
   return Response.json(solved);

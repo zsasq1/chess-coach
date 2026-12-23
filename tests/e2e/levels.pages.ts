@@ -1,0 +1,187 @@
+import { expect, test, type Page } from "@playwright/test";
+import { bubble, face, fen, move } from "./helpers";
+import { currentPuzzle, mistake, solve } from "./puzzles";
+
+// Подход — десять задач, и у каждой свои паузы.
+test.slow();
+
+const next = (page: Page) => page.getByRole("button", { name: "Следующая задача" });
+/** Тест уходит со страницы быстрее, чем браузер успевает сохранить. */
+const saved = (page: Page) => page.waitForTimeout(400);
+
+test("подбор уровня: подстраивается, переживает перезагрузку и ставит на уровень", async ({ page }) => {
+  await page.goto("./puzzles/");
+  await page.getByRole("button", { name: "Подобрать уровень" }).click();
+  const go = page.getByRole("button", { name: "Дальше" });
+
+  const ratings: number[] = [];
+  const answer = async (right: boolean) => {
+    ratings.push((await currentPuzzle(page)).rating);
+    if (right) await solve(page);
+    else await page.getByRole("button", { name: "Не знаю" }).click();
+  };
+  await answer(true);
+  await go.click();
+  await answer(false);
+  await expect(bubble(page)).toContainText("Правильный ход");
+  await go.click();
+  await answer(true);
+  await go.click();
+  expect(ratings[0]).toBeGreaterThan(1050);
+  expect(ratings[0]).toBeLessThan(1150);
+  expect(ratings[1], "после верного ответа труднее").toBeGreaterThan(ratings[0] + 200);
+  expect(ratings[2], "после ошибки легче").toBeLessThan(ratings[1] - 100);
+
+  // Закрываем сайт посреди подбора.
+  const fourth = await currentPuzzle(page);
+  await saved(page);
+  await page.goto("./puzzles/");
+  await expect(bubble(page)).toContainText("сделано 3 из 8");
+  await page.getByRole("button", { name: "Продолжить подбор" }).click();
+  expect((await currentPuzzle(page)).id).toBe(fourth.id);
+
+  // В подборе одна попытка: неверный ход сразу показывает решение.
+  await mistake(page);
+  await expect(bubble(page)).toContainText("Правильный ход");
+  await go.click();
+  for (const right of [true, true, false]) {
+    await answer(right);
+    await go.click();
+  }
+  await answer(true);
+  await page.getByRole("button", { name: "Узнать уровень" }).click();
+  await expect(page.getByTestId("level-scene")).toContainText("Решено 5 из 8");
+  const rank = await page.getByTestId("level-scene").getByRole("heading").innerText();
+  await page.getByRole("button", { name: "Решать", exact: true }).click();
+  await expect(page.getByRole("heading", { name: rank })).toBeVisible();
+  await currentPuzzle(page);
+  await saved(page);
+
+  await page.goto("./puzzles/");
+  await expect(page.getByRole("button", { name: /^Новичок, уровень 1: открыт/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Гроссмейстер, уровень 5: закрыт/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Подобрать уровень заново" })).toBeVisible();
+});
+
+test("уровень: 8 из 10, продолжение после перезагрузки, следующий открыт", async ({ page }) => {
+  await page.goto("./puzzles/");
+  await page.getByRole("button", { name: "Пропустить" }).click();
+  await expect(page.getByRole("heading", { name: "Третий разряд" })).toBeVisible();
+  await page.getByRole("button", { name: "Третий разряд, уровень 2: закрыт" }).click();
+  await expect(page.getByRole("button", { name: "Пока закрыт" })).toBeDisabled();
+  await page.getByRole("button", { name: "Третий разряд, уровень 1: открыт" }).click();
+  await page.getByRole("button", { name: "Решать", exact: true }).click();
+
+  // Ошибка и подсказка: обе задачи не считаются. Лицо при этом не меняется.
+  await mistake(page);
+  await expect(bubble(page)).toContainText("Не совсем");
+  await expect(face(page)).toHaveAttribute("data-mood", "calm");
+  await currentPuzzle(page);
+  await solve(page);
+  await expect(bubble(page)).toContainText("Теперь правильно!");
+  await next(page).click();
+  await currentPuzzle(page);
+  await page.getByRole("button", { name: "Подсказка" }).click();
+  await expect(bubble(page)).toContainText("Присмотрись к одной фигуре");
+
+  // Перезагрузка возвращает ту же задачу и не прощает подсказку.
+  const second = await fen(page);
+  await saved(page);
+  await page.reload();
+  await expect(bubble(page)).toContainText("Продолжаем: задача 2 из 10");
+  await expect(page.getByTestId("board")).toHaveAttribute("data-fen", second!);
+  await solve(page);
+  await expect(bubble(page)).toContainText("Теперь правильно!");
+  await expect(page.getByRole("img", { name: "Сделано 2 из 10, с первой попытки 0" })).toBeVisible();
+
+  for (let right = 1; right <= 8; right++) {
+    await next(page).click();
+    const { theme } = await currentPuzzle(page);
+    expect(theme).toBeTruthy();
+    await solve(page);
+    await expect(bubble(page)).toContainText("Верно!");
+    await expect(page.getByRole("img", { name: `Сделано ${right + 2} из 10, с первой попытки ${right}` })).toBeVisible();
+    await expect(face(page)).toHaveAttribute("data-mood", right % 3 === 0 ? "good_move" : "calm");
+    await expect(page.getByRole("button", { name: "Сразу на следующий уровень" })).toHaveCount(right >= 5 && right < 8 ? 1 : 0);
+  }
+  await page.getByRole("button", { name: "Итог подхода" }).click();
+  await expect(page.getByTestId("run-score")).toHaveText("8 из 10");
+  await expect(page.getByText("Награда: конь")).toBeVisible();
+  await expect(face(page)).toHaveAttribute("data-mood", "champion");
+  await saved(page);
+
+  await page.goto("./puzzles/");
+  await expect(page.getByRole("button", { name: "Третий разряд, уровень 1: пройден, 8 из 10" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Третий разряд, уровень 2: открыт" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Третий разряд, уровень 3: закрыт" })).toBeVisible();
+});
+
+test("слишком легко: после пяти подряд можно сразу уйти на уровень выше", async ({ page }) => {
+  await page.goto("./puzzles/");
+  await page.getByRole("button", { name: "Пропустить" }).click();
+  await page.getByRole("button", { name: "Новичок, уровень 5: открыт" }).click();
+  await page.getByRole("button", { name: "Решать", exact: true }).click();
+  for (let i = 0; i < 5; i++) {
+    if (i) await next(page).click();
+    await solve(page);
+    await expect(next(page)).toBeVisible();
+  }
+  await page.getByRole("button", { name: "Сразу на следующий уровень" }).click();
+  await expect(page.getByRole("heading", { name: "Четвёртый разряд" })).toBeVisible();
+  expect((await currentPuzzle(page)).rating).toBeGreaterThanOrEqual(800);
+});
+
+test("задачи из своих ошибок: число на сегодня и вход с того же экрана", async ({ page }) => {
+  await page.goto("./puzzles/");
+  await expect(page.getByText("Появятся после партий")).toBeVisible();
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open("chess-coach", 1);
+        request.onsuccess = () => {
+          const transaction = request.result.transaction("puzzles", "readwrite");
+          transaction.objectStore("puzzles").put({
+            gameId: "test", fen: "r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 0 4", solution: ["h5f7"], accepted: [],
+            played: "Nf3", note: "В этой позиции был мат в 1 ход.", stage: 0, dueAt: "2020-01-01T00:00:00.000Z",
+          });
+          transaction.oncomplete = () => {
+            request.result.close();
+            resolve();
+          };
+          transaction.onabort = () => reject(transaction.error);
+        };
+      }),
+  );
+  await page.reload();
+  await expect(page.getByText("На сегодня: 1")).toBeVisible();
+  await page.getByRole("link", { name: /Задачи из твоих ошибок/ }).click();
+  await expect(bubble(page)).toContainText("из твоей партии");
+  await move(page, "h5", "f7", "puzzle");
+  await expect(bubble(page)).toContainText("Верно! Это мат!");
+  await expect(bubble(page)).toContainText("Задача вернётся завтра");
+  await page.getByRole("button", { name: "Закончить" }).click();
+  await expect(bubble(page)).toContainText("На сегодня всё решено");
+  await page.getByRole("link", { name: "Решать по уровням" }).click();
+  await expect(page.getByText("На сегодня всё решено")).toBeVisible();
+});
+
+test("экран задачи и лестница помещаются на маленький телефон", async ({ page }, info) => {
+  test.skip(info.project.name !== "iphone", "Только для телефона");
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto("./puzzles/");
+  await page.getByRole("button", { name: "Пропустить" }).click();
+  await expect(page.getByRole("button", { name: "Решать", exact: true })).toBeInViewport({ ratio: 1 });
+  await page.getByRole("button", { name: "Решать", exact: true }).click();
+  const place = async () => (await page.getByTestId("board").boundingBox())!.y;
+  await currentPuzzle(page);
+  const before = await place();
+  await mistake(page);
+  await expect(bubble(page)).toContainText("Не совсем");
+  expect(await place(), "доска не прыгает от длины реплики").toBeCloseTo(before, 0);
+  await solve(page);
+  await expect(next(page)).toBeVisible();
+  expect(await place()).toBeCloseTo(before, 0);
+  await expect(bubble(page)).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId("board")).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

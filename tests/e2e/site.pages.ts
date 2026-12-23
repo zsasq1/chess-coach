@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { askCoach, bubble, face, fen, move, myTurn, resign } from "./helpers";
+import { solve } from "./puzzles";
 
 /** Вместо настоящего DeepSeek отвечает имитация; ключ «плохой» он не принимает. */
 async function fakeDeepSeek(page: Page): Promise<void> {
@@ -83,15 +84,17 @@ test("ключ DeepSeek: неверный не принимается, с вер
 test("уроки, дебюты и настройки сохраняются в браузере", async ({ page }) => {
   await page.goto("./lessons/");
   await page.getByRole("link", { name: /Вилка/ }).click();
+  // Уровень в «Задачах» ещё не подобран, поэтому предлагается вторая ступень.
+  await expect(page.getByRole("button", { name: /Ступень 2,/ })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: /Ступень 4,/ }).click();
   await page.getByRole("button", { name: "Решать задачи" }).click();
-  await expect(page.getByTestId("board")).toHaveAttribute("data-fen", / w /);
-  await move(page, "b3", "e6", "puzzle");
-  await expect(page.getByTestId("board")).toHaveAttribute("data-fen", /^2r2k2.* w /);
-  await move(page, "e6", "c8", "puzzle");
+  expect((await solve(page)).rating).toBeGreaterThanOrEqual(1400);
   // «Верно!» видно уже после первого хода, а эта кнопка — только когда задача решена.
   await expect(page.getByRole("button", { name: "Следующая задача" })).toBeVisible();
   // Тест уходит со страницы за миллисекунды, и браузер обрывает запись. Человек так быстро не успеет.
   await page.waitForTimeout(400);
+  await page.goto("./lessons/fork/");
+  await expect(page.getByRole("button", { name: /Ступень 4,.* решено 1 из 20/ }), "остаёмся на выбранной ступени").toHaveAttribute("aria-pressed", "true");
   await page.goto("./lessons/");
   await expect(page.getByText("Решено: 1")).toBeVisible();
 

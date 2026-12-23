@@ -38,6 +38,11 @@ export const TABLES = [
     updated_at timestamptz not null default now(),
     primary key (theme, puzzle_id)
   )`,
+  `create table if not exists level_progress (
+    id integer primary key,
+    data jsonb not null,
+    updated_at timestamptz not null default now()
+  )`,
   `create table if not exists settings (id integer primary key, data jsonb not null)`,
   `create table if not exists llm_usage (
     day date primary key,
