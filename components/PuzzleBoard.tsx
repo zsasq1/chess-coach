@@ -59,9 +59,13 @@ type Props = {
   strip?: ReactNode;
   /** Добавка к реплике, когда задача решена. */
   note?: string | null;
-  /** Второе действие, когда задача решена. */
-  offer?: { label: string; onClick: () => void } | null;
+  /** Второе действие, когда задача решена. short — подпись для телефона. */
+  offer?: { label: string; short: string; onClick: () => void } | null;
 };
+
+const TEXT = "animate-appear text-[0.9375rem] leading-snug tall:text-lg tall:leading-snug wide:text-lg";
+/** С вопросом «Слишком легко?» реплика длиннее, поэтому на телефоне она мельче: иначе вопрос не виден. */
+const TEXT_SMALL = "animate-appear text-lg/snug max-wide:text-sm/snug max-wide:tall:text-base/snug";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -209,18 +213,19 @@ function Trainer({
 
   const arrows: SquareArrow[] = hint === 2 && best ? [{ from: best.from, to: best.to, kind: "hint" }] : [];
   const done = status === "done";
+  const text = done && offer ? TEXT_SMALL : TEXT;
 
   return (
     <TrainerLayout
       coach={
-        <CoachBubble mood={mood} name={coachName} typing={status === "checking"}>
-          <p key={`${remark.verdict}${remark.text}`} className="animate-appear text-[0.9375rem] leading-snug tall:text-lg tall:leading-snug wide:text-lg">
+        <CoachBubble stage mood={mood} name={coachName} typing={status === "checking"}>
+          <p key={`${remark.verdict}${remark.text}`} className={text}>
             {remark.verdict && (
               <strong style={{ color: `color-mix(in srgb, ${classColor(remark.good ? "best" : "mistake")} 72%, black)` }}>{remark.verdict} </strong>
             )}
             {remark.text}
           </p>
-          {done && note && <p key={note} role="status" className="mt-1 animate-appear text-[0.9375rem] leading-snug tall:text-lg tall:leading-snug wide:text-lg">{note}</p>}
+          {done && note && <p key={note} role="status" className={`mt-1 ${text}`}>{note}</p>}
         </CoachBubble>
       }
       board={
@@ -236,25 +241,32 @@ function Trainer({
             hintSquare={hint === 1 && best ? best.from : null}
             badge={badges ? mark : null}
           />
-          {strip && <div className="pt-2">{strip}</div>}
+          {strip && <div className="px-4 pt-2 wide:px-0">{strip}</div>}
         </>
       }
     >
       {/* Высота одна и та же до и после решения, иначе доска прыгнет. */}
-      <div className="flex min-h-13 items-stretch gap-2">
+      <div className="flex items-stretch gap-2.5 wide:min-h-13 wide:gap-2">
         {done ? (
           <>
-            {offer && <button type="button" className="btn flex-1 px-2 text-[0.9375rem]" onClick={offer.onClick}>{offer.label}</button>}
-            {onNext && <button type="button" className={`btn btn-go flex-1 px-2 ${offer ? "text-[0.9375rem]" : "text-lg"}`} onClick={onNext}>{nextLabel}</button>}
+            {offer && (
+              <button type="button" className="btn btn-big flex-auto px-2 wide:flex-1 wide:text-[0.9375rem]" onClick={offer.onClick}>
+                <span className="wide:hidden">{offer.short}</span>
+                <span className="hidden wide:inline">{offer.label}</span>
+              </button>
+            )}
+            {onNext && <button type="button" className={`btn btn-go btn-big flex-auto px-2 wide:flex-1 ${offer ? "wide:text-[0.9375rem]" : "wide:text-lg"}`} onClick={onNext}>{nextLabel}</button>}
           </>
         ) : (
           <>
-            <PieceImage piece={`${side}K`} className="size-10 shrink-0 self-center" />
-            <p className="flex-1 self-center leading-tight">Ты играешь {side === "w" ? "белыми" : "чёрными"}</p>
+            <PieceImage piece={`${side}K`} className="size-11 shrink-0 self-center wide:size-10" />
+            <p className="self-center pr-1.5 leading-tight max-wide:text-[0.9375rem] max-wide:text-muted wide:flex-1 wide:pr-0">
+              Ты играешь <span className="max-wide:block max-wide:text-lg/tight max-wide:font-bold max-wide:text-ink">{side === "w" ? "белыми" : "чёрными"}</span>
+            </p>
             {exam ? (
-              <button type="button" className="btn" disabled={status !== "solve"} onClick={reveal}>Не знаю</button>
+              <button type="button" className="btn btn-big max-wide:flex-1" disabled={status !== "solve"} onClick={reveal}>Не знаю</button>
             ) : (
-              <button type="button" className="btn" disabled={status !== "solve" || hint === 2} onClick={help}>
+              <button type="button" className="btn btn-big max-wide:flex-1" disabled={status !== "solve" || hint === 2} onClick={help}>
                 <Icon name="hint" />
                 {hint === 0 ? "Подсказка" : "Показать ход"}
               </button>

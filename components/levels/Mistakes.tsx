@@ -65,9 +65,9 @@ export function Mistakes() {
                 : "На сегодня всё решено. Задачи вернутся, когда придёт время их повторить."}
             </p>
           </CoachBubble>
-          <div className="mt-5 flex flex-wrap gap-3">
-            <Link href="/puzzles" className="btn btn-go">Решать по уровням</Link>
-            <Link href="/" className="btn">Сыграть партию</Link>
+          <div className="mt-5 flex flex-wrap gap-3 max-wide:mt-4 max-wide:gap-2.5">
+            <Link href="/puzzles" className="btn btn-go btn-big max-wide:flex-auto max-wide:px-2">Решать по уровням</Link>
+            <Link href="/" className="btn btn-big max-wide:flex-auto max-wide:px-2">Сыграть партию</Link>
           </div>
         </div>
       </PageBody>

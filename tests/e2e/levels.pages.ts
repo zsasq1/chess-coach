@@ -1,11 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 import { bubble, face, fen, move } from "./helpers";
 import { currentPuzzle, mistake, solve } from "./puzzles";
+import { expectStage, PHONES } from "./stage";
 
 // Подход — десять задач, и у каждой свои паузы.
 test.slow();
 
 const next = (page: Page) => page.getByRole("button", { name: "Следующая задача" });
+/** На телефоне подпись короче: иначе она не встаёт в одну строку. */
+const HIGHER = /^(Сразу на следующий уровень|Уровень выше)$/;
 /** Тест уходит со страницы быстрее, чем браузер успевает сохранить. */
 const saved = (page: Page) => page.waitForTimeout(400);
 
@@ -102,7 +105,7 @@ test("уровень: 8 из 10, продолжение после переза�
     await expect(bubble(page)).toContainText("Верно!");
     await expect(page.getByRole("img", { name: `Сделано ${right + 2} из 10, с первой попытки ${right}` })).toBeVisible();
     await expect(face(page)).toHaveAttribute("data-mood", right % 3 === 0 ? "good_move" : "calm");
-    await expect(page.getByRole("button", { name: "Сразу на следующий уровень" })).toHaveCount(right >= 5 && right < 8 ? 1 : 0);
+    await expect(page.getByRole("button", { name: HIGHER })).toHaveCount(right >= 5 && right < 8 ? 1 : 0);
   }
   await page.getByRole("button", { name: "Итог подхода" }).click();
   await expect(page.getByTestId("run-score")).toHaveText("8 из 10");
@@ -126,7 +129,7 @@ test("слишком легко: после пяти подряд можно с�
     await solve(page);
     await expect(next(page)).toBeVisible();
   }
-  await page.getByRole("button", { name: "Сразу на следующий уровень" }).click();
+  await page.getByRole("button", { name: HIGHER }).click();
   await expect(page.getByRole("heading", { name: "Четвёртый разряд" })).toBeVisible();
   expect((await currentPuzzle(page)).rating).toBeGreaterThanOrEqual(800);
 });
@@ -165,23 +168,52 @@ test("задачи из своих ошибок: число на сегодня 
   await expect(page.getByText("На сегодня всё решено")).toBeVisible();
 });
 
-test("экран задачи и лестница помещаются на маленький телефон", async ({ page }, info) => {
-  test.skip(info.project.name !== "iphone", "Только для телефона");
-  await page.setViewportSize({ width: 375, height: 667 });
-  await page.goto("./puzzles/");
-  await page.getByRole("button", { name: "Пропустить" }).click();
-  await expect(page.getByRole("button", { name: "Решать", exact: true })).toBeInViewport({ ratio: 1 });
-  await page.getByRole("button", { name: "Решать", exact: true }).click();
-  const place = async () => (await page.getByTestId("board").boundingBox())!.y;
-  await currentPuzzle(page);
-  const before = await place();
-  await mistake(page);
-  await expect(bubble(page)).toContainText("Не совсем");
-  expect(await place(), "доска не прыгает от длины реплики").toBeCloseTo(before, 0);
-  await solve(page);
-  await expect(next(page)).toBeVisible();
-  expect(await place()).toBeCloseTo(before, 0);
-  await expect(bubble(page)).toBeInViewport({ ratio: 1 });
-  await expect(page.getByTestId("board")).toBeInViewport({ ratio: 1 });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-});
+for (const { width, height, control } of PHONES) {
+  test(`экран задачи на телефоне ${width}×${height}: ровные промежутки, крупные кнопки, доска на месте`, async ({ page }, info) => {
+    test.skip(info.project.name !== "iphone", "Только для телефона");
+    await page.setViewportSize({ width, height });
+    await page.goto("./puzzles/");
+    await page.getByRole("button", { name: "Пропустить" }).click();
+    await expect(page.getByRole("button", { name: "Решать", exact: true })).toBeInViewport({ ratio: 1 });
+    await page.getByRole("button", { name: "Решать", exact: true }).click();
+
+    await currentPuzzle(page);
+    const before = await expectStage(page, control, "новая задача");
+    expect(before, "доска во всю ширину").toEqual([0, before[1], width]);
+    await page.getByRole("button", { name: "Подсказка" }).click();
+    expect(await expectStage(page, control, "подсказка")).toEqual(before);
+    await mistake(page);
+    await expect(bubble(page)).toContainText("Не совсем");
+    expect(await expectStage(page, control, "ошибка")).toEqual(before);
+    await solve(page);
+    await expect(next(page)).toBeVisible();
+    expect(await expectStage(page, control, "решено")).toEqual(before);
+    await expect(bubble(page)).toBeInViewport({ ratio: 1 });
+
+    // Пять подряд: под доской две кнопки, а реплика самая длинная.
+    for (let i = 0; i < 5; i++) {
+      await next(page).click();
+      await solve(page);
+      await expect(next(page)).toBeVisible();
+    }
+    await expect(page.getByRole("button", { name: HIGHER })).toBeVisible();
+    await expect(bubble(page)).toContainText("Слишком легко?");
+    expect(await expectStage(page, control, "предложение уровня выше")).toEqual(before);
+  });
+
+  test(`итоги на телефоне ${width}×${height}: ровные промежутки и крупные кнопки`, async ({ page }, info) => {
+    test.skip(info.project.name !== "iphone", "Только для телефона");
+    await page.setViewportSize({ width, height });
+    await page.goto("./puzzles/");
+    await page.getByRole("button", { name: "Подобрать уровень" }).click();
+    for (let i = 1; i <= 8; i++) {
+      await currentPuzzle(page);
+      if (i === 1) await expectStage(page, control, "подбор");
+      await page.getByRole("button", { name: "Не знаю" }).click();
+      if (i === 1) await expectStage(page, control, "подбор, ответ");
+      await page.getByRole("button", { name: i < 8 ? "Дальше" : "Узнать уровень" }).click();
+    }
+    await expect(page.getByTestId("level-scene")).toBeVisible();
+    await expectStage(page, control, "уровень подобран");
+  });
+}

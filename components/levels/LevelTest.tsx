@@ -59,7 +59,7 @@ function Placed({ progress, answers }: { progress: Progress; answers: boolean[] 
   return (
     <TrainerLayout
       coach={
-        <CoachBubble mood={rank > 0 ? "victory" : "calm"} name={coachName}>
+        <CoachBubble stage mood={rank > 0 ? "victory" : "calm"} name={coachName}>
           <p className="animate-appear leading-snug tall:text-lg tall:leading-snug wide:text-lg">Начнём отсюда.{level > 0 && " Всё, что ниже, тоже открыто."} Станет легко — предложу подняться выше.</p>
         </CoachBubble>
       }
@@ -72,11 +72,11 @@ function Placed({ progress, answers }: { progress: Progress; answers: boolean[] 
         </Scene>
       }
     >
-      <div className="flex min-h-13 items-stretch gap-2">
-        <Link href="/puzzles" className="btn flex-1">Все уровни</Link>
+      <div className="flex items-stretch gap-2.5 wide:min-h-13 wide:gap-2">
+        <Link href="/puzzles" className="btn btn-big flex-1 px-2 wide:px-4">Все уровни</Link>
         <button
           type="button"
-          className="btn btn-go flex-[1.4] text-lg"
+          className="btn btn-go btn-big flex-[1.4] wide:text-lg"
           onClick={() => {
             change((p) => goTo({ ...p, test: null }, level));
             router.push("/puzzles?view=level");

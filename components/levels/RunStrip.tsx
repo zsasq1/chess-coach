@@ -7,7 +7,7 @@ export function RunStrip({ marks, total, label }: { marks: boolean[]; total: num
       role="img"
       aria-label={label ?? `Сделано ${marks.length} из ${total}, с первой попытки ${score(marks)}`}
       data-testid="run-strip"
-      className="flex h-2 items-end gap-1 px-1 wide:px-0"
+      className="flex h-2 items-end gap-1"
     >
       {Array.from({ length: total }, (_, i) => (
         <span
