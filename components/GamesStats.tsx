@@ -63,7 +63,7 @@ function Trend({ values }: { values: number[] }) {
   return (
     <div role="img" aria-label={`Точность по партиям, от старых к новым: ${values.map((value) => `${value}%`).join(", ")}`} className="h-20 py-2 pr-11 pl-1.5">
       <div className="relative size-full">
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible" aria-hidden="true">
           <polyline
             points={values.map((value, i) => `${x(i)},${y(value)}`).join(" ")}
             fill="none" stroke="var(--color-go)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke"

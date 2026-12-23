@@ -91,7 +91,7 @@ export function Report({
     };
 
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-4 px-4 pt-3 wide:grid wide:max-w-6xl wide:grid-cols-[1fr_1fr_27rem] wide:grid-rows-[auto_1fr_auto] wide:gap-x-4 wide:px-8 wide:pt-0 wide:pb-6">
+    <div className="mx-auto flex max-w-xl flex-col gap-4 px-4 pt-3 wide:grid wide:max-w-6xl wide:grid-cols-[1fr_1fr_27rem] wide:grid-rows-[auto_auto_auto_1fr] wide:gap-x-4 wide:px-8 wide:pt-0 wide:pb-6">
       <div className="flex animate-appear flex-col gap-4 wide:col-span-2">
         <CoachBubble mood={mood} name={coachName}>
           <p key={thought} className="animate-appear">{thought}</p>
@@ -99,7 +99,7 @@ export function Report({
         <ReviewGraph game={game} keys={report.keys} onOpen={onOpen} />
       </div>
 
-      <div className="animate-appear divide-y divide-line/60 [--i:2] *:py-3 wide:col-start-3 wide:row-span-3 wide:row-start-1 wide:ml-4 wide:self-start wide:rounded-xl wide:bg-panel wide:px-5 wide:py-1.5 wide:*:py-2">
+      <div className="animate-appear divide-y divide-line/60 [--i:2] *:py-3 wide:col-start-3 wide:row-span-4 wide:row-start-1 wide:ml-4 wide:self-start wide:rounded-xl wide:bg-panel wide:px-5 wide:py-1.5 wide:*:py-2">
         <div className="flex flex-col gap-3 pt-0! wide:gap-2 wide:pt-2!">
           <Pair
             label={<span className="block pt-6">Игроки</span>}

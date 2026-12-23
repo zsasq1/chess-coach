@@ -64,7 +64,7 @@ export function ReviewGraph({ game, keys, onOpen }: { game: SavedGame; keys: num
       onPointerLeave={() => setAt(null)}
       onPointerCancel={() => setAt(null)}
       onPointerUp={(event) => event.button === 0 && onOpen(seek(event))}
-      className="relative h-18 cursor-pointer touch-pan-y rounded-lg select-none wide:h-44"
+      className="relative h-18 cursor-pointer touch-pan-y rounded-lg select-none wide:h-56"
       data-testid="graph"
     >
       <div className="absolute inset-0 overflow-hidden rounded-[inherit] bg-raised">
