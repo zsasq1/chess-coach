@@ -111,8 +111,6 @@ test("реплика, доска и кнопки видны вместе и ст
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height });
     await page.goto("./openings/italian/");
-    // Разделы переезжают снизу в меню под кнопкой в шапке, место под доской остаётся тренировке.
-    await page.addStyleTag({ content: "@media (width < 62rem) { [data-tabs] { display: none } :root { --tabbar: 0px } }" });
     await expect(page.getByTestId("board")).toBeVisible();
     const places = async () => {
       const boxes = await Promise.all([page.getByTestId("board"), button(page, "Вперёд")].map((item) => item.boundingBox()));
