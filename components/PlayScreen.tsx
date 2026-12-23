@@ -81,7 +81,7 @@ export function PlayScreen() {
   );
 
   // Пока тренер думает, лицо не меняется: об этом говорят точки в облачке.
-  const face = { mood: lastCoach?.mood ?? "calm", cue: lastCoach?.id } as const;
+  const mood = lastCoach?.mood ?? "calm";
 
   if (setup) {
     return (
@@ -133,7 +133,7 @@ export function PlayScreen() {
           <div className="pointer-events-none absolute inset-0 flex flex-col justify-end">
            <div className="pointer-events-auto flex min-h-0 gap-3.5 bg-ground px-3 pt-1 pb-2 wide:px-0 tall:pb-2.5">
             <Avatar score={score?.coach} className="w-14 self-end tall:w-[4.5rem] wide:w-[5.5rem]">
-              <CoachFace {...face} className="w-full" />
+              <CoachFace mood={mood} className="w-full" />
             </Avatar>
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
               <div className="flex h-6 shrink-0 items-center gap-1.5 wide:h-7">
@@ -289,7 +289,7 @@ export function PlayScreen() {
       </aside>
 
       {sheet && (
-        <Sheet title={sheet === "chat" ? settings.coachName : "Меню"} face={sheet === "chat" && <CoachFace {...face} className="size-14 rounded-md" />} tall={sheet === "chat"} onClose={() => setSheet(null)}>
+        <Sheet title={sheet === "chat" ? settings.coachName : "Меню"} face={sheet === "chat" && <CoachFace mood={mood} className="size-14 rounded-md" />} tall={sheet === "chat"} onClose={() => setSheet(null)}>
           {sheet === "chat" ? (
             <>
               <div className="min-h-0 flex-1"><Conversation chat={game.chat} name={settings.coachName} /></div>

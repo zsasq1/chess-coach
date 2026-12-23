@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import times from "@/lib/coach/emotion-times.json";
-import { EMOTION_NAMES, emotionOf, HOLD, type Emotion, type Mood } from "@/lib/coach/emotions";
+import { emotionOf, GAME_EMOTIONS, HOLD, type Emotion, type Mood } from "@/lib/coach/emotions";
 import { asset } from "@/lib/site";
 
 const SIZE = 256;
@@ -23,58 +23,71 @@ function picture(emotion: Emotion): Promise<HTMLImageElement> {
 
 /** Загружает эмоции заранее и по одной, чтобы во время партии лицо менялось сразу. */
 export async function preloadFaces(signal: AbortSignal): Promise<void> {
-  for (const emotion of EMOTION_NAMES) {
+  for (const emotion of GAME_EMOTIONS) {
     if (signal.aborted) return;
     await picture(emotion).catch(() => undefined);
   }
 }
 
+const HIDDEN = { opacity: 0, filter: "blur(6px)" };
+const SHOWN = { opacity: 1, filter: "blur(0px)" };
+
+/** Последняя сыгранная эмоция: если портрет открыт заново, например в чате, она не повторяется. */
+let played: Emotion | null = null;
+
 /**
- * Портрет тренера. Анимация проигрывается вместе с репликой и замирает, чтобы не отвлекать от доски.
- * cue — номер реплики: с новой репликой та же эмоция играет снова. loop — играть, пока тренер занят.
+ * Портрет тренера: спокойное лицо, поверх него мягко проступает эмоция.
+ * Анимация идёт один раз, останавливается на выразительном кадре и ждёт следующей реплики.
  */
-export function CoachFace({ mood = "calm", cue, loop = false, className = "" }: { mood?: Mood; cue?: string; loop?: boolean; className?: string }) {
+export function CoachFace({ mood = "calm", className = "" }: { mood?: Mood; className?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    const brush = canvas.current!.getContext("2d")!;
+    const layer = canvas.current!;
+    const brush = layer.getContext("2d")!;
     const emotion = emotionOf(mood);
-    const rest = () => brush.clearRect(0, 0, SIZE, SIZE);
-    if (!emotion) return rest();
-    let gone = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let gone = false;
+    if (!emotion) {
+      played = null;
+      layer.style.opacity = "0";
+      layer.animate([SHOWN, HIDDEN], { duration: 420, easing: "ease-out" });
+      return;
+    }
     picture(emotion).then(
       (image) => {
         if (gone) return;
-        const frames = times[emotion];
         const draw = (frame: number) => brush.drawImage(image, 0, frame * SIZE, SIZE, SIZE, 0, 0, SIZE, SIZE);
-        if (matchMedia("(prefers-reduced-motion: reduce)").matches) return draw(HOLD[emotion]);
-        const last = frames.length + HOLD[emotion];
-        const play = (step: number) => {
-          const frame = step % frames.length;
+        const last = HOLD[emotion];
+        const still = played === emotion || matchMedia("(prefers-reduced-motion: reduce)").matches;
+        played = emotion;
+        layer.style.opacity = "1";
+        if (still) return draw(last);
+        layer.animate([HIDDEN, SHOWN], { duration: 420, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+        const play = (frame: number) => {
           draw(frame);
-          if (loop || step < last) timer = setTimeout(play, frames[frame], step + 1);
+          if (frame < last) timer = setTimeout(play, times[emotion][frame], frame + 1);
         };
         play(0);
       },
-      () => gone || rest(),
+      () => {
+        if (!gone) layer.style.opacity = "0";
+      },
     );
     return () => {
       gone = true;
       clearTimeout(timer);
     };
-  }, [mood, cue, loop]);
+  }, [mood]);
 
   return (
-    <canvas
-      ref={canvas}
-      width={SIZE}
-      height={SIZE}
+    <div
       aria-hidden="true"
       data-testid="coach-face"
       data-mood={mood}
-      className={`block aspect-square bg-[#011e20] bg-cover ${className}`}
-      // Спокойное лицо под анимацией: видно до её загрузки и между репликами.
+      className={`aspect-square overflow-hidden bg-[#011e20] bg-cover ${className}`}
       style={{ backgroundImage: `url(${asset("/coach/calm.webp")})` }}
-    />
+    >
+      <canvas ref={canvas} width={SIZE} height={SIZE} className="block size-full opacity-0" />
+    </div>
   );
 }

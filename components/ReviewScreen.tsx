@@ -148,7 +148,7 @@ function Review({ game }: { game: SavedGame }) {
         </div>
 
         <div className="flex min-w-0 flex-col gap-6">
-          <CoachBubble mood={!summary ? "focus" : game.outcome === "win" ? "victory" : game.outcome === "loss" ? "love" : "wink"} name={coachName} typing={!summary && Boolean(game.outcome)}>
+          <CoachBubble mood={summary && game.outcome === "win" ? "victory" : "calm"} name={coachName} typing={!summary && Boolean(game.outcome)}>
             {summary && (
               <div className="flex flex-col gap-2">
                 <p>{summary.good}</p>

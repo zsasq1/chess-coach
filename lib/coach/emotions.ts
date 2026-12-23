@@ -1,7 +1,7 @@
 import { isBad, type MoveClass } from "../engine/classify";
 
 /**
- * Эмоции тренера и кадр, на котором лицо замирает после анимации.
+ * Эмоции тренера и кадр, на котором анимация останавливается.
  * Длительности кадров лежат в emotion-times.json, картинки — в public/coach.
  */
 export const HOLD = {
@@ -33,6 +33,12 @@ export const HOLD = {
 export type Emotion = keyof typeof HOLD;
 export const EMOTION_NAMES = Object.keys(HOLD) as Emotion[];
 
+/** Лица, которые бывают во время партии: их загружаем заранее. */
+export const GAME_EMOTIONS = [
+  "blunder", "warning", "sigh", "good_move", "facepalm", "check", "hint", "brilliant", "cry",
+  "champion", "victory", "checkmate", "love", "focus", "embarrassed",
+] as const satisfies readonly Emotion[];
+
 /** В партиях, сыгранных до появления анимаций, записаны happy и worried. */
 export const MOODS = [...EMOTION_NAMES, "calm", "happy", "worried"] as const;
 export type Mood = (typeof MOODS)[number];
@@ -57,29 +63,28 @@ type Turn = {
   captured?: string;
   /** Это размен: тренер взял на том же поле до или после. */
   traded?: boolean;
-  /** Кто дал шах. */
+  /** Ученик дал шах. */
   playerChecks?: boolean;
-  coachChecks?: boolean;
-  /** Ход тренера что-то готовит. */
-  threat?: boolean;
 };
 
-/** Лицо к реплике, в которой тренер оценивает ход ученика и объясняет свой ответ. */
-export function turnMood({ cls, captured, traded, playerChecks, coachChecks, threat }: Turn): Mood {
-  const good = cls !== undefined && cls !== "inaccuracy" && !isBad(cls);
+/** Лицо к реплике о ходе ученика. Обычный ход, даже лучший, — не повод: тренер остаётся спокойным. */
+export function turnMood({ cls, captured, traded, playerChecks }: Turn): Mood {
   if (cls === "brilliant") return "brilliant";
+  if (cls === undefined || cls === "inaccuracy" || isBad(cls)) return "calm";
   // Тренер — ещё и соперник: потерянную фигуру ему жалко.
-  if (good && captured && !traded) {
-    if (captured === "q") return "cry";
-    if (captured !== "p") return "facepalm";
-  }
-  if (coachChecks) return "warning";
-  if (good && playerChecks && !traded) return "check";
-  if (cls === "great" || cls === "best") return "good_move";
-  if (threat) return "trap";
-  if (cls === "inaccuracy") return "confused";
-  if (cls === "excellent" || cls === "book") return "wink";
-  return "calm";
+  if (captured === "q" && !traded) return "cry";
+  if (captured && captured !== "p" && !traded) return "facepalm";
+  if (cls === "great") return "good_move";
+  return playerChecks && !traded ? "check" : "calm";
+}
+
+/** Столько спокойных реплик проходит между двумя эмоциями. */
+export const REST = 5;
+
+/** Не даёт лицу меняться часто. recent — лица прошлых реплик, последняя в конце. */
+export function seldom(mood: Mood, recent: Mood[]): Mood {
+  if (mood === "brilliant" || mood === "cry") return mood;
+  return recent.slice(-REST).some(emotionOf) ? "calm" : mood;
 }
 
 /** Лицо в конце партии. byMate — партия закончилась матом. */

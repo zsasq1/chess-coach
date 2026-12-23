@@ -4,18 +4,16 @@ import { CoachFace } from "./CoachFace";
 
 /** Главный элемент сайта: тренер и его реплика. Если места мало, длинная реплика прокручивается внутри облачка. */
 export function CoachBubble({
-  mood, cue, name, typing, children,
+  mood, name, typing, children,
 }: {
   mood: Mood;
-  /** Меняется с каждой новой репликой. */
-  cue?: string;
   name: string;
   typing?: boolean;
   children?: ReactNode;
 }) {
   return (
     <div className="flex max-h-full min-h-0 items-end gap-3.5">
-      <CoachFace mood={mood} cue={cue} className="w-[4.75rem] shrink-0 rounded-xl tall:w-[5.5rem] wide:w-28" />
+      <CoachFace mood={mood} className="w-[4.75rem] shrink-0 rounded-xl tall:w-[5.5rem] wide:w-28" />
       <div className="relative flex max-h-full min-h-0 min-w-0 flex-1 flex-col rounded-xl rounded-bl-none bg-paper text-paper-ink">
         <svg viewBox="0 0 12 14" className="absolute bottom-0 -left-[0.6875rem] w-3 text-paper" aria-hidden="true">
           <path d="M12 14V0C10 7 6 12 0 14z" fill="currentColor" />

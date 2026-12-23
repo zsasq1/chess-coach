@@ -4,7 +4,7 @@ import { lineToMoves, moveFromUci, parseUci, spokenMove, toUci, tryMove } from "
 import { loadBook, openingOf } from "../chess/openings";
 import { moveMotifs } from "../chess/tactics";
 import { api, apiFetch, ApiError } from "../client";
-import { mistakeMood, outcomeMood, turnMood, type Mood } from "../coach/emotions";
+import { mistakeMood, outcomeMood, seldom, turnMood, type Mood } from "../coach/emotions";
 import {
   buildFacts,
   describeThreat,
@@ -147,6 +147,8 @@ export const useGame = create<GameState>((set, get) => {
     if (useSettings.getState().voice) speak(text);
   }
 
+  const recentMoods = (): Mood[] => get().chat.filter((m) => m.from === "coach").map((m) => m.mood ?? "calm");
+
   async function comment(facts: TurnFacts, fens: string[], mood: Mood, signal: AbortSignal, arrows: SquareArrow[]): Promise<void> {
     set({ typing: true, arrows });
     let text: string | null = null;
@@ -162,7 +164,7 @@ export const useGame = create<GameState>((set, get) => {
       if (!(error instanceof ApiError) && !(error instanceof DOMException)) console.error(error);
     }
     if (signal.aborted) return;
-    say(text ?? templateComment(facts), { mood, arrows });
+    say(text ?? templateComment(facts), { mood: seldom(mood, recentMoods()), arrows });
     save();
   }
 
@@ -253,8 +255,6 @@ export const useGame = create<GameState>((set, get) => {
       captured: answered?.captured,
       traded: Boolean(answered && (tookOn(move, answered.to) || tookOn(lastCoachMove(judged.fenBefore), answered.to))),
       playerChecks: answered?.san.includes("+"),
-      coachChecks: move.san.includes("+"),
-      threat: threat !== null,
     });
     await comment(facts, [judged?.fenBefore ?? fenBefore, fenBefore, move.after], mood, signal, arrows);
   }
@@ -421,7 +421,7 @@ export const useGame = create<GameState>((set, get) => {
       void updateOpening();
       if (new Chess(startFen).turn() === color) {
         set({ phase: "player" });
-        say(startFen === DEFAULT_POSITION ? "Начинаем! Думай сколько нужно, время не ограничено. Твой ход." : "Продолжим с этой позиции. Твой ход.", { mood: "wink" });
+        say(startFen === DEFAULT_POSITION ? "Начинаем! Думай сколько нужно, время не ограничено. Твой ход." : "Продолжим с этой позиции. Твой ход.");
         guard(signal, think(startFen).then(() => undefined));
       } else {
         guard(signal, coachTurn(signal, null));
@@ -483,7 +483,9 @@ export const useGame = create<GameState>((set, get) => {
       const step = Math.min(get().hintStep, hints.length - 1);
       const hint = hints[step];
       set({ hintStep: step + 1, hintSquare: hint.square ?? null, arrows: hint.arrow ? [hint.arrow] : [] });
-      say(hint.text, { mood: hint.arrow ? "secret" : step === 0 ? "idea" : "hint", arrows: hint.arrow ? [hint.arrow] : undefined });
+      // Подсказка из трёх ступеней — одна мысль: лицо меняется только на первой.
+      const recent = recentMoods();
+      say(hint.text, { mood: step === 0 ? seldom("hint", recent) : recent.at(-1), arrows: hint.arrow ? [hint.arrow] : undefined });
       save();
     },
 
@@ -501,7 +503,7 @@ export const useGame = create<GameState>((set, get) => {
         set((state) => ({
           chat: state.chat.some((m) => m.id === answerId)
             ? state.chat.map((m) => (m.id === answerId ? { ...m, ...patch } : m))
-            : [...state.chat, { id: answerId, from: "coach", text: "", mood: "idea", ...patch }],
+            : [...state.chat, { id: answerId, from: "coach", text: "", ...patch }],
         }));
       let answer = "";
       try {

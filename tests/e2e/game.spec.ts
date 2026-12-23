@@ -32,15 +32,14 @@ test("партия: ход, зевок, возврат, подсказки, ча
   await myTurn(page);
   expect(await fen(page)).toBe(before);
 
-  // Три ступени подсказок.
+  // Три ступени подсказок. Лицо при этом не мелькает: недавно уже была эмоция.
   await page.getByRole("button", { name: "Подсказка" }).click();
-  await expect(face(page)).toHaveAttribute("data-mood", "idea");
+  await expect(face(page)).toHaveAttribute("data-mood", "calm");
   await page.getByRole("button", { name: "Какая фигура?" }).click();
   await expect(bubble(page)).toContainText("Присмотрись к одной фигуре");
-  await expect(face(page)).toHaveAttribute("data-mood", "hint");
   await page.getByRole("button", { name: "Показать ход" }).click();
   await expect(bubble(page)).toContainText("Лучший ход здесь");
-  await expect(face(page)).toHaveAttribute("data-mood", "secret");
+  await expect(face(page)).toHaveAttribute("data-mood", "calm");
 
   // Вопрос тренеру: ход проверяет движок в браузере.
   await askCoach(page, "Почему не конь c3?");
