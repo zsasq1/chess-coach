@@ -255,7 +255,13 @@ const RULES: Record<string, (scene: Scene) => boolean> = {
     return isRook(scene) && safe(scene) && !move.captured && move.from[0] !== move.to[0] && noPawns(after, move.to, us) &&
       piecesOf(after, us).some((piece) => piece.type === "r" && piece.square !== move.to && piece.square[0] === move.to[0] && clearBetween(after, move.to, piece.square));
   },
-  openfile: (scene) => isRook(scene) && safe(scene) && scene.phase !== "endgame" && noPawns(scene.after, scene.move.to) && !noPawns(scene.after, scene.move.from),
+  openfile: (scene) => {
+    const { after, move, us, phase } = scene;
+    if (!isRook(scene) || !safe(scene) || phase === "endgame" || !noPawns(after, move.to) || noPawns(after, move.from)) return false;
+    // Своя фигура прямо перед ладьёй закрывает линию.
+    const ahead = [1, 2, 3].map((step) => rankOf(move.to) + (us === "w" ? step : -step)).filter((rank) => rank >= 1 && rank <= 8);
+    return ahead.length === 3 && ahead.every((rank) => after.get(squareAt(fileOf(move.to), rank))?.color !== us);
+  },
   kick: ({ motifs, move }) => move.piece === "p" && !move.captured && motifs.attacks !== null,
   simplify: ({ motifs, move, before, us, recapture }) =>
     Boolean(move.captured && VALUE[move.captured] >= 3 && motifs.captureGain === 0 && !recapture) && material(before, us) - material(before, other(us)) >= 3,

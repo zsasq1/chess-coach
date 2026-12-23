@@ -1,13 +1,15 @@
-import { Chess, type Color, type Square } from "chess.js";
+import { Chess, type Color, type Move, type Square } from "chess.js";
 import { moveFromUci, spokenMove } from "../chess/notation";
 import { other, PIECE, plural, VALUE } from "../chess/pieces";
 import {
+  exchangeGain,
   gamePhase,
   hangingPieces,
   lineOutcome,
   lineSwing,
   moveMotifs,
   piecesOf,
+  targetsOf,
   undevelopedMinors,
   withTurn,
   type LineOutcome,
@@ -206,6 +208,8 @@ export function explainMistake(fenBefore: string, uci: string, before: Analysis,
       danger.push(`${answer}, и ${say("моя", "твоя")} пешка пройдёт в ферзи.`);
     } else if (motifs.discovered.length && swing >= 2) {
       danger.push(`${answer}. Откроется линия, и под боем ${motifs.discovered.length > 1 ? "окажутся" : "окажется"} ${listPieces(motifs.discovered, "nom")}.`);
+    } else if (weakSpots(fenAfter, replyMove).length > 1 && swing >= 1) {
+      danger.push(`${answer}, и под боем сразу ${listPieces(weakSpots(fenAfter, replyMove), "nom")}.`);
     } else if (swing >= 2) {
       danger.push(`${answer}, и потом ${say("выиграю", "выиграть")} ${gainWords(outcome)}.`);
     }
@@ -249,6 +253,12 @@ export function explainMistake(fenBefore: string, uci: string, before: Analysis,
   return { notes, refutation };
 }
 
+/** Что ещё, кроме крупных фигур, оказалось под ударом после ответа: слабые пешки тоже теряются. */
+function weakSpots(fen: string, move: Move): Placed[] {
+  const already = new Set(targetsOf(new Chess(fen), move.from).map((p) => p.square));
+  return targetsOf(new Chess(move.after), move.to).filter((p) => p.type !== "k" && !already.has(p.square) && exchangeGain(move.after, p.square, move.color) > 0);
+}
+
 /** Материал никто не выигрывает: говорим о развитии, короле или о том, у кого теперь лучше. */
 function quietMistake(fenBefore: string, uci: string, after: Analysis, say: (player: string, coach: string) => string): string {
   const chess = new Chess(fenBefore);
@@ -256,20 +266,23 @@ function quietMistake(fenBefore: string, uci: string, after: Analysis, say: (pla
   const waiting = undevelopedMinors(chess, move.color).length;
   const rights = chess.getCastlingRights(move.color);
   const queens = piecesOf(chess, other(move.color)).some((p) => p.type === "q");
-  if (gamePhase(chess) === "opening" && waiting >= 2 && !develops && !castles) {
+  const reply = after.lines[0];
+  const answered = reply?.pv.length ? moveFromUci(move.after, reply.pv[0]) : null;
+  // Взятие или шах в ответ говорят об ошибке больше, чем общие правила.
+  const forced = Boolean(answered && (answered.captured || answered.san.includes("+")));
+  if (!forced && gamePhase(chess) === "opening" && waiting >= 2 && !develops && !castles) {
     const pieces = `${waiting} ${plural(waiting, "фигура", "фигуры", "фигур")} ещё не вышли в игру`;
     return say(`Ход теряет время: ${pieces}.`, `Тут я теряю время: ${pieces}.`);
   }
-  if ((rights.k || rights.q) && queens && !castles && gamePhase(chess) !== "endgame") {
+  if (!forced && !develops && (rights.k || rights.q) && queens && !castles && gamePhase(chess) !== "endgame") {
     return say("Король всё ещё в центре. Пора подумать о рокировке.", "Мой король застрял в центре, а я не спешу его спрятать.");
   }
-  const reply = after.lines[0];
-  if (!reply?.pv.length) return say("Этот ход упускает часть твоих шансов.", "Этот ход упускает часть моих шансов.");
+  if (!answered) return say("Этот ход упускает часть твоих шансов.", "Этот ход упускает часть моих шансов.");
   const points = expectedPoints(reply);
   const level = points >= 0.93 ? 0 : points >= 0.72 ? 1 : points >= 0.57 ? 2 : 3;
   const mine = ["у меня выигранная позиция", "у меня заметное преимущество", "мне играть легче", "твоё преимущество уменьшится"];
   const yours = ["у тебя выигранная позиция", "у тебя заметное преимущество", "тебе играть легче", "моё преимущество уменьшится"];
-  const answer = spokenMove(moveFromUci(move.after, reply.pv[0])!);
+  const answer = spokenMove(answered);
   return say(`Мой сильный ответ: ${answer}. После него ${mine[level]}.`, `Твой сильный ответ: ${answer}. После него ${yours[level]}.`);
 }
 

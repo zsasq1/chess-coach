@@ -9,7 +9,7 @@
    "san": "e4",
    "by": "player",
    "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
-   "white": 0.5358387144707508,
+   "white": 0.5404145195219514,
    "score": "0.4",
    "cls": "book",
    "loss": 0,
@@ -20,8 +20,8 @@
    "san": "e5",
    "by": "coach",
    "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
-   "white": 0.5248335896523928,
-   "score": "0.3",
+   "white": 0.522078114090291,
+   "score": "0.2",
    "cls": "book",
    "loss": 0,
    "best": "e7e5"
@@ -31,7 +31,7 @@
    "san": "Nf3",
    "by": "player",
    "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2",
-   "white": 0.5229967635676993,
+   "white": 0.5266697440308632,
    "score": "0.3",
    "cls": "book",
    "loss": 0,
@@ -42,10 +42,10 @@
    "san": "d6",
    "by": "coach",
    "fen": "rnbqkbnr/ppp2ppp/3p4/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
-   "white": 0.5440703011199586,
+   "white": 0.5486333135073832,
    "score": "0.5",
    "cls": "book",
-   "loss": 0.02,
+   "loss": 0.031,
    "best": "b8c6"
   },
   {
@@ -53,8 +53,8 @@
    "san": "d4",
    "by": "player",
    "fen": "rnbqkbnr/ppp2ppp/3p4/4p3/3PP3/5N2/PPP2PPP/RNBQKB1R b KQkq - 0 3",
-   "white": 0.5504562746820834,
-   "score": "0.6",
+   "white": 0.5413288883579234,
+   "score": "0.5",
    "cls": "book",
    "loss": 0,
    "best": "d2d4"
@@ -64,10 +64,10 @@
    "san": "Bg4",
    "by": "coach",
    "fen": "rn1qkbnr/ppp2ppp/3p4/4p3/3PP1b1/5N2/PPP2PPP/RNBQKB1R w KQkq - 1 4",
-   "white": 0.5874611371519987,
-   "score": "1.0",
+   "white": 0.6025436609853058,
+   "score": "1.1",
    "cls": "book",
-   "loss": 0.044,
+   "loss": 0.06,
    "best": "g8f6"
   },
   {
@@ -75,8 +75,8 @@
    "san": "dxe5",
    "by": "player",
    "fen": "rn1qkbnr/ppp2ppp/3p4/4P3/4P1b1/5N2/PPP2PPP/RNBQKB1R b KQkq - 0 4",
-   "white": 0.5945811119487451,
-   "score": "1.0",
+   "white": 0.5820968656397246,
+   "score": "0.9",
    "cls": "book",
    "loss": 0,
    "best": "d4e5"
@@ -86,10 +86,10 @@
    "san": "Bxf3",
    "by": "coach",
    "fen": "rn1qkbnr/ppp2ppp/3p4/4P3/4P3/5b2/PPP2PPP/RNBQKB1R w KQkq - 0 5",
-   "white": 0.6423206501894636,
-   "score": "1.6",
-   "cls": "good",
-   "loss": 0.049,
+   "white": 0.6355251419984301,
+   "score": "1.5",
+   "cls": "inaccuracy",
+   "loss": 0.052,
    "best": "b8c6"
   },
   {
@@ -97,8 +97,8 @@
    "san": "Qxf3",
    "by": "player",
    "fen": "rn1qkbnr/ppp2ppp/3p4/4P3/4P3/5Q2/PPP2PPP/RNB1KB1R b KQkq - 0 5",
-   "white": 0.6389298484637961,
-   "score": "1.6",
+   "white": 0.6524068491501985,
+   "score": "1.7",
    "cls": "best",
    "loss": 0,
    "best": "d1f3"
@@ -108,8 +108,8 @@
    "san": "dxe5",
    "by": "coach",
    "fen": "rn1qkbnr/ppp2ppp/8/4p3/4P3/5Q2/PPP2PPP/RNB1KB1R w KQkq - 0 6",
-   "white": 0.6278152022123593,
-   "score": "1.4",
+   "white": 0.6414742687583961,
+   "score": "1.6",
    "cls": "best",
    "loss": 0,
    "best": "d6e5"
@@ -119,10 +119,10 @@
    "san": "Bc4",
    "by": "player",
    "fen": "rn1qkbnr/ppp2ppp/8/4p3/2B1P3/5Q2/PPP2PPP/RNB1K2R b KQkq - 1 6",
-   "white": 0.6295343100667656,
-   "score": "1.4",
+   "white": 0.6209067564512851,
+   "score": "1.3",
    "cls": "excellent",
-   "loss": 0.01,
+   "loss": 0.009,
    "best": "f3b3"
   },
   {
@@ -130,18 +130,21 @@
    "san": "Nf6",
    "by": "coach",
    "fen": "rn1qkb1r/ppp2ppp/5n2/4p3/2B1P3/5Q2/PPP2PPP/RNB1K2R w KQkq - 2 7",
-   "white": 0.6983628994701436,
-   "score": "2.3",
-   "cls": "inaccuracy",
-   "loss": 0.079,
-   "best": "d8f6"
+   "white": 0.7233265559941557,
+   "score": "2.6",
+   "cls": "mistake",
+   "loss": 0.102,
+   "best": "d8d7",
+   "notes": [
+    "Мой король застрял в центре, а я не спешу его спрятать."
+   ]
   },
   {
    "uci": "f3b3",
    "san": "Qb3",
    "by": "player",
    "fen": "rn1qkb1r/ppp2ppp/5n2/4p3/2B1P3/1Q6/PPP2PPP/RNB1K2R b KQkq - 3 7",
-   "white": 0.7022268698712444,
+   "white": 0.700684702726408,
    "score": "2.3",
    "cls": "best",
    "loss": 0,
@@ -152,10 +155,10 @@
    "san": "Qe7",
    "by": "coach",
    "fen": "rn2kb1r/ppp1qppp/5n2/4p3/2B1P3/1Q6/PPP2PPP/RNB1K2R w KQkq - 4 8",
-   "white": 0.7659585393189785,
-   "score": "3.2",
-   "cls": "inaccuracy",
-   "loss": 0.054,
+   "white": 0.7599656213987137,
+   "score": "3.1",
+   "cls": "good",
+   "loss": 0.044,
    "best": "f8c5"
   },
   {
@@ -163,10 +166,10 @@
    "san": "Nc3",
    "by": "player",
    "fen": "rn2kb1r/ppp1qppp/5n2/4p3/2B1P3/1QN5/PPP2PPP/R1B1K2R b KQkq - 5 8",
-   "white": 0.6952513126315362,
-   "score": "2.2",
+   "white": 0.700684702726408,
+   "score": "2.3",
    "cls": "inaccuracy",
-   "loss": 0.066,
+   "loss": 0.061,
    "best": "b3b7"
   },
   {
@@ -174,7 +177,7 @@
    "san": "c6",
    "by": "coach",
    "fen": "rn2kb1r/pp2qppp/2p2n2/4p3/2B1P3/1QN5/PPP2PPP/R1B1K2R w KQkq - 0 9",
-   "white": 0.6983628994701436,
+   "white": 0.6960308990696247,
    "score": "2.3",
    "cls": "best",
    "loss": 0,
@@ -185,8 +188,8 @@
    "san": "Bg5",
    "by": "player",
    "fen": "rn2kb1r/pp2qppp/2p2n2/4p1B1/2B1P3/1QN5/PPP2PPP/R3K2R b KQkq - 1 9",
-   "white": 0.6983628994701436,
-   "score": "2.3",
+   "white": 0.6944706044506174,
+   "score": "2.2",
    "cls": "best",
    "loss": 0,
    "best": "c1g5"
@@ -196,19 +199,22 @@
    "san": "b5",
    "by": "coach",
    "fen": "rn2kb1r/p3qppp/2p2n2/1p2p1B1/2B1P3/1QN5/PPP2PPP/R3K2R w KQkq - 0 10",
-   "white": 0.7937437388061463,
-   "score": "3.7",
-   "cls": "inaccuracy",
-   "loss": 0.096,
-   "best": "e7c7"
+   "white": 0.8281038651130574,
+   "score": "4.3",
+   "cls": "mistake",
+   "loss": 0.133,
+   "best": "e7c7",
+   "notes": [
+    "Тут я теряю время: 2 фигуры ещё не вышли в игру."
+   ]
   },
   {
    "uci": "c3b5",
    "san": "Nxb5",
    "by": "player",
    "fen": "rn2kb1r/p3qppp/2p2n2/1N2p1B1/2B1P3/1Q6/PPP2PPP/R3K2R b KQkq - 0 10",
-   "white": 0.8388331749797951,
-   "score": "4.5",
+   "white": 0.805539452743411,
+   "score": "3.9",
    "cls": "great",
    "loss": 0,
    "best": "c3b5"
@@ -218,10 +224,10 @@
    "san": "cxb5",
    "by": "coach",
    "fen": "rn2kb1r/p3qppp/5n2/1p2p1B1/2B1P3/1Q6/PPP2PPP/R3K2R w KQkq - 0 11",
-   "white": 0.8867818698711389,
-   "score": "5.6",
-   "cls": "inaccuracy",
-   "loss": 0.068,
+   "white": 0.8673652202544964,
+   "score": "5.1",
+   "cls": "good",
+   "loss": 0.048,
    "best": "e7b4"
   },
   {
@@ -229,8 +235,8 @@
    "san": "Bxb5+",
    "by": "player",
    "fen": "rn2kb1r/p3qppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/R3K2R b KQkq - 0 11",
-   "white": 0.8768085091513778,
-   "score": "5.3",
+   "white": 0.8727758018992468,
+   "score": "5.2",
    "cls": "best",
    "loss": 0,
    "best": "c4b5"
@@ -240,10 +246,10 @@
    "san": "Nbd7",
    "by": "coach",
    "fen": "r3kb1r/p2nqppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/R3K2R w KQkq - 1 12",
-   "white": 0.9254315531912127,
+   "white": 0.9256852484506959,
    "score": "6.8",
-   "cls": "good",
-   "loss": 0.05,
+   "cls": "inaccuracy",
+   "loss": 0.059,
    "best": "e8d8"
   },
   {
@@ -262,19 +268,19 @@
    "san": "Rd8",
    "by": "coach",
    "fen": "3rkb1r/p2nqppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/2KR3R w k - 3 13",
-   "white": 0.9421884453732746,
-   "score": "7.6",
+   "white": 0.9347555362081338,
+   "score": "7.2",
    "cls": "excellent",
-   "loss": 0.017,
-   "best": "a8b8"
+   "loss": 0.018,
+   "best": "e7c5"
   },
   {
    "uci": "d1d7",
    "san": "Rxd7",
    "by": "player",
    "fen": "3rkb1r/p2Rqppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/2K4R b k - 0 13",
-   "white": 0.9433801190586649,
-   "score": "7.6",
+   "white": 0.9360900321837804,
+   "score": "7.3",
    "cls": "brilliant",
    "loss": 0,
    "best": "d1d7"
@@ -284,10 +290,10 @@
    "san": "Rxd7",
    "by": "coach",
    "fen": "4kb1r/p2rqppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/2K4R w k - 0 14",
-   "white": 0.9419875579104374,
-   "score": "7.6",
+   "white": 0.9572082447616647,
+   "score": "8.4",
    "cls": "excellent",
-   "loss": 0.013,
+   "loss": 0.018,
    "best": "f6d7"
   },
   {
@@ -295,8 +301,8 @@
    "san": "Rd1",
    "by": "player",
    "fen": "4kb1r/p2rqppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/2KR4 b k - 1 14",
-   "white": 0.9488209305808852,
-   "score": "7.9",
+   "white": 0.9493546818291817,
+   "score": "8.0",
    "cls": "great",
    "loss": 0,
    "best": "h1d1"
@@ -306,11 +312,11 @@
    "san": "Qe6",
    "by": "coach",
    "fen": "4kb1r/p2r1ppp/4qn2/1B2p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 2 15",
-   "white": 0.9559853005330058,
-   "score": "8.4",
-   "cls": "best",
-   "loss": 0,
-   "best": "e7e6"
+   "white": 0.9754474363414323,
+   "score": "12",
+   "cls": "good",
+   "loss": 0.022,
+   "best": "e7d6"
   },
   {
    "uci": "b5d7",
@@ -318,7 +324,7 @@
    "by": "player",
    "fen": "4kb1r/p2B1ppp/4qn2/4p1B1/4P3/1Q6/PPP2PPP/2KR4 b k - 0 15",
    "white": 0.9754474363414323,
-   "score": "12",
+   "score": "13",
    "cls": "best",
    "loss": 0,
    "best": "b5d7"
@@ -328,8 +334,8 @@
    "san": "Nxd7",
    "by": "coach",
    "fen": "4kb1r/p2n1ppp/4q3/4p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 0 16",
-   "white": 0.7320812691889782,
-   "score": "2.7",
+   "white": 0.7552324281876815,
+   "score": "3.1",
    "cls": "best",
    "loss": 0,
    "best": "f6d7"
@@ -372,6 +378,6 @@
  "outcome": "win",
  "reason": "Мат.",
  "opening": "Защита Филидора",
- "accuracy": 98.2,
+ "accuracy": 98.1,
  "summary": null
 }
