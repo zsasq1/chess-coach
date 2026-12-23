@@ -1,7 +1,7 @@
 import { LESSON_GOAL, LESSON_STEPS } from "@/lib/game/levels";
 
 /** Ступени сложности урока. Каждая заполняется снизу по мере решения. */
-export function Stairs({ solved, selected, suggested, onPick }: { solved: number[]; selected: number; suggested: number; onPick: (step: number) => void }) {
+export function Stairs({ solved, selected, suited, onPick }: { solved: number[]; selected: number; suited: number | null; onPick: (step: number) => void }) {
   const { from, to } = LESSON_STEPS[selected];
   return (
     <div role="group" aria-label="Сложность">
@@ -24,7 +24,7 @@ export function Stairs({ solved, selected, suggested, onPick }: { solved: number
       <p className="mt-2 flex flex-wrap justify-between gap-x-3 leading-snug" aria-live="polite">
         <span><b>Ступень {selected + 1}</b> <span className="text-muted">· рейтинг {from}–{to}</span></span>
         <span className="text-muted">
-          {solved[selected] > 0 ? `Решено ${Math.min(solved[selected], LESSON_GOAL)} из ${LESSON_GOAL}` : selected === suggested ? "Подходит тебе" : ""}
+          {solved[selected] > 0 ? `Решено ${Math.min(solved[selected], LESSON_GOAL)} из ${LESSON_GOAL}` : selected === suited ? "Подходит тебе" : ""}
         </span>
       </p>
     </div>

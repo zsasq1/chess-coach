@@ -214,13 +214,16 @@ export function lessonStep(rating: number): number {
   return step === -1 ? LESSON_STEPS.length - 1 : step;
 }
 
+/** Сила ученика известна: был подбор или хотя бы один законченный подход. */
+export const isPlaced = (progress: Progress | null): progress is Progress =>
+  progress !== null && (progress.placed !== null || Object.keys(progress.best).length > 0);
+
 /**
  * Какую ступень урока открыть: подходящую к уровню в «Задачах», а если уровень не подобран — вторую.
  * Если ученик ушёл выше сам, остаёмся там. Пройденные ступени пропускаем.
  */
 export function suggestStep(progress: Progress | null, solvedPerStep: number[], lastSolved: number | null): number {
-  const known = progress && (progress.placed !== null || Object.keys(progress.best).length > 0);
-  const suited = known ? lessonStep(levelRange(progress.level).from) : 1;
+  const suited = isPlaced(progress) ? lessonStep(levelRange(progress.level).from) : 1;
   const start = Math.min(Math.max(suited, lastSolved ?? 0), solvedPerStep.length - 1);
   const open = solvedPerStep.findIndex((solved, step) => step >= start && solved < LESSON_GOAL);
   return open === -1 ? start : open;

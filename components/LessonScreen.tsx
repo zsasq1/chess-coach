@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { loadPuzzles, type Lesson, type LessonPuzzle } from "@/data/lessons";
 import { api } from "@/lib/client";
-import { LESSON_GOAL, LESSON_STEPS, lessonStep, streak, suggestStep } from "@/lib/game/levels";
+import { isPlaced, LESSON_GOAL, LESSON_STEPS, lessonStep, streak, suggestStep } from "@/lib/game/levels";
 import { useSettings } from "@/lib/game/settings";
 import { useData } from "@/lib/useData";
 import { CoachBubble } from "./CoachBubble";
@@ -45,12 +45,12 @@ function Screen({ lesson }: { lesson: Lesson }) {
     <PageBody title={lesson.name} back={{ href: "/lessons", label: "Все уроки" }}>
       {failed && <Problem text="Задачи не загрузились. Проверь интернет." onRetry={() => location.reload()} />}
       {error && <Problem text={`Прогресс не загрузился. ${error}`} />}
-      {practising ? <Loading /> : <Intro lesson={lesson} counts={counts} ready={ready} suggested={suggestStep(progress, counts, last ? lessonStep(last.rating) : null)} />}
+      {practising ? <Loading /> : <Intro lesson={lesson} counts={counts} ready={ready} suggested={suggestStep(progress, counts, last ? lessonStep(last.rating) : null)} placed={isPlaced(progress)} />}
     </PageBody>
   );
 }
 
-function Intro({ lesson, counts, ready, suggested }: { lesson: Lesson; counts: number[]; ready: boolean; suggested: number }) {
+function Intro({ lesson, counts, ready, suggested, placed }: { lesson: Lesson; counts: number[]; ready: boolean; suggested: number; placed: boolean }) {
   const router = useRouter();
   const coachName = useSettings((state) => state.coachName);
   const [picked, setPicked] = useState<number | null>(null);
@@ -70,7 +70,7 @@ function Intro({ lesson, counts, ready, suggested }: { lesson: Lesson; counts: n
       </div>
       <p className="self-center text-[0.9375rem] leading-snug text-muted wide:col-start-1 wide:row-start-3 wide:self-start wide:text-base">{example.caption}</p>
       <div className="contents wide:col-start-2 wide:row-start-2 wide:flex wide:flex-col wide:gap-4">
-        <div className="col-span-2"><Stairs solved={counts} selected={step} suggested={suggested} onPick={setPicked} /></div>
+        <div className="col-span-2"><Stairs solved={counts} selected={step} suited={placed ? suggested : null} onPick={setPicked} /></div>
         {/* На маленьком экране кнопка видна сразу, не дожидаясь прокрутки. */}
         <div className="sticky bottom-0 col-span-2 -mx-4 -my-3 bg-linear-to-t from-ground from-70% to-transparent px-4 pt-5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] wide:static wide:m-0 wide:bg-none wide:p-0">
           <button type="button" className="btn btn-go min-h-13 w-full text-lg" disabled={!ready} onClick={() => router.push(`/lessons/${lesson.id}?step=${step + 1}`)}>
