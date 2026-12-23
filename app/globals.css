@@ -209,6 +209,62 @@ p {
   .field::placeholder {
     color: var(--color-muted);
   }
+
+  /* Переключатель в настройках. */
+  .switch {
+    appearance: none;
+    position: relative;
+    flex: none;
+    width: 3.25rem;
+    height: 2rem;
+    border-radius: 1rem;
+    background: var(--color-line);
+    cursor: pointer;
+    transition: background-color 200ms;
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0.125rem auto auto 0.125rem;
+      width: 1.75rem;
+      height: 1.75rem;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+      transition: translate 260ms var(--ease-soft);
+    }
+    &:checked {
+      background: var(--color-go);
+      &::before {
+        translate: 1.25rem 0;
+      }
+    }
+    &:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+  }
+  /* Пояснение раскрывается под строкой: высота растёт, текст проступает из размытия. */
+  .fold {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 220ms var(--ease-soft);
+    > * {
+      min-height: 0;
+      overflow: hidden;
+      opacity: 0;
+      filter: blur(4px);
+      transition: opacity 160ms, filter 220ms;
+    }
+    &[data-open] {
+      grid-template-rows: 1fr;
+      transition-duration: 320ms;
+      > * {
+        opacity: 1;
+        filter: none;
+        transition-duration: 280ms;
+      }
+    }
+  }
 }
 
 .range {

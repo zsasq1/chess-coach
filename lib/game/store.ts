@@ -1,7 +1,8 @@
 import { Chess, DEFAULT_POSITION, type Color, type Move } from "chess.js";
 import { create } from "zustand";
-import { lineToMoves, moveFromUci, parseUci, spokenMove, toUci, tryMove } from "../chess/notation";
+import { lineToMoves, moveFromUci, parseUci, spokenMove, toUci, tryMove, type UciMove } from "../chess/notation";
 import { loadBook, openingOf } from "../chess/openings";
+import { lookAhead, premoveTargets } from "../chess/premove";
 import { moveMotifs } from "../chess/tactics";
 import { api, apiFetch, ApiError } from "../client";
 import { mistakeMood, outcomeMood, seldom, turnMood, type Mood } from "../coach/emotions";
@@ -25,6 +26,7 @@ import { isBad } from "../engine/classify";
 import { chooseOpponentMove } from "../engine/opponent";
 import { expectedPoints, flipScore, formatScore, gameAccuracy } from "../engine/score";
 import type { Analysis } from "../engine/uci";
+import { buzz } from "../haptics";
 import { speak, stopSpeaking } from "../voice";
 import { gradeMove } from "./grade";
 import { judgeMove, THINK, type Judgement } from "./judge";
@@ -40,6 +42,8 @@ type GameState = {
   level: number;
   startFen: string;
   moves: MoveRecord[];
+  /** Ходы ученика, о которых тренер ещё не знает: сделанные заранее, а в свою очередь — первый из них ждёт подтверждения. */
+  planned: UciMove[];
   chat: ChatMessage[];
   outcome: GameOutcome | null;
   reason: string | null;
@@ -56,7 +60,11 @@ type GameState = {
 
   init(): Promise<void>;
   start(options: { color: Color; level: number; startFen?: string }): void;
+  /** Ход на доске. Не в свою очередь это ход заранее. */
   play(from: string, to: string, promotion?: string): boolean;
+  confirm(): void;
+  /** Отменить ходы, о которых тренер ещё не знает. */
+  forget(): void;
   takeBack(): void;
   playOn(): void;
   hint(): Promise<void>;
@@ -70,6 +78,10 @@ type Snapshot = Pick<GameState, "startFen" | "moves" | "playerColor">;
 
 export const currentFen = (game: Pick<GameState, "startFen" | "moves">): string =>
   game.moves.at(-1)?.fen ?? game.startFen;
+
+/** Позиция, от которой считается следующий ход заранее. В режиме «Один» новый ход заменяет прежний. */
+export const planFrom = (game: Pick<GameState, "startFen" | "moves" | "planned">): string =>
+  useSettings.getState().premove === "many" ? lookAhead(currentFen(game), game.planned) : currentFen(game);
 
 const fenAt = (game: Snapshot, index: number): string => (index < 0 ? game.startFen : game.moves[index].fen);
 
@@ -91,18 +103,25 @@ function finished(chess: Chess, playerColor: Color): { outcome: GameOutcome; rea
 
 const tookOn = (move: Move | null, square: string): boolean => Boolean(move?.captured && move.to === square);
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Ход заранее превращает пешку в ферзя. */
+const queening = ({ from, to, promotion = "q" }: UciMove): UciMove => ({ from, to, promotion });
 const isAbort = (error: unknown): boolean => (error as Error)?.name === "AbortError";
+/** Пауза тренера перед ходом: мгновенный ответ выглядит странно. */
+const coachPause = () => pause(useSettings.getState().fastAnimation ? 250 : 550);
 const messageId = (): string => crypto.randomUUID().slice(0, 12);
 
 export const useGame = create<GameState>((set, get) => {
   /** Отменяет всё, что относится к прошлому ходу: анализ, ответ, реплику. */
   let turn = new AbortController();
+  /** Короткая реплика о прошлом ходе. Звучит, если новый ход обогнал полную: иначе разбор прошлого потерялся бы. */
+  let owed: (() => void) | null = null;
   let talk: AbortController | null = null;
   const thinking = new Map<string, Promise<Analysis>>();
   let saving: Promise<unknown> = Promise.resolve();
 
   function newTurn(): AbortSignal {
     turn.abort();
+    owed = null;
     turn = new AbortController();
     return turn.signal;
   }
@@ -165,12 +184,13 @@ export const useGame = create<GameState>((set, get) => {
       if (!(error instanceof ApiError) && !(error instanceof DOMException)) console.error(error);
     }
     if (signal.aborted) return;
+    owed = null;
     say(text ?? templateComment(facts), { mood: seldom(mood, recentMoods()), cls: facts.player?.cls, arrows });
     save();
   }
 
   function finish(result: { outcome: GameOutcome; reason: string }): void {
-    set({ phase: "over", outcome: result.outcome, reason: result.reason, arrows: [], typing: false });
+    set({ phase: "over", outcome: result.outcome, reason: result.reason, arrows: [], typing: false, planned: [] });
     say(outcomeComment(result.outcome, result.reason), { mood: outcomeMood(result.outcome, replay(get()).isCheckmate()) });
     save();
   }
@@ -203,16 +223,17 @@ export const useGame = create<GameState>((set, get) => {
 
   async function coachTurn(signal: AbortSignal, judged: { fenBefore: string; uci: string; judgement: Judgement; before: Analysis } | null): Promise<void> {
     const fenBefore = currentFen(get());
-    set({ phase: "coach", hintStep: 0, hintSquare: null });
+    set({ phase: "coach", hintStep: 0, hintSquare: null, ...(!judged && { typing: true }) });
     const { level, playerColor } = get();
     const book = await loadBook();
     const [uci] = await Promise.all([
       chooseOpponentMove(getEngine(), fenBefore, level, { signal, isBook: book.has }),
-      pause(550),
+      coachPause(),
     ]);
     if (signal.aborted) return;
     const move = moveFromUci(fenBefore, uci)!;
     const previous = get().moves.at(-1);
+    buzz(move);
     set((state) => ({
       phase: "player",
       moves: [
@@ -228,6 +249,33 @@ export const useGame = create<GameState>((set, get) => {
     void updateOpening();
     save();
 
+    const factsWith = (threat: Threat | null, playerPoints: number) =>
+      buildFacts({
+        fen: move.after,
+        playerColor,
+        opening: get().opening,
+        playerPoints,
+        paused: false,
+        player: judged
+          ? { fenBefore: judged.fenBefore, uci: judged.uci, cls: judged.judgement.cls, before: judged.before, mistake: null }
+          : undefined,
+        coach: { fenBefore, uci, threat },
+      });
+    const answered = judged && moveFromUci(judged.fenBefore, judged.uci);
+    const mood = turnMood({
+      cls: judged?.judgement.cls,
+      captured: answered?.captured,
+      traded: Boolean(answered && (tookOn(move, answered.to) || tookOn(lastCoachMove(judged.fenBefore), answered.to))),
+      playerChecks: answered?.san.includes("+"),
+    });
+    owed = () =>
+      say(templateComment(factsWith(null, judged?.judgement.after ?? 0.5)), { mood: seldom(mood, recentMoods()), cls: judged?.judgement.cls });
+
+    const [next, ...rest] = get().planned;
+    const early = next && tryMove(new Chess(move.after), queening(next));
+    if (!early) set({ planned: [] });
+    else if (!useSettings.getState().confirmMoves) return make(early, rest);
+
     let threat: Threat | null = null;
     const flipped = threatPosition(move.after);
     if (flipped) threat = describeThreat(flipped, await getEngine().analyse(flipped, { depth: 11, movetime: 350, signal }));
@@ -238,27 +286,9 @@ export const useGame = create<GameState>((set, get) => {
     if (line) {
       setLastMove({ white: playerColor === "w" ? playerPoints : 1 - playerPoints, score: formatScore(line) }, move.after);
     }
-    const facts = buildFacts({
-      fen: move.after,
-      playerColor,
-      opening: get().opening,
-      playerPoints,
-      paused: false,
-      player: judged
-        ? { fenBefore: judged.fenBefore, uci: judged.uci, cls: judged.judgement.cls, before: judged.before, mistake: null }
-        : undefined,
-      coach: { fenBefore, uci, threat },
-    });
     const arrows = threat ? [threat.arrow] : ideaArrows(fenBefore, uci);
-    const answered = judged && moveFromUci(judged.fenBefore, judged.uci);
-    const mood = turnMood({
-      cls: judged?.judgement.cls,
-      captured: answered?.captured,
-      traded: Boolean(answered && (tookOn(move, answered.to) || tookOn(lastCoachMove(judged.fenBefore), answered.to))),
-      playerChecks: answered?.san.includes("+"),
-    });
     guard(signal, gradeCoachMove(signal, move.after));
-    await comment(facts, [judged?.fenBefore ?? fenBefore, fenBefore, move.after], mood, signal, arrows);
+    await comment(factsWith(threat, playerPoints), [judged?.fenBefore ?? fenBefore, fenBefore, move.after], mood, signal, arrows);
   }
 
   /** Пока ученик думает, движок свободен: заранее оцениваем ход тренера для отчёта о партии. */
@@ -269,6 +299,25 @@ export const useGame = create<GameState>((set, get) => {
     if (signal.aborted) return;
     setLastMove({ cls, loss, best }, fen);
     save();
+  }
+
+  /** Ход сделан: теперь его видит и тренер. planned — что сделано заранее после него. */
+  function make(move: Move, planned: UciMove[] = []): void {
+    const state = get();
+    const { moves } = state;
+    const remark = owed;
+    const signal = newTurn();
+    stopSpeaking();
+    const last = moves.at(-1);
+    set({
+      phase: "judging", typing: true, planned, arrows: [], hintSquare: null, hintStep: 0,
+      moves: [
+        ...moves,
+        { uci: toUci(move), san: move.san, by: "player", fen: move.after, white: last?.white ?? 0.5, score: last?.score ?? "0.0" },
+      ],
+    });
+    guard(signal, playerTurn(signal, currentFen(state), move));
+    remark?.();
   }
 
   async function playerTurn(signal: AbortSignal, fenBefore: string, move: Move): Promise<void> {
@@ -312,7 +361,7 @@ export const useGame = create<GameState>((set, get) => {
       return coachTurn(signal, { fenBefore, uci, judgement, before });
     }
 
-    set({ phase: "mistake" });
+    set({ phase: "mistake", planned: [] });
     save();
     const facts = buildFacts({
       fen: move.after,
@@ -332,12 +381,12 @@ export const useGame = create<GameState>((set, get) => {
     const signal = newTurn();
     const chess = new Chess(currentFen(state));
     const last = state.moves.at(-1);
-    set({ typing: false, problem: null });
+    set({ typing: false, problem: null, planned: [] });
     if (chess.turn() !== state.playerColor) {
       if (last?.by === "player" && last.cls && isBad(last.cls)) return set({ phase: "mistake" });
       if (last?.by === "player" && !last.cls) {
         const fenBefore = fenAt(state, state.moves.length - 2);
-        set({ phase: "judging" });
+        set({ phase: "judging", typing: true });
         return guard(signal, playerTurn(signal, fenBefore, moveFromUci(fenBefore, last.uci)!));
       }
       return guard(signal, coachTurn(signal, null));
@@ -399,6 +448,11 @@ export const useGame = create<GameState>((set, get) => {
     return { result: `Ход ${args.move} невозможен по правилам ни сейчас, ни перед последним ходом ученика.`, fens };
   }
 
+  // Правила поменялись посреди хода: что было сделано по прежним, отменяется.
+  useSettings.subscribe((now, before) => {
+    if (now.premove !== before.premove || now.confirmMoves !== before.confirmMoves) set({ planned: [] });
+  });
+
   return {
     phase: "loading",
     id: "",
@@ -406,6 +460,7 @@ export const useGame = create<GameState>((set, get) => {
     level: 700,
     startFen: DEFAULT_POSITION,
     moves: [],
+    planned: [],
     chat: [],
     outcome: null,
     reason: null,
@@ -440,7 +495,7 @@ export const useGame = create<GameState>((set, get) => {
       talk?.abort();
       stopSpeaking();
       set({
-        id: crypto.randomUUID(), playerColor: color, level, startFen, moves: [], chat: [], outcome: null, reason: null,
+        id: crypto.randomUUID(), playerColor: color, level, startFen, moves: [], planned: [], chat: [], outcome: null, reason: null,
         opening: null, typing: false, answering: false, arrows: [], hintSquare: null, hintStep: 0, problem: null, saveProblem: null,
       });
       void updateOpening();
@@ -455,22 +510,31 @@ export const useGame = create<GameState>((set, get) => {
 
     play(from, to, promotion) {
       const state = get();
-      if (state.phase !== "player") return false;
-      const fenBefore = currentFen(state);
-      const move = tryMove(new Chess(fenBefore), { from, to, promotion } as never);
-      if (!move) return false;
-      const signal = newTurn();
-      stopSpeaking();
-      const last = state.moves.at(-1);
-      set({
-        phase: "judging", typing: false, arrows: [], hintSquare: null, hintStep: 0,
-        moves: [
-          ...state.moves,
-          { uci: toUci(move), san: move.san, by: "player", fen: move.after, white: last?.white ?? 0.5, score: last?.score ?? "0.0" },
-        ],
-      });
-      guard(signal, playerTurn(signal, fenBefore, move));
+      const { phase, planned } = state;
+      const { premove, confirmMoves } = useSettings.getState();
+      const move = { from, to, promotion } as UciMove;
+      if (phase === "judging" || phase === "coach") {
+        if (premove === "off" || !premoveTargets(planFrom(state), from).includes(move.to)) return false;
+        buzz();
+        set({ planned: [...(premove === "many" ? planned : []), move] });
+        return true;
+      }
+      const legal = phase === "player" && tryMove(new Chess(currentFen(state)), move);
+      if (!legal) return false;
+      buzz(legal);
+      if (confirmMoves) set({ planned: [move] });
+      else make(legal);
       return true;
+    },
+
+    confirm() {
+      const { phase, planned: [next, ...rest] } = get();
+      const move = phase === "player" && next && tryMove(new Chess(currentFen(get())), queening(next));
+      if (move) make(move, rest);
+    },
+
+    forget() {
+      set({ planned: [] });
     },
 
     takeBack() {
@@ -609,7 +673,7 @@ export const useGame = create<GameState>((set, get) => {
       newTurn();
       talk?.abort();
       stopSpeaking();
-      set({ phase: "setup", arrows: [], typing: false, answering: false, moves: [], chat: [], startFen: DEFAULT_POSITION, id: "", opening: null, outcome: null });
+      set({ phase: "setup", arrows: [], typing: false, answering: false, moves: [], planned: [], chat: [], startFen: DEFAULT_POSITION, id: "", opening: null, outcome: null });
     },
 
     recover() {

@@ -6,7 +6,8 @@ import { getDb, schema } from "@/lib/db";
 import { MAX_LEVEL, MIN_LEVEL } from "@/lib/engine/opponent";
 import { DEFAULT_SETTINGS, type Settings } from "@/lib/game/types";
 
-const settingsSchema: z.ZodType<Settings> = z.object({
+/** Старая вкладка не знает о новых настройках и пришлёт только свои: остальные остаются прежними. */
+const settingsSchema: z.ZodType<Partial<Settings>> = z.object({
   coachName: z.string().trim().min(1).max(24),
   voice: z.boolean(),
   evalBar: z.boolean(),
@@ -21,16 +22,17 @@ const settingsSchema: z.ZodType<Settings> = z.object({
   lastMove: z.boolean(),
   fastAnimation: z.boolean(),
   haptics: z.boolean(),
-});
+}).partial();
 
-export const GET = route(async () => {
-  const db = await getDb();
-  const [row] = await db.select().from(schema.settings).where(eq(schema.settings.id, 1));
-  return Response.json({ ...DEFAULT_SETTINGS, ...row?.data, canLogout: accessMode() === "password" });
-});
+async function saved(): Promise<Settings> {
+  const [row] = await (await getDb()).select().from(schema.settings).where(eq(schema.settings.id, 1));
+  return { ...DEFAULT_SETTINGS, ...row?.data };
+}
+
+export const GET = route(async () => Response.json({ ...(await saved()), canLogout: accessMode() === "password" }));
 
 export const PUT = route(async (request) => {
-  const data = await readJson(request, settingsSchema);
+  const data = { ...(await saved()), ...(await readJson(request, settingsSchema)) };
   const db = await getDb();
   await db
     .insert(schema.settings)
