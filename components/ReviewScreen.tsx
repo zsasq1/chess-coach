@@ -114,8 +114,9 @@ function Review({ game }: { game: SavedGame }) {
     <PageBody
       title="Разбор партии"
       back={{ href: "/games", label: "Все партии" }}
-      aside={<span className="text-muted">{outcome}. {game.reason} {game.opening}</span>}
+      aside={<span className="font-semibold">{outcome}</span>}
     >
+      <p className="mb-4 text-muted wide:-mt-3">{game.reason} {game.opening}</p>
       <div className="grid grid-cols-1 gap-6 wide:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]">
         <div className="mx-auto flex w-full max-w-[min(100%,calc(var(--screen)-13rem))] flex-col gap-3 wide:max-w-[calc(var(--screen)-15rem)]">
           <div className="flex flex-col gap-2 wide:flex-row">
