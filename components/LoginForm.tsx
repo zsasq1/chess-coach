@@ -27,7 +27,7 @@ export function LoginForm() {
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-5">
+    <form onSubmit={submit} className="cascade flex flex-col gap-5">
       <h1 className="sr-only">Вход</h1>
       <CoachBubble mood="hello" name="Тренер">
         <p role={error ? "alert" : undefined}>{error ? `${error}.` : "Привет! Введи пароль, и продолжим занятия. На этом устройстве он понадобится один раз."}</p>

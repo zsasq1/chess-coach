@@ -134,7 +134,7 @@ function Content({ report, game, progress, focus, onOpen }: Props) {
   const points = (skill: Skill) => progress && (progress.points[skill.id] ?? 0);
   const shown = focus && skillOf(focus);
   return (
-    <div className="flex flex-col gap-6 p-4 wide:px-6">
+    <div className="cascade flex flex-col gap-6 p-4 wide:px-6">
       {shown && (
         <section className="flex flex-col gap-3 rounded-xl bg-panel p-4" data-testid="skill-card">
           <div className="flex items-center gap-2.5">

@@ -25,14 +25,14 @@ export function GamesScreen() {
       ) : !list ? (
         <Loading />
       ) : list.length === 0 ? (
-        <div>
+        <div className="cascade">
           <p className="mb-5 text-lg">Сыгранные партии с разбором появятся здесь.</p>
           <Link href="/" className="btn btn-go">Сыграть первую партию</Link>
         </div>
       ) : (
         <>
           <GamesStats games={data!} />
-          <ul className="animate-appear divide-y divide-line">
+          <ul className="cascade divide-y divide-line [--after:1]">
             {list.map((game) => {
               const moves = Math.ceil(game.plies / 2);
               return (

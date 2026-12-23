@@ -210,6 +210,8 @@ test("«Ещё раз»: неверный ход возвращается, ве�
   await button(page, "Ещё раз").click();
   await at(page, slipFen);
   await expect(bubble(page)).toContainText("Найди ход сильнее");
+  // Пока фигура едет, нажатие по ней пропадает: ждём, как ждал бы человек.
+  await page.waitForTimeout(400);
 
   await move(page, "f7", "f6", "review");
   await expect(bubble(page)).toContainText("Так и было в партии");

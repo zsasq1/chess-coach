@@ -42,7 +42,7 @@ export function SettingsSheet({ open, onClose, opener }: { open: boolean; onClos
   return (
     <Sheet open={open} onClose={onClose} title="Настройки партии" id="game-settings" opener={opener}>
       {error && <p role="alert" className="bg-alarm/20 px-4 py-3 text-[0.9375rem]">{error}</p>}
-      <SettingsList />
+      <SettingsList cascade />
       <Link href="/settings" className="flex min-h-14 items-center justify-between border-t-8 border-panel px-4 font-semibold hover:bg-raised/40">
         Все настройки <Icon name="next" className="text-muted" />
       </Link>
@@ -62,15 +62,15 @@ export function SettingsButton({ id, className = "", onClick }: { id: string; cl
       className={`grid size-11 shrink-0 place-items-center rounded-lg text-[1.125rem] text-muted hover:text-ink ${className}`}
       onClick={() => onClick(id)}
     >
-      <Icon name="gear" />
+      <Icon name="gear" className="gear" />
     </button>
   );
 }
 
 /** Строки с переключателями: одни и те же в окне и в разделе «Настройки». */
-export function SettingsList() {
+export function SettingsList({ cascade = false }: { cascade?: boolean }) {
   return (
-    <div>
+    <div className={cascade ? "cascade" : ""}>
       <Premove />
       {GAME.map((row) => <Switch key={row.field} {...row} />)}
       <div className="h-2 bg-panel" />

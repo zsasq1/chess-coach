@@ -108,7 +108,7 @@ function Result({ progress, run }: { progress: Progress; run: Run }) {
         </Scene>
       }
     >
-      <div className="flex items-stretch gap-2.5 wide:min-h-13 wide:gap-2">
+      <div className="cascade cascade-row flex items-stretch gap-2.5 [--after:6] wide:min-h-13 wide:gap-2">
         <Link href="/puzzles" className="btn btn-big flex-1 px-2 wide:px-4">Все уровни</Link>
         <button type="button" className="btn btn-go btn-big flex-[1.7] px-2 wide:text-lg" onClick={() => change((p) => goTo(p, award ? next : level))}>
           {award && next !== level ? "Следующий уровень" : "Новый подход"}

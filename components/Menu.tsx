@@ -92,10 +92,10 @@ export function Menu() {
 }
 
 /** Разделы стоят на крайней вертикали доски. Белая фигура — где ты сейчас. */
-export function Sections({ current, onPick, className = "" }: { current?: string; onPick?: (href: string) => void; className?: string }) {
+export function Sections({ current, onPick, className = "", cascade = false }: { current?: string; onPick?: (href: string) => void; className?: string; cascade?: boolean }) {
   return (
     <nav aria-label="Разделы" className={className}>
-      <ul>
+      <ul className={cascade ? "cascade" : ""}>
         {SECTIONS.map(({ href, label, piece }, i) => {
           const here = href === current;
           return (

@@ -57,7 +57,7 @@ export function Mistakes() {
   if (!task) {
     return (
       <PageBody {...page}>
-        <div className="max-w-xl">
+        <div className="cascade max-w-xl">
           <CoachBubble mood="calm" name={coachName}>
             <p className="animate-appear">
               {data.total === 0

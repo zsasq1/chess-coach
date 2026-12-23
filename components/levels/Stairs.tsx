@@ -5,7 +5,7 @@ export function Stairs({ solved, selected, suited, onPick }: { solved: number[];
   const { from, to } = LESSON_STEPS[selected];
   return (
     <div role="group" aria-label="Сложность">
-      <div className="flex items-end gap-1.5">
+      <div className="cascade cascade-row flex items-end gap-1.5 [--after:3]">
         {solved.map((count, step) => (
           <button
             key={step}
@@ -21,7 +21,7 @@ export function Stairs({ solved, selected, suited, onPick }: { solved: number[];
           </button>
         ))}
       </div>
-      <p className="mt-2 flex flex-wrap justify-between gap-x-3 leading-snug" aria-live="polite">
+      <p className="mt-2 flex animate-appear flex-wrap [--i:4] justify-between gap-x-3 leading-snug" aria-live="polite">
         <span><b>Ступень {selected + 1}</b> <span className="text-muted">· рейтинг {from}–{to}</span></span>
         <span className="text-muted">
           {solved[selected] > 0 ? `Решено ${Math.min(solved[selected], LESSON_GOAL)} из ${LESSON_GOAL}` : selected === suited ? "Подходит тебе" : ""}

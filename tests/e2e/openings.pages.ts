@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { Chess } from "chess.js";
 import { COURSES, type OpeningCourse, type OpeningLine } from "@/data/openings";
-import { bubble, face, fen, move } from "./helpers";
+import { bubble, face, fen, move, settled } from "./helpers";
 import { expectStage, PHONES } from "./stage";
 
 const FILES = "abcdefgh";
@@ -116,6 +116,7 @@ test("реплика, доска и кнопки видны вместе и ст
     const steps = COURSES[0].lines[0].moves.length;
     const last = (step: number) => button(page, isMobile && step === steps ? "По памяти" : "Вперёд");
     const places = async (step: number) => {
+      await settled(page);
       const boxes = await Promise.all([page.getByTestId("board"), last(step)].map((item) => item.boundingBox()));
       return boxes.map((box) => [Math.round(box!.x), Math.round(box!.y), Math.round(box!.width)]);
     };

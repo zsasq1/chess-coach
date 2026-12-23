@@ -71,7 +71,7 @@ function Placed({ progress, answers }: { progress: Progress; answers: boolean[] 
         </Scene>
       }
     >
-      <div className="flex items-stretch gap-2.5 wide:min-h-13 wide:gap-2">
+      <div className="cascade cascade-row flex items-stretch gap-2.5 [--after:6] wide:min-h-13 wide:gap-2">
         <Link href="/puzzles" className="btn btn-big flex-1 px-2 wide:px-4">Все уровни</Link>
         <button
           type="button"

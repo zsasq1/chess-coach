@@ -22,6 +22,10 @@ export async function move(page: Page, from: string, to: string, board = "play")
 
 export const fen = (page: Page) => page.getByTestId("board").getAttribute("data-fen");
 
+/** Ждём, пока всё вылетит на свои места: до этого размеры и отступы мерить рано. */
+export const settled = (page: Page) =>
+  page.waitForFunction(() => !document.getAnimations().some((move) => /^(unfold|appear)/.test((move as CSSAnimation).animationName ?? "")));
+
 /** Лицо тренера: подпись видимого портрета. */
 export const face = (page: Page) => page.getByTestId("coach-face").filter({ visible: true }).first();
 

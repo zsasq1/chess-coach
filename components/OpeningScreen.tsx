@@ -177,12 +177,12 @@ export function OpeningScreen({ course }: { course: OpeningCourse }) {
           оказывается «По памяти», чтобы лишнее нажатие не начало партию. На компьютере рядов два, и место занято сразу.
         */}
         <div className="grid grid-cols-[1.15fr_1fr_1.1fr] gap-2.5 wide:flex wide:flex-wrap wide:gap-2">
-          <div className="contents wide:flex wide:w-full wide:gap-2">
+          <div className="cascade cascade-row contents [--after:1] wide:flex wide:w-full wide:gap-2">
             <StepButton icon="undo" label="Сначала" away={done || asking} disabled={step === 0} onClick={() => start(begin(lineId, memory && !done))} />
             <StepButton icon="back" label="Назад" away={asking} disabled={back < 0} onClick={() => go(back)} />
             <StepButton icon="next" label="Вперёд" away={done || asking} disabled={done} onClick={forward} />
           </div>
-          <div className="contents wide:grid wide:h-12 wide:min-w-0 wide:flex-1 wide:basis-full wide:grid-cols-[2fr_3fr] wide:items-center wide:gap-2">
+          <div className="cascade cascade-row contents [--after:2] wide:grid wide:h-12 wide:min-w-0 wide:flex-1 wide:basis-full wide:grid-cols-[2fr_3fr] wide:items-center wide:gap-2">
             {asking ? (
               <>
                 <button type="button" className={ANSWER} onClick={() => setAsking(false)}>Отмена</button>
@@ -265,7 +265,7 @@ function LinePicker({ lines, current, onPick }: { lines: OpeningLine[]; current:
     <div
       role="group"
       aria-label="Вариант"
-      className="relative isolate flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] wide:flex-wrap wide:gap-1 wide:px-0"
+      className="cascade cascade-row relative isolate flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] wide:flex-wrap wide:gap-1 wide:px-0"
     >
       {lines.map(({ id, name }) => (
         <button

@@ -27,7 +27,7 @@ export function Ladder({ progress }: { progress: Progress }) {
   }
 
   return (
-    <div className="grid gap-4 wide:grid-cols-[minmax(0,35rem)_minmax(20rem,1fr)] wide:grid-rows-[auto_1fr] wide:gap-x-8">
+    <div className="cascade grid gap-4 wide:grid-cols-[minmax(0,35rem)_minmax(20rem,1fr)] wide:grid-rows-[auto_1fr] wide:gap-x-8">
       <section aria-label="Уровень" className="wide:col-start-2">
         {progress.started ? (
           <Details

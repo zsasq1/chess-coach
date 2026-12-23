@@ -17,7 +17,7 @@ export function SettingsScreen() {
   const spent = ai.data && `Сегодня потрачено примерно $${ai.data.spent.toFixed(2)} из $${ai.data.budget.toFixed(2)}.`;
   return (
     <PageBody title="Настройки">
-      <div className="flex max-w-xl flex-col gap-7">
+      <div className="cascade flex max-w-xl flex-col gap-7">
         {settings.error && <Problem text={settings.error} />}
         <label className="block font-semibold">
           Имя тренера

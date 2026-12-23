@@ -11,7 +11,7 @@ export function LessonsScreen() {
   return (
     <PageBody title="Уроки">
       {error && <Problem text={`Прогресс не загрузился. ${error}`} onRetry={reload} />}
-      <ul className="grid gap-x-8 gap-y-1 wide:grid-cols-2">
+      <ul className="cascade grid gap-x-8 gap-y-1 wide:grid-cols-2">
         {LESSONS.map((lesson) => {
           const solved = data?.[lesson.id]?.length ?? 0;
           return (

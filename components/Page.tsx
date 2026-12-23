@@ -33,11 +33,12 @@ export function PageBody({
           ) : (
             <button type="button" onClick={back.onClick} aria-label={back.label} className={BACK}>{arrow}</button>
           ))}
-        <h1 className="min-w-0 truncate text-lg font-bold wide:text-4xl wide:font-extrabold">{title}</h1>
+        <h1 className="min-w-0 animate-appear truncate [--from-x:-1.25rem] [--from-y:0] text-lg font-bold wide:text-4xl wide:font-extrabold">{title}</h1>
         {/* Заголовок важнее: приписке достаётся оставшееся место. */}
-        {aside && <div className="min-w-0 flex-1 truncate px-2 text-right text-sm wide:ml-auto wide:flex-none wide:px-0 wide:text-base">{aside}</div>}
+        {aside && <div className="min-w-0 flex-1 animate-appear truncate [--from-y:0] px-2 text-right text-sm wide:ml-auto wide:flex-none wide:px-0 wide:text-base">{aside}</div>}
       </header>
-      <div className={`page-in animate-appear ${fit ? "filter-none! [--from-y:0]" : "p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] wide:p-0"}`}>{children}</div>
+      {/* Обычная страница появляется каскадом: его задают списки внутри. Экран с доской просто проявляется. */}
+      <div className={`${fit ? "animate-appear filter-none! [--from-y:0]" : "p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] wide:p-0"}`}>{children}</div>
     </div>
   );
 }
@@ -49,7 +50,7 @@ export const Loading = () => (
 
 export function Problem({ text, onRetry }: { text: string; onRetry?: () => void }) {
   return (
-    <div role="alert" className="max-w-xl rounded-lg bg-alarm/20 p-4">
+    <div role="alert" className="max-w-xl animate-appear rounded-lg bg-alarm/20 p-4">
       <p>{text}</p>
       {onRetry && <button type="button" className="btn mt-3" onClick={onRetry}>Попробовать снова</button>}
     </div>

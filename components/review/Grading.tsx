@@ -8,7 +8,7 @@ export function Grading({ share }: { share: number }) {
   const { coachName } = useSettings();
   const percent = Math.round(share * 100);
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-4 px-4 pt-3 wide:pt-0">
+    <div className="cascade mx-auto flex max-w-xl flex-col gap-4 px-4 pt-3 wide:pt-0">
       <CoachBubble mood="focus" name={coachName}>
         <p>Смотрю каждый ход партии. Это займёт несколько секунд.</p>
       </CoachBubble>

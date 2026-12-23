@@ -15,8 +15,8 @@ export function Stage({ bar, coach, board, moves, children }: { bar: ReactNode; 
       <div className="mx-auto w-full max-w-[max(18rem,calc(var(--screen)-var(--topbar)-15.5rem))] tall:max-w-[calc(var(--screen)-var(--topbar)-19rem)] wide:col-start-2 wide:row-span-3 wide:row-start-1 wide:max-w-none!">
         {board}
       </div>
-      <div className="wide:col-start-3 wide:row-start-2 wide:ml-5 wide:min-h-0 wide:px-4 wide:py-3">{moves}</div>
-      <div className="flex gap-1 px-4 wide:col-start-3 wide:row-start-3 wide:ml-5 wide:pb-4">{children}</div>
+      <div className="animate-appear [--from-y:0] wide:col-start-3 wide:row-start-2 wide:ml-5 wide:min-h-0 wide:px-4 wide:py-3">{moves}</div>
+      <div className="cascade cascade-row flex gap-1 px-4 [--after:1] wide:col-start-3 wide:row-start-3 wide:ml-5 wide:pb-4">{children}</div>
     </div>
   );
 }

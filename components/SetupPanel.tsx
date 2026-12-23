@@ -36,12 +36,12 @@ export function SetupPanel({
   const [side, setSide] = useState<Side>("w");
   const fill = ((level - MIN_LEVEL) / (MAX_LEVEL - MIN_LEVEL)) * 100;
   return (
-    <div className="stage grow wide:flex wide:flex-col wide:gap-6 tall:wide:gap-8">
+    <div className="stage cascade grow wide:flex wide:flex-col wide:gap-6 tall:wide:gap-8">
       <CoachBubble mood="hello" name={coachName}>
         <p>{intro ?? "Привет! Сыграем? Я буду объяснять каждый ход, а если ошибёшься, ход можно вернуть."}</p>
       </CoachBubble>
 
-      <div className="animate-appear">
+      <div>
         <div className="flex items-baseline justify-between">
           <label htmlFor="level" className="font-semibold">Сила тренера</label>
           <output htmlFor="level" className="text-3xl font-extrabold tabular-nums">{level}</output>
@@ -63,7 +63,7 @@ export function SetupPanel({
       </div>
 
       {!lockedSide && (
-        <fieldset className="flex animate-appear flex-col [--i:1] wide:grow">
+        <fieldset className="flex flex-col wide:grow">
           <legend className="mb-2 font-semibold">Твой цвет</legend>
           <div className="grid h-36 grid-cols-3 gap-3 tall:h-44 wide:h-auto! wide:max-h-36 wide:grow wide:gap-2 tall:wide:max-h-44">
             {SIDES.map(({ value, label, piece }) => (
@@ -82,7 +82,7 @@ export function SetupPanel({
 
       <button
         type="button"
-        className="btn btn-big btn-go animate-appear text-xl [--i:2] wide:mt-auto wide:min-h-14"
+        className="btn btn-big btn-go text-xl wide:mt-auto wide:min-h-14"
         onClick={() => {
           unlockVoice();
           const color = lockedSide ?? (side === "random" ? (Math.random() < 0.5 ? "w" : "b") : side);

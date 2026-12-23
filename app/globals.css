@@ -28,7 +28,10 @@
   --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-glide: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-leave: cubic-bezier(0.5, 0, 0.75, 0);
+}
 
+/* inline: иначе --i подставился бы один раз для всей страницы, и задержки между соседями не было бы. */
+@theme inline {
   /* Появление из лёгкого размытия. Задержку между соседями задаёт --i. После него filter и translate снимаются сами. */
   --animate-appear: appear 320ms var(--ease-soft) calc(var(--i, 0) * 35ms) backwards;
   @keyframes appear {
@@ -36,6 +39,15 @@
       opacity: 0;
       filter: blur(var(--from-blur, 8px));
       translate: var(--from-x, 0) var(--from-y, 0.5rem);
+    }
+  }
+  /* Крестик окна докручивается на место, как крестик меню. */
+  --animate-turn: turn 420ms var(--ease-soft) backwards;
+  @keyframes turn {
+    from {
+      opacity: 0;
+      rotate: -90deg;
+      scale: 0.5;
     }
   }
 }
@@ -208,6 +220,51 @@ p {
   }
   .field::placeholder {
     color: var(--color-muted);
+  }
+
+  /*
+   * Каскад, как в меню «три чёрточки»: соседи по очереди вылетают сверху и проступают из размытия.
+   * Вниз едет сам блок, вправо его содержимое, кривые разные, поэтому путь похож на дугу. Кнопки едут целиком.
+   * --after: сколько блоков вылетело до этого списка. --step: насколько дальше летит каждый следующий, для низких строк меньше.
+   * Начиная с семнадцатого блоки только проявляются: их не видно.
+   */
+  .cascade > * {
+    --n: 16;
+    --i: calc(var(--after, 0) + var(--n));
+    --late: calc(min(var(--i), 12) * 22ms);
+    animation: unfold 360ms var(--ease-soft) var(--late) backwards;
+  }
+  .cascade > :not(button, a) > * {
+    animation: unfold-in 360ms var(--ease-glide) var(--late) backwards;
+  }
+  /* Соседи стоят в одну строку и падают почти с одной высоты. */
+  .cascade-row {
+    --step: 0.2rem;
+  }
+  .cascade > :nth-child(1) { --n: 0; }
+  .cascade > :nth-child(2) { --n: 1; }
+  .cascade > :nth-child(3) { --n: 2; }
+  .cascade > :nth-child(4) { --n: 3; }
+  .cascade > :nth-child(5) { --n: 4; }
+  .cascade > :nth-child(6) { --n: 5; }
+  .cascade > :nth-child(7) { --n: 6; }
+  .cascade > :nth-child(8) { --n: 7; }
+  .cascade > :nth-child(9) { --n: 8; }
+  .cascade > :nth-child(10) { --n: 9; }
+  .cascade > :nth-child(11) { --n: 10; }
+  .cascade > :nth-child(12) { --n: 11; }
+  .cascade > :nth-child(13) { --n: 12; }
+  .cascade > :nth-child(14) { --n: 13; }
+  .cascade > :nth-child(15) { --n: 14; }
+  .cascade > :nth-child(16) { --n: 15; }
+  .cascade > :nth-child(n + 17) {
+    --blur: 0px;
+    --fall: 0;
+    --slide: 0;
+  }
+  /* Доску не размываем: для телефона это дорого. */
+  .cascade > :has([data-fen]) {
+    --blur: 0px;
   }
 
   /* Переключатель в настройках. */
@@ -414,9 +471,12 @@ html:has(#menu[open]) #menu-button {
   opacity: 0;
 }
 
-/* Появление страницы. Доску не размываем: для телефона это дорого. */
-.page-in:has([data-fen]) {
-  filter: none !important;
+/* Шестерёнка поворачивается, пока открыто её окно. */
+.gear {
+  transition: rotate 420ms var(--ease-soft);
+}
+html:has(#game-settings[data-open]) .gear {
+  rotate: 90deg;
 }
 
 /* Тень у нижнего края видна, только пока текст не дочитан. */
@@ -426,6 +486,18 @@ html:has(#menu[open]) #menu-button {
     linear-gradient(transparent, rgb(39 37 35 / 0.32)) 0 100% / 100% 0.75rem no-repeat scroll;
 }
 
+@keyframes unfold {
+  from {
+    opacity: 0;
+    filter: blur(var(--blur, 8px));
+    translate: 0 var(--fall, max(-6.25rem, var(--n) * -1 * var(--step, 1.1rem) - 0.75rem));
+  }
+}
+@keyframes unfold-in {
+  from {
+    translate: var(--slide, -2.5rem) 0;
+  }
+}
 @keyframes typing {
   0%,
   60%,

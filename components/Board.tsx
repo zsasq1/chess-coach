@@ -216,12 +216,12 @@ export default function Board({
         </div>
       )}
       {promoting && promoteAt && (
-        <div className="absolute inset-0 z-20 bg-black/45" onClick={() => setPromotion(null)}>
+        <div className="absolute inset-0 z-20 animate-appear bg-black/45 filter-none! [--from-y:0]" onClick={() => setPromotion(null)}>
           <div
             role="dialog"
             aria-label="Во что превратить пешку?"
-            className="absolute flex w-[12.5%] flex-col overflow-hidden rounded-md bg-paper shadow-xl"
-            style={{ left: `${promoteAt.column * 12.5}%`, ...(promoteAt.row === 0 ? { top: 0 } : { bottom: 0 }) }}
+            className="cascade absolute flex w-[12.5%] flex-col overflow-hidden rounded-md bg-paper shadow-xl"
+            style={{ left: `${promoteAt.column * 12.5}%`, ...(promoteAt.row === 0 ? { top: 0 } : { bottom: 0, "--fall": "calc(var(--n) * 1.1rem + 0.75rem)" }) } as CSSProperties}
           >
             {PROMOTIONS.map((type) => (
               <button

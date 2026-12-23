@@ -251,7 +251,7 @@ function Trainer({
       }
     >
       {/* Высота одна и та же до и после решения, иначе доска прыгнет. */}
-      <div className="flex items-stretch gap-2.5 wide:min-h-13 wide:gap-2">
+      <div className="cascade cascade-row flex items-stretch gap-2.5 wide:min-h-13 wide:gap-2">
         {done ? (
           <>
             {offer && (

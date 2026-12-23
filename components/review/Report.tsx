@@ -92,14 +92,14 @@ export function Report({
 
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-4 px-4 pt-3 wide:grid wide:max-w-6xl wide:grid-cols-[1fr_1fr_27rem] wide:grid-rows-[auto_auto_auto_1fr] wide:gap-x-4 wide:px-8 wide:pt-0 wide:pb-6">
-      <div className="flex animate-appear flex-col gap-4 wide:col-span-2">
+      <div className="cascade flex flex-col gap-4 wide:col-span-2">
         <CoachBubble mood={mood} name={coachName}>
           <p key={thought} className="animate-appear">{thought}</p>
         </CoachBubble>
         <ReviewGraph game={game} keys={report.keys} onOpen={onOpen} />
       </div>
 
-      <div className="animate-appear divide-y divide-line/60 [--i:2] *:py-3 wide:col-start-3 wide:row-span-4 wide:row-start-1 wide:ml-4 wide:self-start wide:rounded-xl wide:bg-panel wide:px-5 wide:py-1.5 wide:*:py-2">
+      <div className="cascade divide-y divide-line/60 [--after:2] *:py-3 wide:col-start-3 wide:row-span-4 wide:row-start-1 wide:ml-4 wide:self-start wide:rounded-xl wide:bg-panel wide:px-5 wide:py-1.5 wide:*:py-2">
         <div className="flex flex-col gap-3 pt-0! wide:gap-2 wide:pt-2!">
           <Pair
             label={<span className="block pt-6">Игроки</span>}
@@ -129,8 +129,8 @@ export function Report({
           </button>
         </div>
 
-        <div className="pb-1!">
-          <div id="move-classes">
+        <div className="pb-1! [animation:none]">
+          <div id="move-classes" className="cascade [--after:4] [--step:0.3rem] [animation:none]">
             {CLASS_ORDER.map((cls) => {
               const hidden = !all && QUIET.includes(cls);
               return (
@@ -205,8 +205,8 @@ export function Report({
         </Link>
       </div>
 
-      <button type="button" className="btn btn-big w-full" onClick={onNew}>Новая партия</button>
-      <div className="z-10 max-wide:sticky max-wide:bottom-0 max-wide:-mx-4 max-wide:bg-panel/90 max-wide:px-4 max-wide:pt-4 max-wide:pb-[calc(1rem+env(safe-area-inset-bottom))] max-wide:backdrop-blur-lg">
+      <button type="button" className="btn btn-big w-full animate-appear [--i:3]" onClick={onNew}>Новая партия</button>
+      <div className="z-10 animate-appear filter-none! [--from-y:1.5rem] max-wide:sticky max-wide:bottom-0 max-wide:-mx-4 max-wide:bg-panel/90 max-wide:px-4 max-wide:pt-4 max-wide:pb-[calc(1rem+env(safe-area-inset-bottom))] max-wide:backdrop-blur-lg">
         <button type="button" className="btn btn-go btn-big w-full max-wide:text-xl" onClick={() => onOpen(0)}>Смотреть отчёт</button>
       </div>
     </div>

@@ -2,7 +2,7 @@
 
 import { DEFAULT_POSITION } from "chess.js";
 import Link from "next/link";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
 import { parseUci } from "@/lib/chess/notation";
 import { lookAhead } from "@/lib/chess/premove";
 import { CLASS_LABEL } from "@/lib/engine/classify";
@@ -109,7 +109,7 @@ export function PlayScreen() {
       <div className="mx-auto max-w-[78rem] wide:grid wide:h-[var(--screen)] wide:grid-cols-[minmax(0,1fr)_minmax(21rem,26rem)] wide:gap-5 wide:p-5">
         <h1 className="sr-only">Партия с тренером</h1>
         <TopBar>
-          <p className="flex-1 text-lg font-bold">Мой тренер</p>
+          <p className="flex-1 animate-appear text-lg font-bold [--from-x:-1.25rem] [--from-y:0]">Мой тренер</p>
           <SettingsButton id="settings-top" onClick={tune} />
         </TopBar>
         <div className="hidden w-full max-w-[calc(var(--screen)-2.5rem)] place-self-center wide:block">
@@ -273,7 +273,7 @@ export function PlayScreen() {
           </div>
 
           {/* Телефон: два ряда крупных кнопок. «Вернуть ход» всегда на одном месте, при ошибке становится зелёной. */}
-          <div className="grid grid-cols-2 gap-3 px-4 wide:hidden">
+          <div className="cascade cascade-row grid grid-cols-2 gap-3 px-4 wide:hidden">
             {game.problem ? (
               <button type="button" className="btn btn-big btn-go col-span-2" onClick={game.recover}>Продолжить</button>
             ) : !live ? (
@@ -284,10 +284,10 @@ export function PlayScreen() {
                 <button type="button" className={`${BIG} btn-go`} onClick={game.confirm}>Подтвердить</button>
               </>
             ) : over ? (
-              <>
+              <Fragment key="over">
                 <button type="button" className={BIG} onClick={game.leave}>Новая партия</button>
                 <Link href={`/review?id=${game.id}`} className={`${BIG} btn-go`}>Разобрать партию</Link>
-              </>
+              </Fragment>
             ) : (
               <>
                 <button type="button" className={BIG} disabled={game.phase !== "player" && !paused} onClick={() => void game.hint()}>
@@ -304,7 +304,7 @@ export function PlayScreen() {
               </>
             )}
           </div>
-          <nav aria-label="Кнопки партии" className="flex gap-3 px-4 wide:hidden">
+          <nav aria-label="Кнопки партии" className="cascade cascade-row flex gap-3 px-4 [--after:2] wide:hidden">
             <button
               type="button"
               id="chat-button"
@@ -323,7 +323,7 @@ export function PlayScreen() {
         </div>
 
         {/* Компьютер: один ряд под доской. */}
-        <div className="hidden h-20 shrink-0 items-center gap-2.5 wide:flex">
+        <div className="cascade cascade-row hidden h-20 shrink-0 items-center gap-2.5 wide:flex">
           {paused ? (
             <div className="grid flex-1 grid-cols-[1.35fr_1fr_1fr] gap-2">
               <button type="button" className="btn btn-go min-h-13 px-2" onClick={game.takeBack}>
@@ -349,10 +349,10 @@ export function PlayScreen() {
                   <button type="button" className="btn btn-go min-h-13 px-8" onClick={game.confirm}>Подтвердить</button>
                 </>
               ) : over ? (
-                <>
+                <Fragment key="over">
                   <button type="button" className="btn px-3" onClick={game.leave}>Новая партия</button>
                   <Link href={`/review?id=${game.id}`} className="btn btn-go px-2 text-center">Разобрать партию</Link>
-                </>
+                </Fragment>
               ) : (
                 <>
                   <button type="button" className="btn px-3" disabled={game.phase !== "player"} onClick={() => void game.hint()}>
@@ -394,7 +394,7 @@ export function PlayScreen() {
           <div className="flex items-center gap-3">
             <CoachFace mood={mood} className="size-12 rounded-lg" />
             <h2 className="flex-1 truncate text-lg font-bold">{settings.coachName}</h2>
-            <button type="button" className="grid size-11 place-items-center rounded-full text-muted" aria-label="Закрыть" onClick={closeChat}><Icon name="close" /></button>
+            <button type="button" className="grid size-11 place-items-center rounded-full text-muted" aria-label="Закрыть" onClick={closeChat}><Icon name="close" className="animate-turn" /></button>
           </div>
           <Conversation chat={game.chat} name={settings.coachName} />
           <AskForm onAsk={ask} busy={game.answering} placeholder="Спроси: почему не конь f3?" />

@@ -222,6 +222,36 @@ test("живой голос: подменённый файл не принима
   await expect(bubble(page)).toContainText("Мой ответ");
 });
 
+test("каскад: строки вылетают по очереди, а страница вбок не дёргается", async ({ page }) => {
+  for (const path of ["./", "./puzzles/", "./lessons/", "./lessons/fork/", "./openings/", "./openings/italian/", "./settings/"]) {
+    await page.goto(path);
+    await page.locator("main .cascade").first().waitFor({ state: "attached" });
+    // Запускаем движение заново и смотрим каждый кадр.
+    const seen = await page.evaluate(async () => {
+      const main = document.querySelector("main")!;
+      main.style.display = "none";
+      main.getBoundingClientRect();
+      main.style.display = "";
+      const running = () => document.getAnimations().filter((move) => (move as CSSAnimation).animationName?.startsWith("unfold")).length;
+      const started = running();
+      let aside = 0;
+      const end = performance.now() + 1100;
+      while (performance.now() < end) {
+        aside = Math.max(aside, document.documentElement.scrollWidth - innerWidth);
+        await new Promise(requestAnimationFrame);
+      }
+      return { started: started > 0, left: running(), aside };
+    });
+    expect(seen, path).toEqual({ started: true, left: 0, aside: 0 });
+  }
+
+  const delays = () => page.locator("main ul.cascade > li").evaluateAll((rows) => rows.map((row) => Math.round(parseFloat(getComputedStyle(row).animationDelay) * 1000)));
+  await page.goto("./lessons/");
+  expect((await delays()).slice(0, 5)).toEqual([0, 22, 44, 66, 88]);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(new Set(await delays())).toEqual(new Set([0]));
+});
+
 test("меню телефона: открывается, закрывается и ведёт в разделы", async ({ page }, info) => {
   await page.setViewportSize({ width: 375, height: 667 });
   const button = page.getByRole("button", { name: "Разделы" });

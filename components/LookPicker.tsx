@@ -21,7 +21,7 @@ export function LookPicker() {
         {PREVIEW.map((piece) => <PieceImage key={piece} piece={piece} />)}
       </div>
       {source ? (
-        <div className="mt-4 flex flex-col gap-4">
+        <div className="mt-4 flex animate-appear flex-col gap-4">
           <div>
             <label htmlFor="look-board" className="font-semibold">Доска</label>
             <select
@@ -37,7 +37,7 @@ export function LookPicker() {
           </div>
           <details>
             <summary className="btn list-none">Фигуры: {set ? title(set) : "стандартные"}</summary>
-            <div role="group" aria-label="Фигуры" className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
+            <div role="group" aria-label="Фигуры" className="cascade mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
               <SetButton name="Стандартные" chosen={!set} busy={busy} onPick={() => void pickSet(null)} />
               {source.sets.map((name) => (
                 <SetButton

@@ -30,7 +30,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="wide:grid wide:grid-cols-[13rem_minmax(0,1fr)]">
       {/* На компьютере разделы всегда слева, на телефоне они в меню. */}
-      <Sections current={sectionOf(path)} className="sticky top-0 hidden h-screen bg-panel p-4 [--row:3.5rem] wide:block" />
+      <Sections cascade current={sectionOf(path)} className="sticky top-0 hidden h-screen bg-panel p-4 [--row:3.5rem] wide:block" />
       <main className="min-w-0">{children}</main>
       <Menu />
     </div>

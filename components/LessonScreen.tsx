@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { loadPuzzles, type Lesson, type LessonPuzzle } from "@/data/lessons";
 import { api } from "@/lib/client";
 import { isPlaced, LESSON_GOAL, LESSON_STEPS, lessonStep, streak, suggestStep } from "@/lib/game/levels";
 import { useSettings } from "@/lib/game/settings";
 import { useData } from "@/lib/useData";
+import { openView, useViewTop } from "@/lib/view";
 import { CoachBubble } from "./CoachBubble";
 import { LazyBoard } from "./LazyBoard";
 import { RunStrip } from "./levels/RunStrip";
@@ -15,6 +16,7 @@ import { Stairs } from "./levels/Stairs";
 import { useLevels } from "./levels/store";
 import { useFile } from "./levels/useFile";
 import { Loading, PageBody, Problem } from "./Page";
+import { preloadBoard } from "./preloadBoard";
 import { PuzzleBoard, puzzleTask } from "./PuzzleBoard";
 
 /** Тема урока и её задачи. Ступень записана в адресе: ?step=3. */
@@ -25,9 +27,12 @@ function Screen({ lesson }: { lesson: Lesson }) {
   const { data, error } = useData<Record<string, string[]>>("/api/lessons");
   const { progress, problem, load } = useLevels();
   const [done, setDone] = useState<string[]>([]);
-  const param = Number(useSearchParams().get("step"));
+  const view = useSearchParams().get("step");
+  const param = Number(view);
+  useViewTop(view);
   useEffect(() => {
     void load();
+    void preloadBoard();
   }, [load]);
 
   const solved = [...(data?.[lesson.id] ?? []), ...done];
@@ -51,13 +56,12 @@ function Screen({ lesson }: { lesson: Lesson }) {
 }
 
 function Intro({ lesson, counts, ready, suggested, placed }: { lesson: Lesson; counts: number[]; ready: boolean; suggested: number; placed: boolean }) {
-  const router = useRouter();
   const coachName = useSettings((state) => state.coachName);
   const [picked, setPicked] = useState<number | null>(null);
   const step = picked ?? suggested;
   const { example } = lesson;
   return (
-    <div className="grid grid-cols-[1.4fr_1fr] gap-4 wide:grid-cols-[minmax(0,1fr)_minmax(20rem,28rem)] wide:grid-rows-[auto_1fr_auto] wide:gap-x-8">
+    <div className="cascade grid grid-cols-[1.4fr_1fr] gap-4 wide:grid-cols-[minmax(0,1fr)_minmax(20rem,28rem)] wide:grid-rows-[auto_1fr_auto] wide:gap-x-8">
       <div className="col-span-2 wide:col-span-1 wide:col-start-2">
         <CoachBubble mood="calm" name={coachName}>
           <div className="flex flex-col gap-2 text-[0.9375rem] leading-snug wide:text-base">
@@ -70,10 +74,10 @@ function Intro({ lesson, counts, ready, suggested, placed }: { lesson: Lesson; c
       </div>
       <p className="self-center text-[0.9375rem] leading-snug text-muted wide:col-start-1 wide:row-start-3 wide:self-start wide:text-base">{example.caption}</p>
       <div className="contents wide:col-start-2 wide:row-start-2 wide:flex wide:flex-col wide:gap-4">
-        <div className="col-span-2"><Stairs solved={counts} selected={step} suited={placed ? suggested : null} onPick={setPicked} /></div>
+        <div className="col-span-2 [animation:none]"><Stairs solved={counts} selected={step} suited={placed ? suggested : null} onPick={setPicked} /></div>
         {/* На маленьком экране кнопка видна сразу, не дожидаясь прокрутки. */}
-        <div className="sticky bottom-0 col-span-2 -mx-4 -my-3 bg-linear-to-t from-ground from-70% to-transparent px-4 pt-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] wide:static wide:m-0 wide:bg-none wide:p-0">
-          <button type="button" className="btn btn-go btn-big w-full wide:min-h-13 wide:text-lg" disabled={!ready} onClick={() => router.push(`/lessons/${lesson.id}?step=${step + 1}`)}>
+        <div className="sticky bottom-0 col-span-2 -mx-4 animate-appear [--i:5] -my-3 bg-linear-to-t from-ground from-70% to-transparent px-4 pt-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] wide:static wide:m-0 wide:bg-none wide:p-0">
+          <button type="button" className="btn btn-go btn-big w-full wide:min-h-13 wide:text-lg" disabled={!ready} onClick={() => openView(`?step=${step + 1}`)}>
             {counts[step] > 0 ? "Продолжить задачи" : "Решать задачи"}
           </button>
         </div>
@@ -121,7 +125,7 @@ function Practice({ lesson, step, puzzles, solved, onSolved }: { lesson: Lesson;
     const next = complete && step + 1 < LESSON_STEPS.length;
     return (
       <PageBody {...page}>
-        <div className="flex max-w-xl flex-col gap-4">
+        <div className="cascade flex max-w-xl flex-col gap-4">
           <CoachBubble mood={complete ? "champion" : "calm"} name={coachName}>
             <p className="animate-appear">
               {!complete
