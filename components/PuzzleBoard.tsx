@@ -213,7 +213,7 @@ function Trainer({
   return (
     <TrainerLayout
       coach={
-        <CoachBubble mood={mood} cue={task.id} name={coachName} typing={status === "checking"}>
+        <CoachBubble mood={mood} name={coachName} typing={status === "checking"}>
           <p key={`${remark.verdict}${remark.text}`} className="animate-appear text-[0.9375rem] leading-snug tall:text-lg tall:leading-snug wide:text-lg">
             {remark.verdict && (
               <strong style={{ color: `color-mix(in srgb, ${classColor(remark.good ? "best" : "mistake")} 72%, black)` }}>{remark.verdict} </strong>

@@ -8,25 +8,31 @@ export function TopBar({ children }: { children: ReactNode }) {
   return <div className="flex h-[var(--topbar)] shrink-0 items-center gap-1 px-2 wide:hidden"><MenuButton />{children}</div>;
 }
 
+const BACK =
+  "grid size-9 shrink-0 place-items-center rounded-lg text-muted hover:text-ink wide:-ml-1 wide:flex wide:w-full wide:items-center wide:gap-1";
+
 /** Страница с шапкой. fit — экран тренировки: на телефоне он без полей, доска во всю ширину. */
 export function PageBody({
   title, back, children, aside, fit = false,
 }: {
   title: string;
-  back?: { href: string; label: string };
+  /** Адрес или действие, если возвращаемся на этой же странице. */
+  back?: { label: string } & ({ href: string } | { onClick: () => void });
   children: ReactNode;
   aside?: ReactNode;
   fit?: boolean;
 }) {
+  const arrow = back && <><Icon name="back" /> <span className="hidden wide:inline">{back.label}</span></>;
   return (
     <div className="mx-auto max-w-6xl wide:px-8 wide:py-7">
       <header className="sticky top-[var(--safe-top)] z-20 flex h-[var(--topbar)] items-center gap-1 bg-ground/80 px-2 backdrop-blur-md wide:static wide:mb-5 wide:h-auto wide:flex-wrap wide:items-baseline wide:gap-x-4 wide:bg-transparent wide:px-0 wide:backdrop-blur-none">
         <MenuButton />
-        {back && (
-          <Link href={back.href} aria-label={back.label} className="grid size-9 shrink-0 place-items-center rounded-lg text-muted hover:text-ink wide:-ml-1 wide:flex wide:w-full wide:items-center wide:gap-1">
-            <Icon name="back" /> <span className="hidden wide:inline">{back.label}</span>
-          </Link>
-        )}
+        {back &&
+          ("href" in back ? (
+            <Link href={back.href} aria-label={back.label} className={BACK}>{arrow}</Link>
+          ) : (
+            <button type="button" onClick={back.onClick} aria-label={back.label} className={BACK}>{arrow}</button>
+          ))}
         <h1 className="min-w-0 truncate text-lg font-bold wide:text-4xl wide:font-extrabold">{title}</h1>
         {/* Заголовок важнее: приписке достаётся оставшееся место. */}
         {aside && <div className="min-w-0 flex-1 truncate px-2 text-right text-sm wide:ml-auto wide:flex-none wide:px-0 wide:text-base">{aside}</div>}

@@ -60,7 +60,7 @@ test("партия: ход, зевок, возврат, подсказки, ча
   await expect(bubble(page)).toContainText("Дебют получился уверенным");
 
   // Зевок стал задачей, хотя ход вернули.
-  await page.goto("/puzzles");
+  await page.goto("/puzzles?view=mistakes");
   await expect(bubble(page)).toContainText("Эта позиция из твоей партии");
   expect(problems).toEqual([]);
 });

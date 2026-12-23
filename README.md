@@ -69,7 +69,7 @@ npm run check:coach                     # настоящий DeepSeek, нуже�
 | Что | Откуда | Лицензия |
 |---|---|---|
 | Stockfish 19 (`public/engine`) | [stockfish.js](https://github.com/nmrugg/stockfish.js) | GPL-3.0, текст в `COPYING.txt` |
-| Задачи (`data/lessons`) | [Lichess](https://database.lichess.org/) | CC0 |
+| Задачи (`data/lessons`, `data/puzzles`) | [Lichess](https://database.lichess.org/) | CC0 |
 | Живой голос (скачивается игроком, в проект не входит) | [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), сжатая версия из [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | OpenRAIL-M |
 | Ударения для голоса (скачиваются игроком) | [RUAccent](https://github.com/Den4ikAI/ruaccent) | MIT |
 | ONNX Runtime (`public/voice`, копируется при сборке) | [onnxruntime](https://github.com/microsoft/onnxruntime) | MIT |

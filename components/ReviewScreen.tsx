@@ -102,9 +102,8 @@ function Review({ game }: { game: SavedGame }) {
       intro: `Ход ${retry.moveNumber}. В партии было: ${retry.spoken}. Найди ход сильнее.`,
     };
     return (
-      <PageBody title="Попробуй ещё раз">
+      <PageBody title="Попробуй ещё раз" back={{ onClick: () => setRetry(null), label: "К разбору" }} fit>
         <PuzzleBoard task={task} judge={goodEnough} onNext={() => setRetry(null)} nextLabel="Вернуться к разбору" />
-        <button type="button" className="btn mt-4" onClick={() => setRetry(null)}><Icon name="back" /> К разбору</button>
       </PageBody>
     );
   }
