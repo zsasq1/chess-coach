@@ -61,8 +61,9 @@ test.describe("после входа", () => {
     await page.getByRole("link", { name: /Задачи из твоих ошибок/ }).click();
     await expect(bubble(page)).toContainText("из твоей партии");
     await move(page, "h5", "e5", "puzzle");
-    await expect(bubble(page)).toContainText("Не совсем");
-    await page.waitForTimeout(1000);
+    // Ферзь e5 под боем: тренер сразу забирает его конём.
+    await expect(bubble(page)).toContainText("Не совсем. Ферзь e5 попадает под бой: забираю его конём.");
+    await page.getByRole("button", { name: "Отменить" }).click();
     await move(page, "h5", "f7", "puzzle");
     await expect(bubble(page)).toContainText("Теперь правильно! Это мат!");
     await expect(page.getByText("Задача скоро вернётся")).toBeVisible();

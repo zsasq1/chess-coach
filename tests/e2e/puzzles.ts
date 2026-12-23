@@ -42,11 +42,11 @@ export async function solve(page: Page): Promise<LevelPuzzle> {
   return puzzle;
 }
 
-/** Делает неверный ход. */
-export async function mistake(page: Page): Promise<void> {
-  const puzzle = await currentPuzzle(page);
+/** Делает неверный ход. position — позиция задачи, если на доске сейчас другая. */
+export async function mistake(page: Page, position?: string): Promise<void> {
+  const puzzle = position ? byPosition.get(position)! : await currentPuzzle(page);
   const answer = puzzle.moves.split(" ")[1].slice(0, 4);
-  const wrong = new Chess((await fen(page))!)
+  const wrong = new Chess(position ?? (await fen(page))!)
     .moves({ verbose: true })
     .find(({ from, to, promotion, san }) => from + to !== answer && !promotion && !san.includes("#"))!;
   await move(page, wrong.from, wrong.to, "puzzle");

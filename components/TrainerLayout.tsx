@@ -38,7 +38,7 @@ export function TrainerLayout({
 /** Ширина доски на телефоне: экран без остальных блоков и самого тесного места для тренера. */
 function width(top: boolean, moves: boolean): string {
   if (top && moves) return "max-w-[max(18rem,calc(var(--screen)-var(--topbar)-18.25rem))] tall:max-w-[calc(var(--screen)-var(--topbar)-20rem)]";
-  if (moves) return "max-w-[max(18rem,calc(var(--screen)-var(--topbar)-15.75rem))] tall:max-w-[calc(var(--screen)-var(--topbar)-18rem)]";
+  if (moves) return "max-w-[max(18rem,calc(var(--screen)-var(--topbar)-15.5rem))] tall:max-w-[calc(var(--screen)-var(--topbar)-18rem)]";
   if (top) return "max-w-[max(18rem,calc(var(--screen)-var(--topbar)-15.5rem))] tall:max-w-[calc(var(--screen)-var(--topbar)-16rem)]";
   return "max-w-[max(18rem,calc(var(--screen)-var(--topbar)-13rem))] tall:max-w-[calc(var(--screen)-var(--topbar)-16rem)]";
 }
