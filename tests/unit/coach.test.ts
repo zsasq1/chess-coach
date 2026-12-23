@@ -5,9 +5,10 @@ import { positionKey } from "@/lib/chess/notation";
 import { createBook, openingOf } from "@/lib/chess/openings";
 import { buildFacts, describeThreat, explainMistake, moveNotes, threatPosition } from "@/lib/coach/facts";
 import { buildHints } from "@/lib/coach/hints";
-import { templateComment } from "@/lib/coach/templates";
+import { PRAISE, templateComment } from "@/lib/coach/templates";
 import { mentions, normalizeText, validateComment } from "@/lib/coach/validate";
 import { moveMotifs } from "@/lib/chess/tactics";
+import { CLASS_LABEL, type MoveClass } from "@/lib/engine/classify";
 import type { UciEngine } from "@/lib/engine/uci";
 import { nodeEngine } from "@/scripts/node-engine";
 
@@ -91,6 +92,12 @@ describe("факты и шаблоны", () => {
     expect(text).toContain("Пешка борется за центр.");
     expect(facts.secret).toBeNull();
     expect(validateComment(text, { fens: [start, fenBefore, first.fen()] }).ok).toBe(true);
+  });
+  it("фраза не повторяет название значка, которое стоит перед ней", () => {
+    for (const [cls, phrases] of Object.entries(PRAISE)) {
+      const label = CLASS_LABEL[cls as MoveClass].toLowerCase();
+      for (const phrase of phrases) expect(phrase.toLowerCase()).not.toContain(label);
+    }
   });
   it("вилка описана с правильными падежами", () => {
     const notes = moveNotes(moveMotifs("r3k3/8/8/1N6/8/8/8/4K3 w - - 0 1", "b5c7")!);

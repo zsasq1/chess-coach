@@ -77,6 +77,8 @@ npm run check:coach                     # настоящий DeepSeek, нуже�
 
 Обновить данные: `npx tsx scripts/build-puzzles.mts` и `npx tsx scripts/build-openings.mts`.
 
+Отчёт о партии (`lib/game/report.ts`) считается движком в браузере. «Рейтинг партии» приблизительный: таблицу подбирает `npx tsx scripts/calibrate-rating.mts` по партиям движка, а не людей. Образцы партий для тестов создаёт `npx tsx scripts/build-report-game.mts`.
+
 Тренер Виктор: анимации из папки GIF превращает в кадры `npx tsx scripts/build-coach.mts <папка>`. Какая эмоция когда появляется, описано в `lib/coach/emotions.ts`.
 
 Доска и фигуры (`public/board`) нарисованы для этого проекта, их создаёт `npx tsx scripts/build-board.mts`.

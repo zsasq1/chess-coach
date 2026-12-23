@@ -162,6 +162,8 @@ test("допустимые ходы, последний ход, ускорени
 
 test("ход заранее: выполняется, отменяется, один или несколько", async ({ page }) => {
   await begin(page);
+  // Тренер отвечает по команде, иначе быстрый ответ исполнит ход раньше, чем тест его отменит.
+  const release = await holdEngine(page);
   await move(page, "e2", "e4");
   await move(page, "g1", "f3");
   await expect(page.getByTestId("board")).toHaveAttribute("data-fen", /\/5N2\/.* b /);
@@ -177,6 +179,7 @@ test("ход заранее: выполняется, отменяется, од�
   await move(page, "f1", "e2");
   await move(page, "e1", "g1");
   await expect(page.getByTestId("board")).toHaveAttribute("data-fen", /RNBQ1RK1 b /);
+  await release();
   await expect.poll(() => moves(page).count(), { timeout: 30_000 }).toBeGreaterThanOrEqual(3);
   await expect(moves(page).nth(2)).toContainText("f3");
   await expect(bubble(page), "разбор первого хода не потерялся").toContainText(/Мой ответ: /);

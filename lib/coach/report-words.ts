@@ -227,7 +227,7 @@ export function slackWords(told: Told, best: string | null, seed: number, answer
   const { fen, uci, by } = told;
   const start = pickBy(
     by === "player"
-      ? ["Небольшая неточность.", "Не страшно, но можно точнее.", "Чуть-чуть мимо."]
+      ? ["Почти то, что нужно.", "Не страшно, но можно точнее.", "Чуть-чуть мимо."]
       : ["Тут я сыграл неточно.", "Не лучший мой ход.", "Можно было и точнее."],
     seed,
   );
