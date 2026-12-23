@@ -20,7 +20,7 @@ function Group({ title, courses }: { title: string; courses: OpeningCourse[] }) 
         {courses.map((course) => (
           <li key={course.id}>
             <Link href={`/openings/${course.id}`} className="-mx-2 flex items-center gap-4 rounded-lg p-2 hover:bg-raised">
-              <MiniBoard fen={position(course)} orientation={course.side} className="w-24 shrink-0" />
+              <MiniBoard fen={position(course)} orientation={course.side} className="w-28 shrink-0" />
               <span>
                 <span className="block text-lg font-bold">{course.name}</span>
                 <span className="block text-muted">{course.short}</span>
