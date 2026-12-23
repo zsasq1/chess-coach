@@ -8,7 +8,7 @@ export const sample = (name: "win" | "loss" | "long"): SavedGame => JSON.parse(r
 /** Кладёт законченную партию в браузер (сайт без сервера) и открывает её отчёт. */
 export async function openReport(page: Page, game: SavedGame, view?: "moves" | "analysis"): Promise<void> {
   await page.goto("./games/");
-  await page.getByRole("heading", { name: "Партии" }).waitFor();
+  await page.getByRole("heading", { name: "Партии", exact: true }).waitFor();
   await page.evaluate(async (saved) => {
     // Базу создаёт сам сайт: открытая раньше него, она осталась бы пустой.
     while (!(await indexedDB.databases()).some(({ name }) => name === "chess-coach")) await new Promise((done) => setTimeout(done, 50));

@@ -51,7 +51,7 @@ test("партия без сервера: игра, сохранение, сда
   await expect(page.getByRole("button", { name: "Смотреть отчёт" })).toBeVisible();
 
   await page.goto("./games/");
-  await expect(page.getByText("Поражение")).toBeVisible();
+  await expect(page.getByText("Поражение", { exact: true })).toBeVisible();
   await page.goto("./");
   await page.getByRole("button", { name: "Начать партию" }).click();
   await expect(page.getByTitle("Счёт всех партий").first()).toContainText(isMobile ? "Ты 0.0 : 1.0" : "1.0", { useInnerText: true });

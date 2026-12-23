@@ -208,7 +208,7 @@ export default function Board({
           className="badge-pop pointer-events-none absolute z-10 drop-shadow-md"
           style={{
             width: "5.600%",
-            left: `${Math.min(badgeAt.column * 12.5 + 9, 94.5)}%`,
+            left: `${Math.min(badgeAt.column * 12.5 + 9, 94.4)}%`,
             top: `${Math.max(badgeAt.row * 12.5 - 2.2, 0)}%`,
           }}
         >

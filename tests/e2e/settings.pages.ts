@@ -18,6 +18,24 @@ async function begin(page: Page): Promise<void> {
   await myTurn(page);
 }
 
+/** Останавливает движок: тренер ходит только после release, как бы медленно ни шёл тест. */
+async function holdEngine(page: Page): Promise<() => Promise<void>> {
+  await page.evaluate(() => {
+    const send = Worker.prototype.postMessage;
+    const waiting: (() => void)[] = [];
+    Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]) {
+      waiting.push(() => send.apply(this, args as [unknown]));
+    };
+    Object.assign(window, {
+      releaseEngine: () => {
+        Worker.prototype.postMessage = send;
+        waiting.forEach((run) => run());
+      },
+    });
+  });
+  return () => page.evaluate(() => (window as unknown as { releaseEngine(): void }).releaseEngine());
+}
+
 /** Меняет настройки в окне и закрывает его. */
 async function change(page: Page, names: string[], premove?: string): Promise<void> {
   await button(page, "Настройки партии").click();
@@ -168,13 +186,17 @@ test("ход заранее: выполняется, отменяется, од�
 test("ход заранее: «Один» заменяет прежний, «Нет» не даёт ходить", async ({ page }) => {
   await begin(page);
   await change(page, [], "Один");
+  const release = await holdEngine(page);
   await move(page, "e2", "e4");
   await move(page, "g1", "f3");
   await move(page, "b1", "c3");
   await expect(page.getByTestId("board")).toHaveAttribute("data-fen", /\/2N5\/PPPP1PPP\/R1BQKBNR b /);
   await painted(page, "g1", "red").toBe(false);
+  // Пока фигура едет, нажатие по ней пропадает: ждём, как ждал бы человек.
+  await page.waitForTimeout(400);
   await page.locator("#play-square-c3").click();
   await painted(page, "c3", "red").toBe(false);
+  await release();
   await myTurn(page);
   await expect(moves(page)).toHaveCount(2);
 
