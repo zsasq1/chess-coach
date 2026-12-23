@@ -98,7 +98,7 @@ export async function judgeMove(input: JudgeInput): Promise<Judgement> {
     secondBest: isBest && second ? expectedPoints(second) : null,
     legalMoves: new Chess(fenBefore).moves().length,
     inBook: book.has(positionKey(move.after)),
-    isSacrifice: VALUE[move.piece] >= 3 && motifs.sacrifice >= 2 && !isMate,
+    isSacrifice: VALUE[move.piece] >= 3 && motifs.sacrifice >= 2 && position.moves({ verbose: true }).some((reply) => reply.to === move.to),
     isRecapture: Boolean(previous?.captured && move.captured && previous.to === move.to),
     opponentLoss: previousPoints === null ? 0 : Math.max(0, beforePoints - previousPoints),
   };
