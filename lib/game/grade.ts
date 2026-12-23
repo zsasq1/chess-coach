@@ -1,6 +1,7 @@
 import type { Move } from "chess.js";
 import { moveFromUci } from "../chess/notation";
 import type { OpeningBook } from "../chess/openings";
+import { isBad } from "../engine/classify";
 import type { UciEngine } from "../engine/uci";
 import { judgeMove } from "./judge";
 import { fenBefore } from "./review";
@@ -9,14 +10,15 @@ import type { MoveRecord, SavedGame } from "./types";
 type Moves = Pick<SavedGame, "moves" | "startFen">;
 type Options = { engine: UciEngine; book: OpeningBook; signal?: AbortSignal };
 
-/** Во время партии оцениваются только ходы ученика. Для отчёта нужны и ходы тренера. */
-const LOOK = { multiPv: 3, depth: 14, movetime: 350 } as const;
-const REPLY = { depth: 12, movetime: 200 } as const;
+/** Для отчёта нужны и ходы тренера. Ходов много, поэтому смотрим быстрее, чем в партии. */
+const LOOK = { multiPv: 3, depth: 13, movetime: 250 } as const;
+const REPLY = { depth: 13, movetime: 150 } as const;
 
 export const isWhiteMove = (game: Moves, index: number): boolean => fenBefore(game, index).split(" ")[1] === "w";
 
-/** Номера ходов, которые ещё не оценены. */
-export const ungraded = (game: Moves): number[] => game.moves.flatMap((move, index) => (move.cls ? [] : [index]));
+/** Номера ходов, которые ещё не оценены. Ошибка без объяснения тоже считается неоценённой. */
+export const ungraded = (game: Moves): number[] =>
+  game.moves.flatMap((move, index) => (move.cls && (!isBad(move.cls) || move.notes?.length) ? [] : [index]));
 
 /** Оценивает один ход любой стороны. */
 export async function gradeMove(game: Moves, index: number, { engine, book, signal }: Options): Promise<MoveRecord> {
@@ -26,7 +28,7 @@ export async function gradeMove(game: Moves, index: number, { engine, book, sign
   const played = (i: number): Move | null => (i < 0 ? null : moveFromUci(fenBefore(game, i), game.moves[i].uci));
   const own = game.moves[index - 2];
   const judgement = await judgeMove({
-    engine, book, signal, reply: REPLY,
+    engine, book, signal, reply: REPLY, by: record.by,
     fenBefore: fen,
     move: played(index)!,
     before: await engine.analyse(fen, { ...LOOK, signal }),
@@ -40,8 +42,7 @@ export async function gradeMove(game: Moves, index: number, { engine, book, sign
     white: white ? judgement.after : 1 - judgement.after,
     score: judgement.score,
     best: judgement.bestUci ?? undefined,
-    // Объяснения ошибок написаны от лица тренера и подходят только к ходам ученика.
-    notes: record.by === "player" ? judgement.mistake?.notes : undefined,
+    notes: judgement.mistake?.notes,
   };
 }
 

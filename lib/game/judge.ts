@@ -1,17 +1,19 @@
 import { Chess, type Move } from "chess.js";
-import { positionKey, toUci } from "../chess/notation";
+import { moveFromUci, positionKey, toUci } from "../chess/notation";
 import type { OpeningBook } from "../chess/openings";
 import { VALUE } from "../chess/pieces";
-import { moveMotifs } from "../chess/tactics";
+import { hangingPieces, moveMotifs } from "../chess/tactics";
 import { explainMistake, type Mistake } from "../coach/facts";
 import { BLUNDER_LOSS, classifyMove, isBad, moveLoss, type MoveClass } from "../engine/classify";
 import { expectedPoints, flipScore, formatScore, type Score } from "../engine/score";
 import type { Analysis, SearchOptions, UciEngine } from "../engine/uci";
-import type { NewPuzzle } from "./types";
+import type { MoveRecord, NewPuzzle } from "./types";
 
 /** Анализ позиции, в которой думает игрок. */
 export const THINK = { multiPv: 4, depth: 15, movetime: 1500 } as const;
 const REPLY = { depth: 14, movetime: 900 } as const;
+/** Насколько соблазнительный ход должен быть слабее, чтобы верный считался сложным. */
+const TRAP_LOSS = 0.05;
 
 export type Judgement = {
   cls: MoveClass;
@@ -36,6 +38,8 @@ type JudgeInput = {
   signal?: AbortSignal;
   /** Насколько глубоко смотреть позицию после хода. */
   reply?: SearchOptions;
+  /** Чей это ход: от этого зависит, кто в объяснении «я», а кто «ты». */
+  by?: MoveRecord["by"];
 };
 
 function finalScore(chess: Chess): Score | null {
@@ -43,18 +47,44 @@ function finalScore(chess: Chess): Score | null {
   return chess.isGameOver() ? { cp: 0, mate: null } : null;
 }
 
+/** Как ход выглядит на первый взгляд: что забрали минус самое ценное, что теперь можно забрать у нас. */
+function glance(fen: string, uci: string): number {
+  const move = moveFromUci(fen, uci)!;
+  const promoted = move.promotion ? VALUE[move.promotion] - VALUE.p : 0;
+  return (move.captured ? VALUE[move.captured] : 0) + promoted - (hangingPieces(move.after, move.color)[0]?.gain ?? 0);
+}
+
+/** Ход выглядел заметно хуже другого, а на деле тот слабее. Тем же движком не проверить: он помнит глубокий поиск. */
+export function isHardToFind(fen: string, uci: string, lines: Analysis["lines"]): boolean {
+  if (lines.length < 2) return false;
+  const best = expectedPoints(lines[0]);
+  const weaker = (points: number) => best - points >= TRAP_LOSS;
+  const others = lines.filter((line) => line.pv[0] !== uci);
+  // Чего нет среди лучших ходов, то не сильнее последнего из них.
+  const floor = expectedPoints(lines.at(-1)!);
+  const seen = new Set(lines.map((line) => line.pv[0]));
+  const captures = weaker(floor)
+    ? new Chess(fen).moves({ verbose: true }).filter((move) => move.captured && move.captured !== "p").map(toUci).filter((other) => !seen.has(other))
+    : [];
+  const tempting = [...others.filter((line) => weaker(expectedPoints(line))).map((line) => line.pv[0]), ...captures];
+  if (tempting.length === 0) return false;
+  const own = glance(fen, uci);
+  return tempting.some((other) => glance(fen, other) - own >= 2);
+}
+
 export async function judgeMove(input: JudgeInput): Promise<Judgement> {
-  const { engine, fenBefore, move, before, previous, previousPoints, book, signal, reply: limits = REPLY } = input;
+  const { engine, fenBefore, move, before, previous, previousPoints, book, signal, reply: limits = REPLY, by } = input;
   const uci = toUci(move);
   const position = new Chess(move.after);
   const final = finalScore(position);
-  const reply: Analysis = final
-    ? { fen: move.after, best: null, lines: [] }
-    : await engine.analyse(move.after, { ...limits, signal });
+  let reply: Analysis | null = final ? { fen: move.after, best: null, lines: [] } : null;
+  const look = async (): Promise<Analysis> => (reply ??= await engine.analyse(move.after, { ...limits, signal }));
 
   const top = before.lines[0];
   const known = before.lines.find((line) => line.pv[0] === uci);
-  const score: Score = final ?? known ?? (reply.lines[0] ? flipScore(reply.lines[0]) : { cp: 0, mate: null });
+  // Ход уже посчитан вместе с лучшими — второй раз движок не ждём.
+  const answer = final || known ? null : (await look()).lines[0];
+  const score: Score = final ?? known ?? (answer ? flipScore(answer) : { cp: 0, mate: null });
   const beforePoints = top ? expectedPoints(top) : 0.5;
   const isMate = position.isCheckmate();
   const after = isMate ? 1 : expectedPoints(score);
@@ -63,7 +93,7 @@ export async function judgeMove(input: JudgeInput): Promise<Judgement> {
   const second = before.lines.find((line) => line.pv[0] !== uci && line !== top) ?? null;
 
   const summary = { before: beforePoints, after, isBest };
-  const cls = classifyMove({
+  const rated = {
     ...summary,
     secondBest: isBest && second ? expectedPoints(second) : null,
     legalMoves: new Chess(fenBefore).moves().length,
@@ -71,9 +101,14 @@ export async function judgeMove(input: JudgeInput): Promise<Judgement> {
     isSacrifice: VALUE[move.piece] >= 3 && motifs.sacrifice >= 2 && !isMate,
     isRecapture: Boolean(previous?.captured && move.captured && previous.to === move.to),
     opponentLoss: previousPoints === null ? 0 : Math.max(0, beforePoints - previousPoints),
-  });
+  };
+  const plain = classifyMove(rated);
+  const cls =
+    (plain === "best" || plain === "excellent") && !isMate && isHardToFind(fenBefore, uci, before.lines)
+      ? classifyMove({ ...rated, isHard: true })
+      : plain;
   const loss = moveLoss(summary);
-  const mistake = isBad(cls) ? explainMistake(fenBefore, uci, before, reply) : null;
+  const mistake = isBad(cls) ? explainMistake(fenBefore, uci, before, await look(), { by, missed: cls === "miss" }) : null;
   return {
     cls,
     loss,
