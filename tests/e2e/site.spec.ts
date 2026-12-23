@@ -119,11 +119,11 @@ test.describe("после входа", () => {
   });
 
   test("отчёт дополняет законченную партию: дата прежняя, навыки засчитаны один раз", async ({ page }) => {
-    const { id, ...game } = sample("win");
+    const { id, summary, ...body } = sample("win");
+    expect(summary).toBeNull();
     const url = `/api/games/${id}`;
     const put = async (data: object) => expect((await page.request.put(url, { data })).status()).toBe(200);
     const saved = () => page.request.get(url).then((answer) => answer.json());
-    const { summary: _, ...body } = game;
     // Как сразу после партии: ходы тренера ещё не оценены.
     await put({ ...body, moves: body.moves.map(({ cls, ...move }) => (move.by === "coach" ? move : { ...move, cls })) });
     const before = await saved();
