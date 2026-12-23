@@ -80,12 +80,8 @@ export function PlayScreen() {
     <MoveList moves={game.moves} startFen={game.startFen} current={index} badges={settings.badges} onSelect={go} />
   );
 
-  const busy = !game.problem && (waiting || game.phase === "coach");
-  const face = {
-    mood: game.problem ? "embarrassed" : busy ? "thinking" : (lastCoach?.mood ?? "calm"),
-    cue: lastCoach?.id,
-    loop: busy,
-  } as const;
+  // Пока тренер думает, лицо не меняется: об этом говорят точки в облачке.
+  const face = { mood: lastCoach?.mood ?? "calm", cue: lastCoach?.id } as const;
 
   if (setup) {
     return (
@@ -96,7 +92,7 @@ export function PlayScreen() {
         </div>
         <section aria-label="Тренер" className="flex flex-col gap-4 wide:rounded-xl wide:bg-panel wide:p-5">
           {game.phase === "loading" ? (
-            <CoachBubble mood="thinking" name={settings.coachName} typing />
+            <CoachBubble mood="calm" name={settings.coachName} typing />
           ) : (
             <SetupPanel onStart={({ color, level }) => game.start({ color, level })} />
           )}

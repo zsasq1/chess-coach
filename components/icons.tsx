@@ -15,7 +15,7 @@ const PATHS = {
   sound: "M4 10v4h4l5 4V6L8 10zM16 9a4 4 0 0 1 0 6M18.500 6.500a8 8 0 0 1 0 11",
   mute: "M4 10v4h4l5 4V6L8 10zM17 10l4 4M21 10l-4 4",
   chat: "M4 5h16v11H11l-5 4v-4H4z",
-  menu: "M4 6h.01M4 12h.01M4 18h.01M9 6h11M9 12h11M9 18h11",
+  menu: "M4 6h16M4 12h16M4 18h16",
   back: "M15 5l-7 7 7 7",
   next: "M9 5l7 7-7 7",
 } as const;

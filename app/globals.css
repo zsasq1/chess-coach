@@ -23,6 +23,21 @@
   --color-paper-ink: #272523;
 
   --breakpoint-wide: 62rem;
+
+  /* Кривые движения: резкий старт и мягкая остановка; glide — для крупных панелей. */
+  --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-glide: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-leave: cubic-bezier(0.5, 0, 0.75, 0);
+
+  /* Появление из лёгкого размытия. Задержку между соседями задаёт --i. */
+  --animate-appear: appear 320ms var(--ease-soft) calc(var(--i, 0) * 35ms) backwards;
+  @keyframes appear {
+    from {
+      opacity: 0;
+      filter: blur(8px);
+      translate: var(--from-x, 0) var(--from-y, 0.5rem);
+    }
+  }
 }
 
 /* Высокий экран телефона: хватает места на шапку. */
@@ -32,9 +47,17 @@
   color-scheme: dark;
   /* Высота шапки и нижней навигации на телефоне. */
   --tabbar: calc(3.75rem + env(safe-area-inset-bottom));
+  /* Шапка с кнопкой меню на телефоне. На компьютере разделы стоят слева, шапки нет. */
+  --topbar: 3.25rem;
   /* С домашнего экрана iPhone сайт занимает весь экран: сверху часы и вырез камеры, их обходим. */
   --safe-top: env(safe-area-inset-top, 0px);
   --screen: calc(100dvh - var(--safe-top));
+}
+
+@media (width >= 62rem) {
+  :root {
+    --topbar: 0px;
+  }
 }
 
 /* Во время партии на телефоне вместо разделов внизу кнопки партии. */
