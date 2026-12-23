@@ -56,26 +56,29 @@ function Graded({ game: saved }: { game: SavedGame }) {
   const [game, setGame] = useState(saved);
   const [share, setShare] = useState(0);
   const [failed, setFailed] = useState(false);
-  const ready = ungraded(game).length === 0;
+  const [done, setDone] = useState(() => ungraded(saved).length === 0);
 
   useEffect(() => {
-    if (ready || failed) return;
+    if (done || failed) return;
     const stop = new AbortController();
     (async () => {
       const moves = await gradeGame(game, { engine: getEngine(), book: await loadBook(), signal: stop.signal, onProgress: setShare });
       if (stop.signal.aborted) return;
-      setGame({ ...game, moves });
+      // Точность в списке партий должна совпадать с отчётом.
+      const graded = { ...game, moves, accuracy: buildReport({ ...game, moves }).accuracy.player };
+      setGame(graded);
+      setDone(true);
       // Не сохранилось — отчёт всё равно открыт, в следующий раз ходы посчитаются заново.
-      await save({ ...game, moves }).catch((error: Error) => console.error(error));
+      await save(graded).catch((error: Error) => console.error(error));
     })().catch((error: unknown) => {
       if (stop.signal.aborted) return;
       console.error(error);
       setFailed(true);
     });
     return () => stop.abort();
-  }, [game, ready, failed]);
+  }, [game, done, failed]);
 
-  if (ready) return <Review game={game} />;
+  if (done) return <Review game={game} />;
   if (failed) {
     return (
       <Blank>

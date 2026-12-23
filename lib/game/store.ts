@@ -295,9 +295,9 @@ export const useGame = create<GameState>((set, get) => {
   async function gradeCoachMove(signal: AbortSignal, fen: string): Promise<void> {
     const state = get();
     const index = state.moves.findLastIndex((move) => move.fen === fen);
-    const { cls, loss, best } = await gradeMove(state, index, { engine: getEngine(), book: await loadBook(), signal });
+    const { cls, loss, best, notes } = await gradeMove(state, index, { engine: getEngine(), book: await loadBook(), signal });
     if (signal.aborted) return;
-    setLastMove({ cls, loss, best }, fen);
+    setLastMove({ cls, loss, best, notes }, fen);
     save();
   }
 
