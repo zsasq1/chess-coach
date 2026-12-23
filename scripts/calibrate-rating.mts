@@ -10,6 +10,7 @@ import { createBook } from "../lib/chess/openings.ts";
 import { toUci } from "../lib/chess/notation.ts";
 import { chooseOpponentMove } from "../lib/engine/opponent.ts";
 import { gradeGame } from "../lib/game/grade.ts";
+import { fightAccuracy, ratingFor } from "../lib/game/rating.ts";
 import type { MoveRecord } from "../lib/game/types.ts";
 import { nodeEngine } from "./node-engine.ts";
 
@@ -48,3 +49,16 @@ if (mode === "play") {
 }
 
 const games = readdirSync(DIR).flatMap((file) => readFileSync(`${DIR}/${file}`, "utf8").trim().split("\n").map((line) => JSON.parse(line) as Played));
+const samples = games.flatMap(({ white, black, moves }) => [
+  { level: white, accuracy: fightAccuracy(moves, "player", true) },
+  { level: black, accuracy: fightAccuracy(moves, "coach", false) },
+]);
+const known = samples.flatMap(({ level, accuracy }) => (accuracy === null ? [] : [{ level, accuracy, rating: ratingFor(accuracy)! }]));
+const at = (list: number[], share: number) => [...list].sort((x, y) => x - y)[Math.min(list.length - 1, Math.floor(share * list.length))];
+for (const level of [...new Set(known.map((sample) => sample.level))].sort((x, y) => x - y)) {
+  const own = known.filter((sample) => sample.level === level);
+  const [accuracy, rating] = [own.map((sample) => sample.accuracy), own.map((sample) => sample.rating)];
+  console.log(`${level}: партий ${own.length}, точность ${at(accuracy, 0.5)} (${at(accuracy, 0.25)}–${at(accuracy, 0.75)}), рейтинг ${at(rating, 0.5)} (${at(rating, 0.25)}–${at(rating, 0.75)})`);
+}
+const errors = known.map((sample) => Math.abs(sample.rating - sample.level));
+console.log(`партий ${games.length}; ошибка: половина в пределах ${at(errors, 0.5)}, 80% в пределах ${at(errors, 0.8)}`);
