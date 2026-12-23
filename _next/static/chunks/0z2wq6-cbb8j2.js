@@ -1,0 +1,81 @@
+(()=>{"use strict";(globalThis.TURBOPACK||(globalThis.TURBOPACK=[])).push(["object"==typeof document?document.currentScript:void 0,20431,a=>{var b=a.i(43476),c=a.i(34166);a.s(["f",0,function({fen:a,orientation:d,className:e=""}){let f=a.split(" ")[0].split("/").map(a=>[...a.replace(/\d/g,a=>".".repeat(Number(a)))]),g=a=>`${("w"===d?a:7-a)*100/7}%`,h=[...f.flatMap((a,b)=>a.flatMap((a,d)=>{if("."===a)return[];let e=a.toUpperCase();return{image:(0,c.i)((a===e?"w":"b")+e),position:`${g(d)} ${g(b)}`,size:"12.5% 12.5%"}})),{image:c.t,position:"0 0",size:"100% 100%"}];return(0,b.jsx)("div",{"aria-hidden":"true",className:`aspect-square rounded bg-board-dark bg-no-repeat ${e}`,style:{backgroundImage:h.map(({image:a})=>a).join(", "),backgroundPosition:h.map(({position:a})=>a).join(", "),backgroundSize:h.map(({size:a})=>a).join(", ")}})}])},32538,a=>{var b=a.i(43476),c=a.i(75627),d=a.i(22016);function e(a,b,c){return{id:a,name:b,moves:c.split("|").map(a=>{let[b,...c]=a.trim().split(": ");return c.length?{san:b,note:c.join(": ")}:{san:b}})}}let f=[{id:"italian",name:"Итальянская партия",side:"w",short:"Быстрое развитие и давление на f7",ideas:["Слон на c4 смотрит на пешку f7. Её защищает только король, поэтому это самое слабое место чёрных в начале партии.","Сначала выводим фигуры и прячем короля, а потом готовим продвижение пешки на d4."],lines:[e("main","Спокойный вариант",`e4: Пешка занимает центр и открывает дорогу слону и ферзю. | e5
+        | Nf3: Конь выходит в игру и сразу нападает на пешку e5. | Nc6
+        | Bc4: Слон встаёт на активное поле и смотрит на f7. | Bc5
+        | c3: Готовим ход пешкой на d4. | Nf6
+        | d3: Защищаем пешку e4 и открываем второго слона. | d6
+        | O-O: Король в безопасности, ладья ближе к центру. | O-O
+        | Re1: Ладья поддерживает центр. | a6
+        | Bb3: Слон заранее уходит от нападения пешкой и остаётся на важной диагонали.`),e("two-knights","Чёрные сразу выводят второго коня",`e4: Начинаем с центра. | e5
+        | Nf3: Нападаем на пешку e5. | Nc6
+        | Bc4: Слон смотрит на f7. | Nf6
+        | d3: Чёрные напали на пешку e4, поэтому спокойно её защищаем. | Be7
+        | O-O: Прячем короля. | O-O
+        | Re1: Укрепляем пешку e4. | d6
+        | c3: Готовим ход пешкой на d4. Слон при нападении сможет отойти через b3 на c2.`)]},{id:"london",name:"Лондонская система",side:"w",short:"Одна надёжная расстановка почти против всего",ideas:["Слон выходит на f4 до того, как пешка встанет на e3. Иначе он останется заперт за своими пешками.","Пешки на d4, e3 и c3 образуют крепкий треугольник. Схему легко запомнить, и она подходит против большинства ответов."],lines:[e("main","Против пешки на d5",`d4: Занимаем центр. | d5
+        | Bf4: Слон выходит раньше, чем пешка закроет ему дорогу. | Nf6
+        | e3: Поддерживаем центр и открываем второго слона. | c5
+        | c3: Треугольник готов: центр надёжно защищён. | Nc6
+        | Nd2: Поле c3 занято пешкой, поэтому конь выходит на d2. | e6
+        | Ngf3: Второй конь берёт под контроль поле e5. | Bd6
+        | Bg3: Отступаем. Если слона побьют, возьмём пешкой h и откроем дорогу ладье. | O-O
+        | Bd3: Слон смотрит на пешку h7 рядом с королём. Теперь можно рокировать.`),e("fianchetto","Против слона на g7",`d4: Занимаем центр. | Nf6
+        | Bf4: Играем ту же схему. | g6
+        | e3: Укрепляем пешку d4. | Bg7
+        | Nf3: Развиваем коня. | O-O
+        | Be2: Слон освобождает место для рокировки. | d6
+        | h3: Даём слону f4 поле h2 на случай нападения конём. | Nbd7
+        | O-O: Король в безопасности, позиция крепкая.`)]},{id:"queens-gambit",name:"Ферзевый гамбит",side:"w",short:"Предлагаем пешку ради сильного центра",ideas:["Ход пешкой на c4 нападает на d5. Если чёрные возьмут пешку, удержать её они обычно не смогут.","Цель не выиграть пешку, а получить больше места в центре."],lines:[e("declined","Чёрные защищают d5 пешкой e6",`d4: Занимаем центр. | d5
+        | c4: Предлагаем пешку и нападаем на центр. | e6
+        | Nc3: Усиливаем давление на d5. | Nf6
+        | Bg5: Связываем коня: за ним стоит ферзь. | Be7
+        | e3: Открываем дорогу второму слону. | O-O
+        | Nf3: Развиваем второго коня. | h6
+        | Bh4: Слон отступает, но продолжает давить на коня f6.`),e("accepted","Чёрные берут пешку",`d4: Занимаем центр. | d5
+        | c4: Предлагаем пешку. | dxc4
+        | e3: Теперь слон сам нападает на пешку c4. | Nf6
+        | Bxc4: Забираем пешку обратно, и слон стоит отлично. | e6
+        | Nf3: Развиваем коня. | c5
+        | O-O: Король спрятан, а фигуры готовы к игре в центре.`),e("slav","Чёрные защищают d5 пешкой c6",`d4: Занимаем центр. | d5
+        | c4: Нападаем на d5. | c6
+        | Nf3: Спокойно развиваемся. | Nf6
+        | Nc3: Усиливаем давление на центр. | dxc4
+        | a4: Не даём защитить пешку ходом b5. | Bf5
+        | e3: Нападаем слоном на пешку c4. | e6
+        | Bxc4: Забираем пешку обратно. Теперь можно рокировать.`)]},{id:"caro-kann",name:"Защита Каро-Канн",side:"b",short:"Крепкая защита против хода e4",ideas:["Пешка на c6 готовит d5. Чёрные борются за центр и при этом не ослабляют короля.","Главное преимущество: слон с c8 успевает выйти на f5 или g4 до того, как закроется пешками."],lines:[e("advance","Белые двигают пешку на e5",`e4 | c6: Готовим ход пешкой на d5.
+        | d4 | d5: Нападаем на пешку e4.
+        | e5 | Bf5: Слон выходит, пока дорога открыта.
+        | Nf3 | e6: Строим крепкую цепочку пешек.
+        | Be2 | Nd7: Развиваемся и готовим c5.
+        | O-O | Ne7: На f6 коня побила бы пешка e5, поэтому он выходит через e7 и пойдёт на g6.`),e("classical","Белые защищают центр конём",`e4 | c6: Готовим ход пешкой на d5.
+        | d4 | d5: Нападаем на пешку e4.
+        | Nc3 | dxe4: Размениваем центральную пешку.
+        | Nxe4 | Bf5: Развиваем слона с нападением на коня.
+        | Ng3 | Bg6: Слон отступает и остаётся активным.
+        | h4 | h6: Готовим слону поле h7, иначе пешка пойдёт на h5 и поймает его.
+        | Nf3 | Nd7: Развиваемся и не пускаем коня на e5.`),e("exchange","Белые меняются на d5",`e4 | c6: Готовим ход пешкой на d5.
+        | d4 | d5: Нападаем на пешку e4.
+        | exd5 | cxd5: Забираем пешку обратно.
+        | Bd3 | Nc6: Конь нападает на пешку d4.
+        | c3 | Nf6: Развиваем второго коня.
+        | Bf4 | Bg4: Слон выходит активно и нападает на ферзя.`)]},{id:"open-game",name:"Чёрными против e4: ответ e5",side:"b",short:"Как спокойно встретить самые частые атаки",ideas:["Чёрные сразу занимают центр и развивают фигуры так же быстро, как белые.","Главное не паниковать при ранних нападениях: почти на каждое есть простой ответ с развитием."],lines:[e("early-queen","Белые рано выводят ферзя",`e4 | e5: Занимаем центр.
+        | Qh5 | Nc6: Защищаем пешку e5 и развиваем коня.
+        | Bc4 | g6: Закрываем мат на f7 и прогоняем ферзя.
+        | Qf3 | Nf6: Снова закрываем f7 и развиваемся.
+        | Ne2 | Bg7: Ферзь белых ходил дважды, а у нас уже развиты три фигуры.`),e("fried-liver","Белые нападают конём на f7",`e4 | e5: Занимаем центр.
+        | Nf3 | Nc6: Защищаем пешку e5.
+        | Bc4 | Nf6: Развиваем коня и нападаем на e4.
+        | Ng5 | d5: Закрываем слону дорогу к f7. Это главный ход!
+        | exd5 | Na5: Не берём на d5 конём, а нападаем на слона.
+        | Bb5+ | c6: Закрываемся от шаха и нападаем на слона.
+        | dxc6 | bxc6: Пешкой меньше, зато нападаем на слона и быстро выводим фигуры.`),e("italian","Итальянская партия",`e4 | e5: Занимаем центр.
+        | Nf3 | Nc6: Защищаем пешку e5.
+        | Bc4 | Bc5: Слон встаёт так же активно.
+        | c3 | Nf6: Нападаем на пешку e4.
+        | d3 | d6: Укрепляем e5 и открываем второго слона.
+        | O-O | O-O: Король в безопасности, позиция равная.`),e("spanish","Испанская партия",`e4 | e5: Занимаем центр.
+        | Nf3 | Nc6: Защищаем пешку e5.
+        | Bb5 | a6: Спрашиваем слона, куда он пойдёт.
+        | Ba4 | Nf6: Развиваемся и нападаем на e4.
+        | O-O | Be7: Готовим рокировку.
+        | Re1 | b5: Белые грозят взять на c6, а потом забрать пешку e5, поэтому прогоняем слона.
+        | Bb3 | d6: Надёжно защищаем e5 и открываем слона c8.`)]}];var g=a.i(20431),h=a.i(69628);function i({title:a,courses:e}){return(0,b.jsxs)("section",{className:"mb-8",children:[(0,b.jsx)("h2",{className:"mb-2 text-xl font-bold",children:a}),(0,b.jsx)("ul",{className:"grid gap-x-8 gap-y-1 wide:grid-cols-2",children:e.map(a=>(0,b.jsx)("li",{children:(0,b.jsxs)(d.default,{href:`/openings/${a.id}`,className:"-mx-2 flex items-center gap-4 rounded-lg p-2 hover:bg-raised",children:[(0,b.jsx)(g.f,{fen:function(a){let b=new c.$;for(let c of a.lines[0].moves.slice(0,"w"===a.side?5:6))b.move(c.san);return b.fen()}(a),orientation:a.side,className:"w-28 shrink-0"}),(0,b.jsxs)("span",{children:[(0,b.jsx)("span",{className:"block text-lg font-bold",children:a.name}),(0,b.jsx)("span",{className:"block text-muted",children:a.short})]})]})},a.id))})]})}a.s(["OpeningsScreen",0,function(){return(0,b.jsxs)(h.P,{title:"Дебюты",children:[(0,b.jsx)(i,{title:"Играем белыми",courses:f.filter(a=>"w"===a.side)}),(0,b.jsx)(i,{title:"Играем чёрными",courses:f.filter(a=>"b"===a.side)})]})}],32538)},69628,a=>{var b=a.i(43476),c=a.i(22016),d=a.i(57675),e=a.i(16504);let f="grid size-9 shrink-0 place-items-center rounded-lg text-muted hover:text-ink wide:-ml-1 wide:flex wide:w-full wide:items-center wide:gap-1";a.s(["K",0,function({text:a,onRetry:c}){return(0,b.jsxs)("div",{role:"alert",className:"max-w-xl rounded-lg bg-alarm/20 p-4",children:[(0,b.jsx)("p",{children:a}),c&&(0,b.jsx)("button",{type:"button",className:"btn mt-3",onClick:c,children:"Попробовать снова"})]})},"P",0,function({title:a,back:g,children:h,aside:i,fit:j=!1}){let k=g&&(0,b.jsxs)(b.Fragment,{children:[(0,b.jsx)(d.f,{name:"back"})," ",(0,b.jsx)("span",{className:"hidden wide:inline",children:g.label})]});return(0,b.jsxs)("div",{className:"mx-auto max-w-6xl wide:px-8 wide:py-7",children:[(0,b.jsxs)("header",{className:"sticky top-[var(--safe-top)] z-20 flex h-[var(--topbar)] items-center gap-1 bg-ground/80 px-2 backdrop-blur-md wide:static wide:mb-5 wide:h-auto wide:flex-wrap wide:items-baseline wide:gap-x-4 wide:bg-transparent wide:px-0 wide:backdrop-blur-none",children:[(0,b.jsx)(e.MenuButton,{}),g&&("href"in g?(0,b.jsx)(c.default,{href:g.href,"aria-label":g.label,className:f,children:k}):(0,b.jsx)("button",{type:"button",onClick:g.onClick,"aria-label":g.label,className:f,children:k})),(0,b.jsx)("h1",{className:"min-w-0 truncate text-lg font-bold wide:text-4xl wide:font-extrabold",children:a}),i&&(0,b.jsx)("div",{className:"min-w-0 flex-1 truncate px-2 text-right text-sm wide:ml-auto wide:flex-none wide:px-0 wide:text-base",children:i})]}),(0,b.jsx)("div",{className:`page-in animate-appear ${j?"filter-none! [--from-y:0]":"p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] wide:p-0"}`,children:h})]})},"o",0,function({children:a}){return(0,b.jsxs)("div",{className:"flex h-[var(--topbar)] shrink-0 items-center gap-1 px-2 wide:hidden",children:[(0,b.jsx)(e.MenuButton,{}),a]})},"x",0,()=>(0,b.jsx)("p",{className:"animate-appear text-muted",role:"status",style:{"--i":10},children:"Загружаю…"})])}]);})()
