@@ -29,12 +29,12 @@
   --ease-glide: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-leave: cubic-bezier(0.5, 0, 0.75, 0);
 
-  /* Появление из лёгкого размытия. Задержку между соседями задаёт --i. */
+  /* Появление из лёгкого размытия. Задержку между соседями задаёт --i. После него filter и translate снимаются сами. */
   --animate-appear: appear 320ms var(--ease-soft) calc(var(--i, 0) * 35ms) backwards;
   @keyframes appear {
     from {
       opacity: 0;
-      filter: blur(8px);
+      filter: blur(var(--from-blur, 8px));
       translate: var(--from-x, 0) var(--from-y, 0.5rem);
     }
   }
@@ -45,8 +45,6 @@
 
 :root {
   color-scheme: dark;
-  /* Высота шапки и нижней навигации на телефоне. */
-  --tabbar: calc(3.75rem + env(safe-area-inset-bottom));
   /* Шапка с кнопкой меню на телефоне. На компьютере разделы стоят слева, шапки нет. */
   --topbar: 3.25rem;
   /* С домашнего экрана iPhone сайт занимает весь экран: сверху часы и вырез камеры, их обходим. */
@@ -54,19 +52,15 @@
   --screen: calc(100dvh - var(--safe-top));
 }
 
+/* Низкий экран: каждая строка нужна реплике тренера. */
+@media (height < 46rem) {
+  :root {
+    --topbar: 2.75rem;
+  }
+}
 @media (width >= 62rem) {
   :root {
     --topbar: 0px;
-  }
-}
-
-/* Во время партии на телефоне вместо разделов внизу кнопки партии. */
-@media (width < 62rem) {
-  body:has([data-game]) {
-    --tabbar: 0px;
-  }
-  body:has([data-game]) [data-tabs] {
-    display: none;
   }
 }
 
@@ -74,7 +68,7 @@ html {
   background: var(--color-ground);
   /*
    * iOS 27, сайт с домашнего экрана: если страница короче экрана, система обрезает её снизу
-   * на высоту строки с часами, и нижняя панель повисает над пустой полосой.
+   * на высоту строки с часами, и кнопки партии повисают над пустой полосой.
    * Поэтому страница всегда занимает весь экран. Во вкладке браузера отступ сверху равен нулю.
    */
   min-height: min(100lvh, 100svh + env(safe-area-inset-top, 0px));
@@ -107,11 +101,12 @@ h1,
 h2,
 h3 {
   line-height: 1.15;
-  text-wrap: balance;
+  /* Не text-wrap: он отменил бы truncate. */
+  text-wrap-style: balance;
 }
 
 p {
-  text-wrap: pretty;
+  text-wrap-style: pretty;
 }
 
 :focus-visible {
@@ -208,6 +203,118 @@ p {
   background: var(--color-paper);
 }
 
+/*
+ * Окна поверх страницы: меню и чат. Overlay ставит data-open, когда окно открыто.
+ * Открываются неторопливо, закрываются быстрее (LEAVE_MS в Overlay.tsx).
+ * Размытие фона стоит на отдельном слое и не меняется: меняется только прозрачность слоя.
+ */
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+.veil {
+  position: absolute;
+  /* С запасом за края: у самой границы экрана размытие светлеет. */
+  inset: -3rem;
+  background: rgb(24 23 22 / 0.42);
+  backdrop-filter: blur(14px) saturate(1.3);
+  opacity: 0;
+  transition: opacity 200ms ease-out;
+}
+/* Тень расходится из угла, где стоит кнопка меню. */
+.bloom {
+  position: absolute;
+  top: calc(var(--safe-top) + var(--topbar) / 2 - 150vmax);
+  left: calc(1.875rem - 150vmax);
+  width: 300vmax;
+  height: 300vmax;
+  background: radial-gradient(closest-side, rgb(31 30 28 / 0.92) 18%, rgb(31 30 28 / 0.6) 40%, transparent 70%);
+  opacity: 0;
+  scale: 0.25;
+  transition: opacity 200ms ease-out, scale 220ms var(--ease-leave);
+  pointer-events: none;
+}
+/*
+ * Пункт меню вылетает из угла по дуге: вниз едет сам пункт, вправо — его содержимое, и кривые у них разные.
+ * Два сдвига на одном элементе Safari путает и оставляет пункт на полпути. --i — место в списке.
+ */
+dialog .unfold {
+  opacity: 0;
+  filter: blur(8px);
+  translate: 0 calc(var(--i) * -1.1rem - 0.75rem);
+  transition: opacity 160ms ease-out, filter 180ms ease-out, translate 200ms var(--ease-leave);
+  > * {
+    translate: -2.5rem 0;
+    transition: translate 200ms var(--ease-leave);
+  }
+}
+.sheet {
+  translate: 0 100%;
+  transition: translate 220ms var(--ease-leave);
+}
+dialog[data-open] {
+  .veil {
+    opacity: 1;
+    transition: opacity 320ms ease-out;
+  }
+  .bloom {
+    opacity: 1;
+    scale: 1;
+    transition: opacity 280ms ease-out, scale 420ms var(--ease-soft);
+  }
+  .unfold {
+    opacity: 1;
+    filter: none;
+    translate: none;
+    transition: opacity 260ms ease-out, filter 300ms ease-out, translate 360ms var(--ease-soft);
+    transition-delay: calc(var(--i) * 22ms);
+    > * {
+      translate: none;
+      transition: translate 360ms var(--ease-glide) calc(var(--i) * 22ms);
+    }
+  }
+  .sheet {
+    translate: none;
+    transition: translate 420ms var(--ease-glide);
+  }
+}
+
+/* Три чёрточки складываются в крестик на том же месте. */
+.bars {
+  display: grid;
+  width: 1.25rem;
+  gap: 0.25rem;
+}
+.bars i {
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  transition: translate 200ms var(--ease-soft), rotate 200ms var(--ease-soft), scale 200ms var(--ease-soft), opacity 120ms;
+}
+dialog[data-open] .bars i {
+  transition-duration: 380ms;
+  &:nth-child(1) {
+    translate: 0 calc(0.25rem + 2px);
+    rotate: 45deg;
+  }
+  &:nth-child(2) {
+    scale: 0 1;
+    opacity: 0;
+  }
+  &:nth-child(3) {
+    translate: 0 calc(-0.25rem - 2px);
+    rotate: -45deg;
+  }
+}
+/* Пока меню на экране, видна только его кнопка: под ней не должно быть второй. */
+html:has(#menu[open]) #menu-button {
+  opacity: 0;
+}
+
+/* Появление страницы. Доску не размываем: для телефона это дорого. */
+.page-in:has([data-fen]) {
+  filter: none !important;
+}
+
 /* Тень у нижнего края видна, только пока текст не дочитан. */
 .scroll-cue {
   background:
@@ -243,7 +350,9 @@ p {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
   }
 }

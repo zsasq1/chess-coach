@@ -1,7 +1,12 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Icon } from "./icons";
 import { MenuButton } from "./Menu";
+
+/** Шапка экрана партии на телефоне. */
+export function TopBar({ children }: { children: ReactNode }) {
+  return <div className="flex h-[var(--topbar)] shrink-0 items-center gap-1 px-2 wide:hidden"><MenuButton />{children}</div>;
+}
 
 /** Страница с шапкой. fit — экран тренировки: на телефоне он без полей, доска во всю ширину. */
 export function PageBody({
@@ -23,14 +28,18 @@ export function PageBody({
           </Link>
         )}
         <h1 className="min-w-0 truncate text-lg font-bold wide:text-4xl wide:font-extrabold">{title}</h1>
-        {aside && <div className="ml-auto shrink-0 pr-2 text-sm wide:pr-0 wide:text-base">{aside}</div>}
+        {/* Заголовок важнее: приписке достаётся оставшееся место. */}
+        {aside && <div className="min-w-0 flex-1 truncate px-2 text-right text-sm wide:ml-auto wide:flex-none wide:px-0 wide:text-base">{aside}</div>}
       </header>
-      <div className={fit ? "" : "p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] wide:p-0"}>{children}</div>
+      <div className={`page-in animate-appear ${fit ? "filter-none! [--from-y:0]" : "p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] wide:p-0"}`}>{children}</div>
     </div>
   );
 }
 
-export const Loading = () => <p className="text-muted" role="status">Загружаю…</p>;
+/** Появляется не сразу: быстрая загрузка не должна мигать словом. */
+export const Loading = () => (
+  <p className="animate-appear text-muted" role="status" style={{ "--i": 10 } as CSSProperties}>Загружаю…</p>
+);
 
 export function Problem({ text, onRetry }: { text: string; onRetry?: () => void }) {
   return (

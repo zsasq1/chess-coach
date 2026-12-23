@@ -216,39 +216,120 @@ test("живой голос: подменённый файл не принима
   await expect(bubble(page)).toContainText("Мой ответ");
 });
 
+test("меню телефона: открывается, закрывается и ведёт в разделы", async ({ page }, info) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  const button = page.getByRole("button", { name: "Разделы" });
+  const menu = page.getByRole("dialog", { name: "Разделы" });
+  // Второй раз — с отключённым движением: меню не должно ждать конца анимации.
+  for (const reducedMotion of ["no-preference", "reduce"] as const) {
+    await page.emulateMedia({ reducedMotion });
+    await page.goto("./lessons/");
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+    await button.click();
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    await expect(menu.getByRole("link")).toHaveText(["Играть", "Задачи", "Уроки", "Дебюты", "Партии", "Настройки"]);
+    await expect(menu.getByRole("link", { name: "Уроки" })).toHaveAttribute("aria-current", "page");
+    await expect(menu.getByRole("button", { name: "Сдаться" })).toHaveCount(0);
+    expect(await menu.evaluate((node) => node.contains(document.activeElement))).toBe(true);
+    // Крестик стоит ровно там же, где были три чёрточки.
+    expect(await menu.getByRole("button", { name: "Закрыть" }).boundingBox()).toEqual(await button.boundingBox());
+
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(button).toBeFocused();
+
+    await button.click();
+    await page.mouse.click(340, 20);
+    await expect(menu).toHaveCount(0);
+
+    // Раздел, который уже открыт, просто закрывает меню.
+    await button.click();
+    await menu.getByRole("link", { name: "Уроки" }).click();
+    await expect(menu).toHaveCount(0);
+
+    await button.click();
+    await menu.getByRole("link", { name: "Настройки" }).click();
+    await expect(page).toHaveURL(/\/settings\/$/);
+    await expect(page.getByRole("heading", { name: "Настройки" })).toBeVisible();
+    await expect(menu).toHaveCount(0);
+  }
+  if (info.project.name !== "desktop") return;
+  // Окно растянули до ширины компьютера: разделы стоят слева, меню больше не держит страницу.
+  await button.click();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole("navigation", { name: "Разделы" }).getByRole("link", { name: "Партии" }).click();
+  await expect(page).toHaveURL(/\/games\/$/);
+});
+
+test("партия на телефоне: всё на одном экране, доска стоит на месте", async ({ page }) => {
+  for (const [width, height] of [[402, 874], [375, 667]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto("./");
+    await page.getByRole("button", { name: "Начать партию" }).click();
+    await myTurn(page);
+    const board = await page.getByTestId("board").boundingBox();
+    expect(await page.evaluate(() => [document.documentElement.scrollHeight, document.documentElement.scrollWidth])).toEqual([height, width]);
+    await askCoach(page, "Почему здесь нельзя сразу пойти ферзём на h5 и напасть на пешку, ведь это похоже на атаку?");
+    await expect(page.getByRole("dialog").getByRole("log")).toContainText("Сейчас не могу ответить");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(await page.getByTestId("board").boundingBox()).toEqual(board);
+    // Длинная реплика не закрывает кнопку меню.
+    await page.getByRole("button", { name: "Разделы" }).click();
+    await expect(page.getByRole("button", { name: "Сдаться" })).toBeInViewport({ ratio: 1 });
+    await page.getByRole("button", { name: "Закрыть" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+});
+
 test("с домашнего экрана iPhone: часы и вырез камеры ничего не закрывают", async ({ page, browserName }, info) => {
   test.skip(browserName !== "chromium" || info.project.name !== "desktop", "Края экрана умеет имитировать только Chrome");
   await page.setViewportSize({ width: 393, height: 852 });
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 59, topMax: 59, bottom: 34, bottomMax: 34 } });
+  const button = page.getByRole("button", { name: "Разделы" });
+  const menu = page.getByRole("dialog", { name: "Разделы" });
+  /** Меню целиком между вырезом и домашней полоской, а размытый фон доходит до самых краёв. */
+  const checkMenu = async (path: string, last: string) => {
+    await button.click();
+    for (const item of [menu.getByRole("button", { name: "Закрыть" }), ...(await menu.getByRole("link").all()), menu.getByRole(last === "Сдаться" ? "button" : "link", { name: last })]) {
+      // Пункты ещё съезжаются на места, поэтому ждём.
+      await expect.poll(async () => {
+        const box = (await item.boundingBox())!;
+        return box.y >= 59 && box.y + box.height <= 852 - 34 && box.x >= 0 && box.x + box.width <= 393 && box.height >= 44;
+      }, `${path} ${await item.textContent()}`).toBe(true);
+    }
+    const veil = (await page.getByTestId("veil").boundingBox())!;
+    expect(veil.x <= 0 && veil.y <= 0 && veil.x + veil.width >= 393 && veil.y + veil.height >= 852, path).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+  };
   for (const path of ["", "puzzles/", "lessons/", "lessons/fork/", "openings/", "openings/italian/", "games/", "settings/"]) {
     await page.goto(`./${path}`);
-    await expect(page.getByRole("navigation", { name: "Разделы" })).toBeVisible();
-    const main = page.getByRole("main");
-    await expect.poll(() => main.evaluate((node) => node.getBoundingClientRect().top), path).toBeGreaterThanOrEqual(59);
-    // Подписи разделов целиком на экране, страница не шире экрана.
-    expect(await page.evaluate(() => {
-      const range = document.createRange();
-      return [...document.querySelectorAll("[data-tabs] a")].every((link) => {
-        range.selectNodeContents(link);
-        const { left, right } = range.getBoundingClientRect();
-        return left >= 4 && right <= innerWidth - 4;
-      }) && document.documentElement.scrollWidth <= innerWidth;
-    }), path).toBe(true);
-    // Страницу короче экрана iOS 27 обрезает снизу, и панель разделов повисает над пустой полосой.
+    await expect(button).toBeVisible();
+    expect((await button.boundingBox())!.y, path).toBeGreaterThanOrEqual(59);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBeLessThanOrEqual(393);
+    // Страницу короче экрана iOS 27 обрезает снизу, и кнопки партии повисают над пустой полосой.
     expect(await page.evaluate(() => document.documentElement.getBoundingClientRect().height), path).toBeGreaterThanOrEqual(852);
     if (path === "games/") expect(await page.evaluate(() => document.documentElement.scrollHeight), path).toBe(852);
+    await checkMenu(path, "Настройки");
   }
   await page.goto("./");
   await page.getByRole("button", { name: "Начать партию" }).click();
   await myTurn(page);
-  const bar = await page.getByRole("navigation", { name: "Кнопки партии" }).boundingBox();
-  expect(Math.round(bar!.y + bar!.height)).toBe(852);
-  expect((await page.getByRole("button", { name: "Меню" }).boundingBox())!.y + 52).toBeLessThanOrEqual(852 - 34);
+  await checkMenu("партия", "Сдаться");
+  for (const name of ["Чат", "Назад", "Вперёд"]) {
+    const box = (await page.getByRole("navigation", { name: "Кнопки партии" }).getByRole("button", { name }).boundingBox())!;
+    expect(box.y + box.height, name).toBeLessThanOrEqual(852 - 34);
+  }
   // Клавиатура сдвигает верх чата за экран, поэтому последняя реплика стоит у самого поля ввода.
   await page.getByRole("button", { name: "Чат" }).click();
   const chat = page.getByRole("dialog");
+  const input = chat.getByRole("textbox", { name: "Вопрос тренеру" });
+  await expect.poll(async () => {
+    const box = (await input.boundingBox())!;
+    return box.y + box.height;
+  }).toBeLessThanOrEqual(852 - 34);
   const last = await chat.getByRole("log").locator("> div:not(:empty)").last().boundingBox();
-  const input = await chat.getByRole("textbox", { name: "Вопрос тренеру" }).boundingBox();
-  expect(input!.y - (last!.y + last!.height)).toBeLessThan(40);
+  expect((await input.boundingBox())!.y - (last!.y + last!.height)).toBeLessThan(40);
 });
