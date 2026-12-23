@@ -286,7 +286,7 @@ function LineStrip({ line, badges }: { line: Mode & { kind: "line" }; badges: bo
   return (
     <div className="flex min-w-0 flex-1 animate-appear items-center gap-1 pl-3 [--from-y:0] wide:absolute wide:inset-x-0 wide:bottom-0 wide:flex-col wide:items-stretch wide:rounded-lg wide:bg-ground wide:p-2 wide:shadow-[0_0_0_0.5rem_var(--color-panel)]">
       <span className="shrink-0 rounded-md bg-brass/18 px-2 py-1 text-[0.8125rem] leading-none font-bold text-brass wide:self-start">Вариант</span>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 max-wide:[mask-image:linear-gradient(to_right,transparent,#000_1rem)]">
         {line.line && <MoveList label="Вариант" moves={moves} startFen={line.line.fen} current={line.ply - 1} keys={[0]} badges={badges} />}
       </div>
     </div>
