@@ -27,7 +27,12 @@ test("партия: ход, зевок, возврат, подсказки, ча
   await expect(bubble(page)).toContainText("Зевок");
   await expect(bubble(page)).toContainText("подожди, тут опасно");
   await expect(face(page)).toHaveAttribute("data-mood", "blunder");
-  expect((await fen(page))!.split(" ")[1], "тренер не ходит, пока партия на паузе").toBe("b");
+  await expect(page.getByTestId("board"), "тренер сразу ответил, и решает ученик").toHaveAttribute("data-fen", / w /);
+  await expect(page.getByRole("button", { name: "Играть дальше" })).toBeVisible();
+  // Вопрос об ошибке сохранён на сервере и переживает перезагрузку.
+  await page.waitForTimeout(500);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Играть дальше" })).toBeVisible();
   await undoButton(page).click();
   await myTurn(page);
   expect(await fen(page)).toBe(before);

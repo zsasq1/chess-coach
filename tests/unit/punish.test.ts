@@ -1,4 +1,4 @@
-import { Chess } from "chess.js";
+import { Chess, type Square } from "chess.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { UciEngine } from "@/lib/engine/uci";
 import { lookAt, refute } from "@/lib/game/refute";
@@ -28,6 +28,21 @@ describe("тренер сразу отвечает на ошибку", () => {
     expect(seen!.reply.san).toBe("Nc7+");
     expect(seen!.arrows.map(({ from, to, kind }) => `${kind} ${from}${to}`).sort()).toEqual(["idea c7a8", "idea c7e8"]);
     expect(seen!.notes[0]).toMatch(/^Это вилка: конь на c7 нападает сразу на /);
+  });
+
+  it("мат: ответ назван, и о нём сказано как о сделанном", async () => {
+    const once = await answer("rnbqkbnr/pppp1ppp/8/4p3/8/5P2/PPPPP1PP/RNBQKBNR w KQkq - 0 2", "g4");
+    expect(once!.notes[0]).toBe("Мой ответ: ферзь h4. Это мат.");
+    // Две ладьи загоняют короля на край.
+    const twice = await answer("7k/8/8/8/r7/1r6/8/4K1N1 w - - 0 1", "Nh3");
+    expect(twice!.notes[0]).toMatch(/^Мой ответ: ладья .+\. Дальше мат в \d+ ход/);
+  });
+
+  it("стрелка не ведёт на пустое поле", async () => {
+    // Дальше в варианте d4 и взятие на d4, но пешки там ещё нет.
+    const seen = await answer("rnb1kbnr/pppp1ppp/8/4p1q1/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3", "h3");
+    const board = new Chess(seen!.reply.after);
+    for (const { to } of seen!.arrows) expect(board.get(to as Square)).toBeDefined();
   });
 
   it("обычный ход ошибкой не считается", async () => {

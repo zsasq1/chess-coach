@@ -170,7 +170,8 @@ export function explainMistake(fenBefore: string, uci: string, before: Analysis,
     const answer = say(`${acted ? "Мой ответ" : "Я отвечу"}: ${spoken}`, `Ты можешь ответить: ${spoken}`);
     if (reply.mate !== null && reply.mate > 0) {
       const mate = mateWords(reply.mate);
-      danger.push(say(`Теперь у меня есть ${mate}.`, `Тут я зевнул: теперь у тебя есть ${mate}.`));
+      const done = reply.mate === 1 ? `Мой ответ: ${spokenMove(replyMove)}. Это мат.` : `${answer}. Дальше ${mateWords(reply.mate - 1)}.`;
+      danger.push(say(acted ? done : `Теперь у меня есть ${mate}.`, `Тут я зевнул: теперь у тебя есть ${mate}.`));
     } else if (replyMove.captured && motifs.captureGain >= 1 && swing >= 1) {
       const victim = PIECE[replyMove.captured];
       const name = `${victim.nom} ${replyMove.to}`;
@@ -290,11 +291,12 @@ export type Punishment = {
 /** Чем тренер наказывает ошибку ученика. null — ответа нет: партия закончилась самим ходом. */
 export function punish(fenBefore: string, uci: string, before: Analysis, after: Analysis, options: Pick<MistakeOptions, "missed" | "secret"> = {}): Punishment | null {
   const line = after.lines[0]?.pv ?? [];
-  const [reply, , next] = lineToMoves(moveFromUci(fenBefore, uci)!.after, line, 3);
+  const [reply, escape, next] = lineToMoves(moveFromUci(fenBefore, uci)!.after, line, 3);
   if (!reply) return null;
   const { notes } = explainMistake(fenBefore, uci, before, after, { ...options, acted: true });
   const ideas = ideaArrows(reply.before, line[0]);
-  const follows = !ideas.length && !reply.captured && next && (next.captured || next.san.includes("#"));
+  // Стрелка на пустое поле непонятна: забрать должны то, что уже там стоит.
+  const follows = !ideas.length && !reply.captured && next && ((next.captured && next.to !== escape.to) || next.san.includes("#"));
   return { reply, notes, arrows: follows ? [{ from: next.from, to: next.to, kind: "threat" }] : ideas };
 }
 

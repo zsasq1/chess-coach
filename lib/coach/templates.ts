@@ -32,7 +32,8 @@ export function templateComment(facts: TurnFacts): string {
     if (facts.player.better) parts.push(`Сильнее было: ${facts.player.better}.`);
     else parts.push(...facts.player.notes.slice(0, facts.paused ? 2 : 1));
   }
-  if (facts.coach) {
+  // Об ответе на ошибку уже сказано в объяснении, почему ход плохой.
+  if (facts.coach && !facts.paused) {
     parts.push(`${facts.player ? "Мой ответ" : "Мой ход"}: ${facts.coach.move}.`);
     if (facts.coach.threat) parts.push(facts.coach.threat);
     else if (facts.coach.notes[0]) parts.push(facts.coach.notes[0]);

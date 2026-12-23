@@ -18,6 +18,8 @@ export type MoveRecord = {
   /** Лучший ход вместо сделанного. */
   best?: string;
   notes?: string[];
+  /** Ответ на ошибку: ученик ещё не решил, вернуть свой ход или играть дальше. */
+  undecided?: boolean;
 };
 
 export type ChatMessage = {

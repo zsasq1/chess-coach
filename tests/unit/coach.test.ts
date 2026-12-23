@@ -3,8 +3,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import data from "@/data/openings-book.json";
 import { positionKey } from "@/lib/chess/notation";
 import { createBook, openingOf } from "@/lib/chess/openings";
-import { buildFacts, describeThreat, explainMistake, moveNotes, threatPosition } from "@/lib/coach/facts";
+import { buildFacts, describeThreat, explainMistake, moveNotes, punish, threatPosition } from "@/lib/coach/facts";
 import { buildHints } from "@/lib/coach/hints";
+import { writeMove, type Ai } from "@/lib/coach/ai";
 import { PRAISE, templateComment } from "@/lib/coach/templates";
 import { mentions, normalizeText, validateComment } from "@/lib/coach/validate";
 import { moveMotifs } from "@/lib/chess/tactics";
@@ -126,6 +127,31 @@ describe("проверка ответов ИИ", () => {
     const secret = { piece: "n", to: "f3" };
     expect(validateComment("Лучше было конь f3.", { fens, secret }).ok).toBe(false);
     expect(validateComment("Подумай о развитии фигур.", { fens, secret }).ok).toBe(true);
+  });
+  it("ответ на ошибку назвать можно, а лучший ход по-прежнему нельзя", async () => {
+    // 1. e4 g6: ферзя на h5 заберёт пешка.
+    const fen = "rnbqkbnr/pppppp1p/6p1/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2";
+    const { before, after } = await mistake(fen, "d1h5");
+    const { reply, notes } = punish(fen, "d1h5", before, after)!;
+    const facts = buildFacts({
+      fen: reply.after, playerColor: "w", opening: null, playerPoints: 0.1, paused: true,
+      player: { fenBefore: fen, uci: "d1h5", cls: "blunder", before, mistake: { notes, refutation: null } },
+      coach: { fenBefore: reply.before, uci: reply.from + reply.to, threat: null },
+    });
+    expect(facts.coach!.move).toBe("пешка бьёт на h5");
+    expect(templateComment(facts).match(/h5/g), "поле ответа названо один раз").toHaveLength(1);
+    const { secret } = facts;
+    const say = (text: string, from = facts) => {
+      const create = async () => ({ choices: [{ message: { content: JSON.stringify({ text }) } }] });
+      return writeMove({ client: { chat: { completions: { create } } }, model: "", record: async () => {} } as unknown as Ai, {
+        facts: from, fens: [fen, reply.before, reply.after], recent: [],
+      });
+    };
+    expect((await say("Я забираю ферзя: пешка бьёт на h5. Верни ход.")).text).toContain("h5");
+    expect((await say(`Лучше было пойти на ${secret!.to}.`)).reason).toBe("раскрыт лучший ход");
+    // Лучший ход вёл на то же поле, куда ответил тренер, а в объяснении его нет.
+    const same = { ...facts, secret: { ...secret!, to: "h5" }, player: { ...facts.player!, move: "", notes: ["Это вилка."] } };
+    expect((await say("Мой ответ: пешка бьёт на h5.", same)).text).toContain("h5");
   });
   it("отклоняет пустой, длинный и нерусский ответ", () => {
     expect(validateComment("   ", { fens }).ok).toBe(false);

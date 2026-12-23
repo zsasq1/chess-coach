@@ -7,7 +7,7 @@ import { parseUci } from "@/lib/chess/notation";
 import { lookAhead } from "@/lib/chess/premove";
 import { CLASS_LABEL } from "@/lib/engine/classify";
 import { useSettings } from "@/lib/game/settings";
-import { planFrom, useGame } from "@/lib/game/store";
+import { canMove, planFrom, useGame } from "@/lib/game/store";
 import { useData } from "@/lib/useData";
 import { unlockVoice } from "@/lib/voice";
 import { BIG, MoveStrip, ToolRow } from "./BottomBar";
@@ -68,7 +68,7 @@ export function PlayScreen() {
   const fens = useMemo(() => [startFen, ...moves.slice(0, index + 1).map(({ fen }) => fen)], [startFen, moves, index]);
   // Ходы заранее и ход, который ждёт подтверждения, уже видны на доске.
   const planned = live ? game.planned : [];
-  const pending = game.phase === "player" && planned.length > 0;
+  const pending = canMove(game) && planned.length > 0;
   const fen = planned.length ? lookAhead(move?.fen ?? game.startFen, planned) : (move?.fen ?? game.startFen);
   const lastCoach = game.chat.findLast((m) => m.from === "coach");
   const lastMessage = game.chat.at(-1);
@@ -124,7 +124,7 @@ export function PlayScreen() {
     );
   }
 
-  const paused = live && game.phase === "mistake";
+  const paused = live && game.phase === "mistake" && !pending;
   const yourTurn = live && game.phase === "player" && !pending;
   // Пока тренер думает, можно ходить заранее.
   const ahead = live && settings.premove !== "off" && (game.phase === "judging" || game.phase === "coach");
@@ -136,7 +136,7 @@ export function PlayScreen() {
       : game.phase === "player"
         ? "Твой ход"
         : game.phase === "mistake"
-          ? "Пауза"
+          ? canMove(game) ? "Твой выбор" : "Пауза"
           : over
             ? "Партия окончена"
             : game.phase === "coach"
@@ -280,7 +280,7 @@ export function PlayScreen() {
                 id="play"
                 fen={fen}
                 orientation={game.playerColor}
-                movable={yourTurn || ahead ? game.playerColor : null}
+                movable={yourTurn || ahead || (paused && canMove(game)) ? game.playerColor : null}
                 premove={ahead ? { from: planFrom(game), onCancel: game.forget } : null}
                 planned={planned.slice(pending ? 1 : 0).flatMap(({ from, to }) => [from, to])}
                 onMove={(from, to, promotion) => {

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { Chess, DEFAULT_POSITION } from "chess.js";
-import { askCoach, backButton, bubble, face, fen, move, myTurn, resign } from "./helpers";
+import { askCoach, backButton, bubble, face, fen, move, myTurn, resign, undoButton } from "./helpers";
 import { solve } from "./puzzles";
 import { expectStage, PHONES } from "./stage";
 
@@ -323,6 +323,54 @@ async function seedGame(page: Page, sans = ["e4", "g6"]): Promise<void> {
   });
 }
 
+/** Партия из seedGame после ошибки: 2. Фh5 gxh5. */
+const TAKEN = /^rnbqkbnr\/pppppp1p\/8\/7p\/4P3\/8\/PPPP1PPP\/RNB1KBNR w /;
+
+test("ошибка: тренер сразу отвечает на доске, ход можно вернуть или играть дальше", async ({ page }) => {
+  await page.goto("./");
+  await expect(page.getByRole("button", { name: "Начать партию" })).toBeVisible();
+  await seedGame(page);
+  await page.reload();
+  await myTurn(page);
+  const board = page.getByTestId("board");
+  const before = (await fen(page))!;
+  const playOn = page.getByRole("button", { name: "Играть дальше" });
+
+  await move(page, "d1", "h5");
+  await expect(board).toHaveAttribute("data-fen", TAKEN);
+  await expect(bubble(page)).toContainText("Зевок");
+  await expect(bubble(page)).toContainText("забираю его пешкой");
+  await undoButton(page).click();
+  await expect(board).toHaveAttribute("data-fen", before);
+  await expect(playOn).toHaveCount(0);
+  await myTurn(page);
+
+  await move(page, "d1", "h5");
+  await expect(board).toHaveAttribute("data-fen", TAKEN);
+  // Вопрос об ошибке переживает перезагрузку, пока ученик не решил.
+  await page.waitForTimeout(400);
+  await page.reload();
+  await expect(playOn).toBeVisible();
+  await expect(board).toHaveAttribute("data-fen", TAKEN);
+  await playOn.click();
+  await expect(bubble(page)).toContainText("Хорошо, играем дальше");
+  await myTurn(page);
+  await expect(board, "второго хода у тренера нет").toHaveAttribute("data-fen", TAKEN);
+  await page.waitForTimeout(400);
+  await page.reload();
+  await myTurn(page);
+  await expect(playOn).toHaveCount(0);
+
+  // Кнопку можно и не нажимать: ход на доске тоже значит «играть дальше».
+  await undoButton(page).click();
+  await expect(board).toHaveAttribute("data-fen", before);
+  await move(page, "d1", "h5");
+  await expect(board).toHaveAttribute("data-fen", TAKEN);
+  await move(page, "b1", "c3");
+  await expect(board).toHaveAttribute("data-fen", /2N5/);
+  await expect(playOn).toHaveCount(0);
+});
+
 for (const { width, height, control } of PHONES) {
   test(`партия на телефоне: всё на одном экране, доска стоит на месте, ${width}×${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
@@ -357,9 +405,10 @@ for (const { width, height, control } of PHONES) {
     await steady("вторая ступень подсказки");
 
     await move(page, "d1", "h5");
+    await expect(page.getByTestId("board"), "тренер забрал ферзя").toHaveAttribute("data-fen", TAKEN);
     await expect(page.getByRole("button", { name: "Играть дальше" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Чат", exact: true })).toBeVisible();
-    await steady("ферзь под ударом");
+    await steady("ферзя забрали");
     await backButton(page).click();
     await expect(page.getByRole("button", { name: "Играть дальше" })).toHaveCount(0);
     await steady("просмотр ходов");
@@ -367,7 +416,7 @@ for (const { width, height, control } of PHONES) {
     await page.getByRole("button", { name: "Играть дальше" }).click();
     await myTurn(page);
     await expect(page.getByText("Твой ход", { exact: true }).filter({ visible: true })).toBeVisible();
-    await steady("после хода тренера");
+    await steady("играем дальше");
 
     await resign(page);
     await expect(page.getByRole("link", { name: "Разобрать партию" })).toBeVisible();

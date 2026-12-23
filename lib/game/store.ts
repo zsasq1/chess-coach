@@ -13,6 +13,7 @@ import {
   explainMistake,
   ideaArrows,
   moveNotes,
+  punish,
   threatPosition,
   type SquareArrow,
   type Threat,
@@ -23,7 +24,7 @@ import { analyseArgs, type ChatEvent, type ChatRequest } from "../coach/schema";
 import { outcomeComment, takeBackComment, templateComment, type GameOutcome } from "../coach/templates";
 import { mentions, normalizeText, possibleMentions } from "../coach/validate";
 import { getEngine, resetEngine } from "../engine/browser";
-import { isBad } from "../engine/classify";
+import { isBad, type MoveClass } from "../engine/classify";
 import { chooseOpponentMove } from "../engine/opponent";
 import { expectedPoints, flipScore, formatScore, gameAccuracy } from "../engine/score";
 import type { Analysis } from "../engine/uci";
@@ -84,6 +85,10 @@ export const currentFen = (game: Pick<GameState, "startFen" | "moves">): string 
 export const planFrom = (game: Pick<GameState, "startFen" | "moves" | "planned">): string =>
   useSettings.getState().premove === "many" ? lookAhead(currentFen(game), game.planned) : currentFen(game);
 
+/** Ходит ученик: сейчас его очередь или тренер уже ответил на ошибку и ждёт решения. Пойти дальше — тоже решение. */
+export const canMove = ({ phase, moves }: Pick<GameState, "phase" | "moves">): boolean =>
+  phase === "player" || (phase === "mistake" && moves.at(-1)?.by === "coach");
+
 const fenAt = (game: Snapshot, index: number): string => (index < 0 ? game.startFen : game.moves[index].fen);
 
 /** Полная партия с историей: нужна для троекратного повторения. */
@@ -108,7 +113,7 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const queening = ({ from, to, promotion = "q" }: UciMove): UciMove => ({ from, to, promotion });
 const isAbort = (error: unknown): boolean => (error as Error)?.name === "AbortError";
 /** Пауза тренера перед ходом: мгновенный ответ выглядит странно. */
-const coachPause = () => pause(useSettings.getState().fastAnimation ? 250 : 550);
+const coachPause = (ms = 550) => pause(useSettings.getState().fastAnimation ? 250 : ms);
 const messageId = (): string => crypto.randomUUID().slice(0, 12);
 
 export const useGame = create<GameState>((set, get) => {
@@ -139,7 +144,7 @@ export const useGame = create<GameState>((set, get) => {
     return analysis;
   }
 
-  function guard(signal: AbortSignal, work: Promise<void>): void {
+  function guard(signal: AbortSignal, work: Promise<unknown>): void {
     work.catch((error: unknown) => {
       if (signal.aborted || isAbort(error)) return;
       console.error(error);
@@ -171,7 +176,7 @@ export const useGame = create<GameState>((set, get) => {
   const recentMoods = (): Mood[] => get().chat.filter((m) => m.from === "coach").map((m) => m.mood ?? "calm");
 
   async function comment(facts: TurnFacts, fens: string[], mood: Mood, signal: AbortSignal, arrows: SquareArrow[]): Promise<void> {
-    set({ typing: true, arrows });
+    set({ typing: true });
     let text: string | null = null;
     try {
       const recent = get().chat.filter((m) => m.from === "coach").slice(-2).map((m) => m.text.slice(0, 500));
@@ -214,6 +219,27 @@ export const useGame = create<GameState>((set, get) => {
     return index === -1 ? null : moveFromUci(fenAt(state, index - 1), state.moves[index].uci);
   }
 
+  /** Тренер делает ход на доске. Возвращает итог, если партия на этом закончилась. */
+  function place(move: Move, patch: Partial<GameState>, undecided?: true): ReturnType<typeof finished> {
+    buzz(move);
+    const { moves, playerColor } = get();
+    const { white, score } = moves.at(-1) ?? { white: 0.5, score: "0.0" };
+    set({ ...patch, moves: [...moves, { uci: toUci(move), san: move.san, by: "coach", fen: move.after, white, score, ...(undecided && { undecided }) }] });
+    const end = finished(replay(get()), playerColor);
+    if (end) setLastMove({ white: end.outcome === "draw" ? 0.5 : playerColor === "w" ? 0 : 1, score: end.outcome === "draw" ? "0.0" : "мат" }, move.after);
+    return end;
+  }
+
+  /** Пока ученик думает: точная оценка новой позиции, а потом и хода тренера. Возвращает шансы ученика. */
+  async function weigh(signal: AbortSignal, fen: string): Promise<number> {
+    const line = (await think(fen)).lines[0];
+    if (signal.aborted) return 0.5;
+    const points = line ? expectedPoints(line) : 0.5;
+    if (line) setLastMove({ white: get().playerColor === "w" ? points : 1 - points, score: formatScore(line) }, fen);
+    guard(signal, gradeCoachMove(signal, fen));
+    return points;
+  }
+
   async function coachTurn(signal: AbortSignal, judged: { fenBefore: string; uci: string; judgement: Judgement; before: Analysis } | null): Promise<void> {
     const fenBefore = currentFen(get());
     set({ phase: "coach", hintStep: 0, hintSquare: null, ...(!judged && { typing: true }) });
@@ -225,20 +251,8 @@ export const useGame = create<GameState>((set, get) => {
     ]);
     if (signal.aborted) return;
     const move = moveFromUci(fenBefore, uci)!;
-    const previous = get().moves.at(-1);
-    buzz(move);
-    set((state) => ({
-      phase: "player",
-      moves: [
-        ...state.moves,
-        { uci, san: move.san, by: "coach", fen: move.after, white: previous?.white ?? 0.5, score: previous?.score ?? "0.0" },
-      ],
-    }));
-    const end = finished(replay(get()), playerColor);
-    if (end) {
-      setLastMove({ white: end.outcome === "draw" ? 0.5 : playerColor === "w" ? 0 : 1, score: end.outcome === "draw" ? "0.0" : "мат" }, move.after);
-      return finish(end);
-    }
+    const end = place(move, { phase: "player" });
+    if (end) return finish(end);
     void updateOpening();
     save();
 
@@ -272,16 +286,46 @@ export const useGame = create<GameState>((set, get) => {
     let threat: Threat | null = null;
     const flipped = threatPosition(move.after);
     if (flipped) threat = describeThreat(flipped, await getEngine().analyse(flipped, { depth: 11, movetime: 350, signal }));
-    const analysis = await think(move.after);
+    const playerPoints = await weigh(signal, move.after);
     if (signal.aborted) return;
-    const line = analysis.lines[0];
-    const playerPoints = line ? expectedPoints(line) : 0.5;
-    if (line) {
-      setLastMove({ white: playerColor === "w" ? playerPoints : 1 - playerPoints, score: formatScore(line) }, move.after);
-    }
     const arrows = threat ? [threat.arrow] : ideaArrows(fenBefore, uci);
-    guard(signal, gradeCoachMove(signal, move.after));
+    set({ arrows });
     await comment(factsWith(threat, playerPoints), [judged?.fenBefore ?? fenBefore, fenBefore, move.after], mood, signal, arrows);
+  }
+
+  /**
+   * Ошибка: тренер сразу играет сильнейший ответ, и на доске видно, чем плох ход.
+   * Ход уже оценён и стоит последним. answer — как движок видит позицию после него.
+   */
+  async function answerMistake(signal: AbortSignal, fenBefore: string, move: Move, cls: MoveClass, answer?: Analysis | null): Promise<void> {
+    set({ phase: "mistake", planned: [], arrows: [], typing: true });
+    save();
+    const [before, after] = await Promise.all([think(fenBefore), answer ?? think(move.after)]);
+    if (signal.aborted) return;
+    const { playerColor, opening, moves } = get();
+    const { white, notes = [] } = moves.at(-1)!;
+    const uci = toUci(move);
+    const punishment = punish(fenBefore, uci, before, after, { missed: cls === "miss" });
+    const fens = [fenBefore, move.after, ...(punishment ? [punishment.reply.after] : [])];
+    const facts = buildFacts({
+      fen: fens.at(-1)!,
+      playerColor,
+      opening,
+      playerPoints: playerColor === "w" ? white : 1 - white,
+      paused: true,
+      player: { fenBefore, uci, cls, before, mistake: { notes: punishment?.notes ?? notes, refutation: null } },
+      coach: punishment ? { fenBefore: move.after, uci: toUci(punishment.reply), threat: null } : undefined,
+    });
+    owed = () => say(templateComment(facts), { mood: seldom(mistakeMood(cls), recentMoods()), cls });
+    // Слова ИИ приходят не сразу, а фигура их не ждёт.
+    guard(signal, comment(facts, fens, mistakeMood(cls), signal, punishment?.arrows ?? []));
+    if (!punishment) return;
+    await coachPause(700);
+    if (signal.aborted) return;
+    const end = place(punishment.reply, { arrows: punishment.arrows }, true);
+    void updateOpening();
+    save();
+    if (!end) await weigh(signal, punishment.reply.after);
   }
 
   /** Пока ученик думает, движок свободен: заранее оцениваем ход тренера для отчёта о партии. */
@@ -294,8 +338,14 @@ export const useGame = create<GameState>((set, get) => {
     save();
   }
 
+  /** Ученик решил играть дальше, и после перезагрузки вопрос об ошибке не повторится. */
+  function decide(): void {
+    if (get().phase === "mistake") setLastMove({ undecided: undefined }, currentFen(get()));
+  }
+
   /** Ход сделан: теперь его видит и тренер. planned — что сделано заранее после него. */
   function make(move: Move, planned: UciMove[] = []): void {
+    decide();
     const state = get();
     const { moves } = state;
     const remark = owed;
@@ -354,18 +404,7 @@ export const useGame = create<GameState>((set, get) => {
       return coachTurn(signal, { fenBefore, uci, judgement, before });
     }
 
-    set({ phase: "mistake", planned: [] });
-    save();
-    const facts = buildFacts({
-      fen: move.after,
-      playerColor,
-      opening: get().opening,
-      playerPoints: judgement.after,
-      paused: true,
-      player: { fenBefore, uci, cls: judgement.cls, before, mistake: judgement.mistake },
-    });
-    const { refutation } = judgement.mistake!;
-    await comment(facts, [fenBefore, move.after], mistakeMood(judgement.cls), signal, refutation ? [refutation] : []);
+    await answerMistake(signal, fenBefore, move, judgement.cls, judgement.answer);
   }
 
   /** Продолжить с текущей позиции: после загрузки, возврата хода или сбоя движка. */
@@ -376,15 +415,16 @@ export const useGame = create<GameState>((set, get) => {
     const last = state.moves.at(-1);
     set({ typing: false, problem: null, planned: [] });
     if (chess.turn() !== state.playerColor) {
-      if (last?.by === "player" && last.cls && isBad(last.cls)) return set({ phase: "mistake" });
-      if (last?.by === "player" && !last.cls) {
+      if (last?.by === "player" && (!last.cls || isBad(last.cls))) {
         const fenBefore = fenAt(state, state.moves.length - 2);
+        const move = moveFromUci(fenBefore, last.uci)!;
+        if (last.cls) return guard(signal, answerMistake(signal, fenBefore, move, last.cls));
         set({ phase: "judging", typing: true });
-        return guard(signal, playerTurn(signal, fenBefore, moveFromUci(fenBefore, last.uci)!));
+        return guard(signal, playerTurn(signal, fenBefore, move));
       }
       return guard(signal, coachTurn(signal, null));
     }
-    set({ phase: "player" });
+    set({ phase: last?.undecided ? "mistake" : "player" });
     guard(signal, think(chess.fen()).then(() => undefined));
   }
 
@@ -512,8 +552,9 @@ export const useGame = create<GameState>((set, get) => {
         set({ planned: [...(premove === "many" ? planned : []), move] });
         return true;
       }
-      const legal = phase === "player" && tryMove(new Chess(currentFen(state)), move);
-      if (!legal) return false;
+      const legal = canMove(state) && tryMove(new Chess(currentFen(state)), move);
+      // Ответ тренера мог закончить партию вничью: ходы ещё есть, а играть уже нечего.
+      if (!legal || (phase === "mistake" && finished(replay(state), state.playerColor))) return false;
       buzz(legal);
       if (confirmMoves) set({ planned: [move] });
       else make(legal);
@@ -521,8 +562,9 @@ export const useGame = create<GameState>((set, get) => {
     },
 
     confirm() {
-      const { phase, planned: [next, ...rest] } = get();
-      const move = phase === "player" && next && tryMove(new Chess(currentFen(get())), queening(next));
+      const state = get();
+      const [next, ...rest] = state.planned;
+      const move = canMove(state) && next && tryMove(new Chess(currentFen(state)), queening(next));
       if (move) make(move, rest);
     },
 
@@ -539,11 +581,20 @@ export const useGame = create<GameState>((set, get) => {
     },
 
     playOn() {
-      if (get().phase !== "mistake") return;
+      const state = get();
+      if (state.phase !== "mistake") return;
       const signal = newTurn();
       stopSpeaking();
-      set({ typing: false, arrows: [] });
-      guard(signal, coachTurn(signal, null));
+      set({ typing: false, arrows: [], planned: [] });
+      // Тренер ещё не успел ответить: пусть ходит как обычно.
+      if (!canMove(state)) return guard(signal, coachTurn(signal, null));
+      decide();
+      const end = finished(replay(state), state.playerColor);
+      if (end) return finish(end);
+      set({ phase: "player" });
+      say("Хорошо, играем дальше. Твой ход.");
+      save();
+      guard(signal, weigh(signal, currentFen(state)));
     },
 
     async hint() {

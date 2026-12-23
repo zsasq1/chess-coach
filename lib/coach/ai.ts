@@ -63,8 +63,8 @@ export async function writeMove(
   { facts, fens, recent }: { facts: TurnFacts; fens: string[]; recent: string[] },
   signal?: AbortSignal,
 ): Promise<{ text: string | null; reason?: string }> {
-  // Поле лучшего хода можно назвать, только если оно уже есть в объяснении ошибки.
-  const known = [facts.player?.move, ...(facts.player?.notes ?? [])].join(" ");
+  // Поле лучшего хода можно назвать, только если оно уже есть в объяснении ошибки или туда пошёл тренер.
+  const known = [facts.player?.move, ...(facts.player?.notes ?? []), facts.coach?.move].join(" ");
   let complaint: string | undefined;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {

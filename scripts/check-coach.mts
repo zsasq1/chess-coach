@@ -5,9 +5,9 @@
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { Chess, type Color, type Move } from "chess.js";
-import { buildFacts, type TurnFacts } from "../lib/coach/facts.ts";
+import { buildFacts, punish, type TurnFacts } from "../lib/coach/facts.ts";
 import { templateComment } from "../lib/coach/templates.ts";
-import { parseUci } from "../lib/chess/notation.ts";
+import { parseUci, toUci } from "../lib/chess/notation.ts";
 import { judgeMove, THINK } from "../lib/game/judge.ts";
 import { nodeEngine } from "./node-engine.ts";
 
@@ -38,7 +38,7 @@ if (process.env.APP_PASSWORD) {
 const request = globalThis.fetch;
 const engine = await nodeEngine();
 const book = { has: () => false, name: () => null } as never;
-type Entry = { item: Puzzle & { theme: string }; move: Move; facts: TurnFacts; refutation: string };
+type Entry = { item: Puzzle & { theme: string }; move: Move; reply: Move; facts: TurnFacts; refutation: string };
 const prepared: Entry[] = [];
 for (const item of cases) {
   if (prepared.filter((entry) => entry.item.theme === item.theme).length === PER_THEME) continue;
@@ -48,12 +48,16 @@ for (const item of cases) {
   const move = chess.move(parseUci(uci));
   const before = await engine.analyse(item.fen, THINK);
   const judgement = await judgeMove({ engine, fenBefore: item.fen, move, before, previous: null, previousPoints: null, book });
-  if (!judgement.mistake) continue;
+  // Как в партии: тренер уже ответил на доске.
+  const punishment = judgement.answer && punish(item.fen, uci, before, judgement.answer, { missed: judgement.cls === "miss" });
+  if (!punishment) continue;
+  const { reply, notes } = punishment;
   const facts = buildFacts({
-    fen: move.after, playerColor, opening: null, playerPoints: judgement.after, paused: true,
-    player: { fenBefore: item.fen, uci, cls: judgement.cls, before, mistake: judgement.mistake },
+    fen: reply.after, playerColor, opening: null, playerPoints: judgement.after, paused: true,
+    player: { fenBefore: item.fen, uci, cls: judgement.cls, before, mistake: { notes, refutation: null } },
+    coach: { fenBefore: move.after, uci: toUci(reply), threat: null },
   });
-  prepared.push({ item, move, facts, refutation });
+  prepared.push({ item, move, reply, facts, refutation });
 }
 engine.close();
 
@@ -64,7 +68,7 @@ async function askCoach(entry: Entry) {
     const response = await request(`${site}/api/coach/move`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Cookie: cookie },
-      body: JSON.stringify({ facts: entry.facts, fens: [entry.item.fen, entry.move.after], recent: [] }),
+      body: JSON.stringify({ facts: entry.facts, fens: [entry.item.fen, entry.move.after, entry.reply.after], recent: [] }),
     });
     reply = await response.json();
   } catch (error) {
