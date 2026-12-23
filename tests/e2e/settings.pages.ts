@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { bubble, fen, move, myTurn, resign } from "./helpers";
+import { bubble, move, myTurn, resign } from "./helpers";
 import { expectStage, PHONES } from "./stage";
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).filter({ visible: true });
