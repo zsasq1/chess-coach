@@ -114,13 +114,13 @@ function Premove() {
   const [open, setOpen] = useState(false);
   const id = useId();
   const label = "Предварительный ход";
+  const chosen = PREMOVES.find(({ value }) => value === premove)!.label;
   return (
     <>
       <Line
         label={
-          <button type="button" aria-expanded={open} aria-controls={id} className="text-left after:absolute after:inset-0" onClick={() => setOpen(!open)}>
+          <button type="button" aria-label={`${label}: ${chosen}`} aria-expanded={open} aria-controls={id} className="text-left after:absolute after:inset-0" onClick={() => setOpen(!open)}>
             {label}
-            <span className="sr-only">: {PREMOVES.find(({ value }) => value === premove)!.label}</span>
           </button>
         }
         name={label}
@@ -128,7 +128,7 @@ function Premove() {
         first
       >
         <span aria-hidden="true" className="flex items-center gap-1 text-muted">
-          {PREMOVES.find(({ value }) => value === premove)!.label}
+          {chosen}
           <Icon name="next" className={`transition-[rotate] duration-250 ease-soft ${open ? "rotate-90" : ""}`} />
         </span>
       </Line>
