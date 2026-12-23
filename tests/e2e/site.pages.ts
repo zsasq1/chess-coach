@@ -45,10 +45,10 @@ test("партия без сервера: игра, сохранение, сда
 
   await resign(page);
   await page.getByRole("link", { name: "Разобрать партию" }).click();
-  await expect(page.getByRole("heading", { name: "Разбор партии" })).toBeVisible();
-  await expect(bubble(page)).toContainText("Серьёзных ошибок не было");
+  await expect(page.getByRole("heading", { name: "Отчёт о партии" })).toBeVisible();
+  await expect(page.getByText("Серьёзных ошибок не было")).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Ходы" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Смотреть отчёт" })).toBeVisible();
 
   await page.goto("./games/");
   await expect(page.getByText("Поражение")).toBeVisible();

@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { HttpError, readJson, route } from "@/lib/api";
 import { MOODS } from "@/lib/coach/emotions";
@@ -67,6 +67,10 @@ export const PUT = route<Context>(async (request, { params }) => {
   await db
     .insert(games)
     .values({ id: gameId, ...data, updatedAt })
-    .onConflictDoUpdate({ target: games.id, set: { ...data, updatedAt } });
+    .onConflictDoUpdate({
+      target: games.id,
+      // Отчёт дополняет законченную партию, но дату игры не меняет.
+      set: { ...data, updatedAt: sql`case when ${games.outcome} is null then ${updatedAt.toISOString()}::timestamptz else ${games.updatedAt} end` },
+    });
   return Response.json({ ok: true });
 });

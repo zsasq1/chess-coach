@@ -40,8 +40,9 @@ async function games({ method, params, id, json }: Call): Promise<unknown> {
   if (id) {
     const saved = await read<Game>("games", id);
     if (method === "PUT") {
-      // Не передан итог — прежний остаётся.
-      await write("games", { summary: saved?.summary ?? null, ...(json as object), id, updatedAt: new Date().toISOString() });
+      // Не передан итог — прежний остаётся. Отчёт дополняет законченную партию, но дату игры не меняет.
+      const updatedAt = saved?.outcome ? saved.updatedAt : new Date().toISOString();
+      await write("games", { summary: saved?.summary ?? null, ...(json as object), id, updatedAt });
       return { ok: true };
     }
     if (!saved) throw new HttpError(404, "Такой партии нет");

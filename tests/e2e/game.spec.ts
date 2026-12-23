@@ -56,7 +56,7 @@ test("партия: ход, зевок, возврат, подсказки, ча
 
   await resign(page);
   await page.getByRole("link", { name: "Разобрать партию" }).click();
-  await expect(page.getByRole("heading", { name: "Разбор партии" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Отчёт о партии" })).toBeVisible();
   await expect(bubble(page)).toContainText("Дебют получился уверенным");
 
   // Зевок стал задачей, хотя ход вернули.
@@ -93,6 +93,6 @@ test("длинная партия помещается на экран", async (
   await expect(page.getByTestId("board")).toHaveAttribute("data-fen", now!);
   await resign(page);
   await page.getByRole("link", { name: "Разобрать партию" }).click();
-  await expect(page.getByRole("heading", { name: "Разбор партии" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Отчёт о партии" })).toBeVisible();
   expect(await fits()).toBe(true);
 });

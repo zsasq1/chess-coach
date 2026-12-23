@@ -1,13 +1,14 @@
 import { expect, test } from "@playwright/test";
 import { bubble, fake, fen, login, move, myTurn, startGame } from "./helpers";
 import { solve } from "./puzzles";
+import { sample } from "./report";
 
 test("без пароля закрыты страницы и API", async ({ page, request }) => {
   for (const path of ["/", "/puzzles", "/settings", "/review?id=abc"]) {
     await page.goto(path);
     await expect(page).toHaveURL(/\/login/);
   }
-  for (const path of ["/api/games", "/api/games?active=1", "/api/puzzles", "/api/settings", "/api/lessons", "/api/levels", "/api/coach/status"]) {
+  for (const path of ["/api/games", "/api/games?active=1", "/api/puzzles", "/api/settings", "/api/lessons", "/api/levels", "/api/skills", "/api/coach/status"]) {
     expect((await request.get(path)).status(), path).toBe(401);
   }
   for (const path of ["/api/coach/move", "/api/coach/chat", "/api/coach/review"]) {
@@ -115,6 +116,30 @@ test.describe("после входа", () => {
     await expect(page).toHaveURL("/");
     await myTurn(page);
     expect(await fen(page)).toMatch(/1BPP1N2.* w /);
+  });
+
+  test("отчёт дополняет законченную партию: дата прежняя, навыки засчитаны один раз", async ({ page }) => {
+    const { id, ...game } = sample("win");
+    const url = `/api/games/${id}`;
+    const put = async (data: object) => expect((await page.request.put(url, { data })).status()).toBe(200);
+    const saved = () => page.request.get(url).then((answer) => answer.json());
+    const { summary: _, ...body } = game;
+    // Как сразу после партии: ходы тренера ещё не оценены.
+    await put({ ...body, moves: body.moves.map(({ cls, ...move }) => (move.by === "coach" ? move : { ...move, cls })) });
+    const before = await saved();
+    await page.goto(`/review?id=${id}`);
+    await expect(page.getByRole("button", { name: "Смотреть отчёт" })).toBeVisible({ timeout: 30_000 });
+    await expect.poll(async () => (await saved()).moves.every((move: { cls?: string }) => move.cls)).toBe(true);
+    await expect.poll(async () => Boolean((await saved()).summary)).toBe(true);
+    expect((await saved()).updatedAt).toBe(before.updatedAt);
+
+    const skills = () => page.request.get("/api/skills").then((answer) => answer.json());
+    await expect.poll(async () => (await skills()).claimed).toEqual([id]);
+    const points = (await skills()).points;
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Смотреть отчёт" })).toBeVisible();
+    await page.waitForTimeout(500);
+    expect((await skills()).points).toEqual(points);
   });
 
   test("настройки сохраняются", async ({ page }) => {
