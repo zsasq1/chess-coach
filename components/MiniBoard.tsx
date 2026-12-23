@@ -1,35 +1,31 @@
 import type { Color } from "chess.js";
+import { BOARD_IMAGE, pieceImage } from "./PieceImage";
 
-const GLYPH: Record<string, string> = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
-
-/** Маленькая доска для списков: рисуется сразу и ничего не загружает. */
-export function MiniBoard({ fen, orientation, className }: { fen: string; orientation: Color; className?: string }) {
-  const rows = fen.split(" ")[0].split("/").map((row) => row.replace(/\d/g, (n) => ".".repeat(Number(n))).split(""));
-  const cells = rows.flatMap((row, r) => row.map((piece, f) => ({ piece, r, f })));
-  const flip = (n: number) => (orientation === "w" ? n : 7 - n);
+/**
+ * Маленькая доска для списков: те же картинки, что и на большой.
+ * Вся доска — один элемент: фигуры лежат слоями фона, каждая ровно в своей клетке.
+ */
+export function MiniBoard({ fen, orientation, className = "" }: { fen: string; orientation: Color; className?: string }) {
+  const rows = fen.split(" ")[0].split("/").map((row) => [...row.replace(/\d/g, (n) => ".".repeat(Number(n)))]);
+  // При размере слоя в 1/8 доски 0% — первая клетка, 100% — восьмая.
+  const place = (n: number) => `${((orientation === "w" ? n : 7 - n) * 100) / 7}%`;
+  const pieces = rows.flatMap((row, r) =>
+    row.flatMap((letter, f) => {
+      if (letter === ".") return [];
+      const type = letter.toUpperCase();
+      return { image: pieceImage((letter === type ? "w" : "b") + type), position: `${place(f)} ${place(r)}`, size: "12.5% 12.5%" };
+    }),
+  );
+  const layers = [...pieces, { image: BOARD_IMAGE, position: "0 0", size: "100% 100%" }];
   return (
-    <svg viewBox="0 0 80 80" className={`rounded ${className ?? ""}`} aria-hidden="true">
-      <rect width="80" height="80" fill="var(--color-board-light)" />
-      {cells.map(({ piece, r, f }) => (
-        <g key={`${r}${f}`}>
-          {(r + f) % 2 === 1 && <rect x={flip(f) * 10} y={flip(r) * 10} width="10" height="10" fill="var(--color-board-dark)" />}
-          {piece !== "." && (
-            <text
-              x={flip(f) * 10 + 5}
-              y={flip(r) * 10 + 5.6}
-              textAnchor="middle"
-              dominantBaseline="central"
-              fontSize="10.500"
-              fill={piece === piece.toUpperCase() ? "#eef3f6" : "#a87c3f"}
-              stroke="#17130e"
-              strokeWidth=".9"
-              paintOrder="stroke"
-            >
-              {`${GLYPH[piece.toLowerCase()]}\uFE0E`}
-            </text>
-          )}
-        </g>
-      ))}
-    </svg>
+    <div
+      aria-hidden="true"
+      className={`aspect-square rounded bg-board-dark bg-no-repeat ${className}`}
+      style={{
+        backgroundImage: layers.map(({ image }) => image).join(", "),
+        backgroundPosition: layers.map(({ position }) => position).join(", "),
+        backgroundSize: layers.map(({ size }) => size).join(", "),
+      }}
+    />
   );
 }
