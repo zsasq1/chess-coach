@@ -1,7 +1,7 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import { Chess } from "chess.js";
 import { COURSES, type OpeningCourse, type OpeningLine } from "@/data/openings";
-import { bubble, face, fen, move, settled } from "./helpers";
+import { backButton, bubble, face, fen, move, nextButton, settled } from "./helpers";
 import { expectStage, PHONES } from "./stage";
 
 const FILES = "abcdefgh";
@@ -109,33 +109,36 @@ test.describe("маленькие доски", () => {
 
 test("реплика, доска и кнопки видны вместе и стоят на месте", async ({ page, isMobile }) => {
   const sizes = isMobile ? [...PHONES, { width: 393, height: 659, control: 48 }] : [{ width: 1280, height: 800, control: 0 }];
+  const tools = page.getByRole("group", { name: "Кнопки варианта" });
   for (const { width, height, control } of sizes) {
     await page.setViewportSize({ width, height });
     await page.goto("./openings/italian/");
     await expect(page.getByTestId("board")).toBeVisible();
     const steps = COURSES[0].lines[0].moves.length;
-    const last = (step: number) => button(page, isMobile && step === steps ? "По памяти" : "Вперёд");
-    const places = async (step: number) => {
+    const parts = [bubble(page), page.getByTestId("board"), nextButton(page), tools];
+    const places = async () => {
       await settled(page);
-      const boxes = await Promise.all([page.getByTestId("board"), last(step)].map((item) => item.boundingBox()));
-      return boxes.map((box) => [Math.round(box!.x), Math.round(box!.y), Math.round(box!.width)]);
+      const boxes = await Promise.all(parts.slice(1).map((item) => item.boundingBox()));
+      return boxes.map((box) => [box!.x, box!.y, box!.width, box!.height].map(Math.round));
     };
-    const before = await places(0);
+    const before = await places();
     for (let step = 0; step <= steps; step++) {
       const state = `${width}×${height}, шаг ${step}`;
-      for (const item of [bubble(page), page.getByTestId("board"), last(step)]) await expect(item, state).toBeInViewport({ ratio: 1 });
-      expect(await places(step), state).toEqual(before);
+      for (const item of parts) await expect(item, state).toBeInViewport({ ratio: 1 });
+      expect(await places(), state).toEqual(before);
       if (isMobile) await expectStage(page, control, state, true);
-      if (step < steps) await button(page, "Вперёд").click();
+      if (step < steps) await nextButton(page).click();
     }
     await expect(button(page, "Играть с этой позиции")).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => scrollY)).toBe(0);
     if (!isMobile) continue;
-    // Лишнее нажатие там, где была «Вперёд», не должно начать партию.
-    const [, [x, y, wide]] = before;
-    await page.touchscreen.tap(x + wide / 2, y + control / 2);
+    // Лишние нажатия там, где были «›» и «Отменить», не должны начать партию.
+    const [, [x, y, wide, high], [left, top, row]] = before;
+    await page.touchscreen.tap(x + wide / 2, y + high / 2);
+    await expect(bubble(page)).toContainText("Готово");
+    await page.touchscreen.tap(left + (row * 5) / 6, top + control / 2);
     await expect(bubble(page)).toContainText("Теперь по памяти");
-    expect(await places(0)).toEqual(before);
+    expect(await places()).toEqual(before);
   }
 });
 
@@ -150,7 +153,7 @@ test("вариант до конца, потом по памяти: стрелк
   const start = (await fen(page))!;
   await move(page, "d2", "d4", "opening");
   await expect(page.getByTestId("board")).toHaveAttribute("data-fen", /3P4/);
-  await expect(bubble(page)).toContainText("Здесь другой ход: пешка e4.");
+  await expect(bubble(page)).toContainText(/другой ход: пешка\se4\./);
   await expectBoard(page, start);
   await expect(face(page)).toHaveAttribute("data-mood", "calm");
 
@@ -174,7 +177,7 @@ test("вариант до конца, потом по памяти: стрелк
     if (i !== 2) return;
     await expect(bubble(page)).not.toContainText("конь f3");
     await move(page, "b1", "c3", "opening");
-    await expect(bubble(page)).toContainText("Здесь другой ход: конь f3.");
+    await expect(bubble(page)).toContainText(/другой ход: конь\sf3\./);
     await expectBoard(page, moves[i].before);
     await expect(arrows).toHaveCount(1);
   });
@@ -184,12 +187,134 @@ test("вариант до конца, потом по памяти: стрелк
   await expect(page.locator("#play-square-b3 [data-piece=wB]")).toBeVisible();
 });
 
+/** Итальянская партия после 1.e4 e5 2.Nf3 Nc6: дальше Bc4, а Nxe5 отдаёт коня за пешку. */
+async function knightsOut(page: Page): Promise<{ line: string; wrong: string; reply: string }> {
+  const line = played(COURSES[0].lines[0])[3].after;
+  await expect(page.getByTestId("board")).toBeVisible();
+  for (const [from, to] of [["e2", "e4"], ["g1", "f3"]]) {
+    await expect(page.getByTestId("board")).toHaveAttribute("data-fen", / w /);
+    await move(page, from, to, "opening");
+  }
+  await expectBoard(page, line);
+  const chess = new Chess(line);
+  return { line, wrong: chess.move("Nxe5").after, reply: chess.move("Nxe5").after };
+}
+
+test("плохой ход: тренер отвечает на доске, говорит почему и ждёт отмены", async ({ page, isMobile }) => {
+  await page.goto("./openings/italian/");
+  await expect(page.getByTestId("board")).toBeVisible();
+  // Пока кнопка вылетает, Playwright ради неё прокручивает страницу.
+  await settled(page);
+  await button(page, "По памяти").click();
+  const { line, wrong, reply } = await knightsOut(page);
+  const strip = page.getByTestId("moves");
+  await expect(strip.getByRole("listitem")).toHaveCount(2);
+
+  await move(page, "f3", "e5", "opening");
+  await expect(page.getByTestId("board")).toHaveAttribute("data-fen", wrong);
+  await expectBoard(page, reply);
+  await expect(bubble(page)).toContainText(/Конь\se5 попадает под бой: забираю его конём\./);
+  await expect(strip.getByRole("listitem")).toHaveCount(3);
+  await expect(nextButton(page)).toBeDisabled();
+  await expect(button(page, "Подсказка")).toBeDisabled();
+  if (isMobile) await expectStage(page, page.viewportSize()!.height < 736 ? 48 : 56, "ответ тренера", true);
+  // Сама позиция не возвращается, и ходить в ней нельзя.
+  await move(page, "d2", "d4", "opening");
+  await page.waitForTimeout(1500);
+  await expectBoard(page, reply);
+
+  await button(page, "Отменить").click();
+  await expectBoard(page, line);
+  await expect(bubble(page)).toContainText(/^Здесь другой ход: слон\sc4\./);
+  await expect(page.getByTestId("arrows").locator("path")).toHaveCount(1);
+
+  // Второй раз на том же шаге: «‹» тоже убирает ошибку, а шаг засчитан один раз.
+  await move(page, "f3", "e5", "opening");
+  await expectBoard(page, reply);
+  await backButton(page).click();
+  await expectBoard(page, line);
+  await expect(nextButton(page)).toBeDisabled();
+  for (const { from, to, color, before } of played(COURSES[0].lines[0]).slice(4)) {
+    if (color !== "w") continue;
+    await expectBoard(page, before);
+    await move(page, from, to, "opening");
+  }
+  await expect(bubble(page)).toContainText("Подсказок понадобилось: 1");
+});
+
+test("неплохой ход не из этого варианта возвращается сам, и об этом сказано честно", async ({ page }) => {
+  await page.goto("./openings/italian/");
+  const { line } = await knightsOut(page);
+  // Движок к этому времени уже загружен.
+  await move(page, "f1", "b5", "opening");
+  await expect(bubble(page)).toContainText(/^Так тоже можно, но здесь другой ход: слон\sc4\./);
+  await expectBoard(page, line);
+  await expect(page.getByTestId("arrows").locator("path")).toHaveCount(1);
+});
+
+test("по памяти: подсказка показывает ход, а «›» листает только сделанные ходы", async ({ page }) => {
+  await page.goto("./openings/italian/");
+  await button(page, "По памяти").click();
+  const arrows = page.getByTestId("arrows").locator("path");
+  const start = (await fen(page))!;
+  await expect(nextButton(page)).toBeDisabled();
+  await expect(button(page, "Отменить")).toBeDisabled();
+  await expect(arrows).toHaveCount(0);
+
+  await button(page, "Подсказка").click();
+  await expect(bubble(page)).toContainText(/^Подсказка: пешка\se4\./);
+  await expect(arrows).toHaveCount(1);
+  await expectBoard(page, start);
+  await expect(button(page, "Подсказка")).toBeDisabled();
+  await expect(nextButton(page)).toBeDisabled();
+
+  const [first, second] = played(COURSES[0].lines[0]);
+  await move(page, "e2", "e4", "opening");
+  await expectBoard(page, second.after);
+  // Подсказка засчитана: первый шаг на полосе жёлтый.
+  await expect(page.getByTestId("run-strip").locator(".bg-brass")).toHaveCount(1);
+  await button(page, "Отменить").click();
+  await expectBoard(page, start);
+  await nextButton(page).click();
+  await expectBoard(page, first.after);
+  await expectBoard(page, second.after);
+  await expect(nextButton(page)).toBeDisabled();
+});
+
+for (const [name, block] of [
+  ["не загрузился", (route: Route) => route.abort()],
+  ["не отвечает", () => {}],
+] as const) {
+  test(`движок ${name}: неверный ход просто возвращается`, async ({ page }) => {
+    await page.route("**/engine/**", block);
+    await page.goto("./openings/italian/");
+    const { line, wrong } = await knightsOut(page);
+    await move(page, "f3", "e5", "opening");
+    await expect(page.getByTestId("board")).toHaveAttribute("data-fen", wrong);
+    await expect(bubble(page)).toContainText(/^Здесь другой ход: слон\sc4\./);
+    await expectBoard(page, line);
+  });
+}
+
+test("ответ на ошибку не догоняет другой вариант", async ({ page }) => {
+  await page.goto("./openings/italian/");
+  const start = (await fen(page))!;
+  for (const leave of ["Чёрные сразу выводят второго коня", "По памяти", "Сначала"]) {
+    await knightsOut(page);
+    await move(page, "f3", "e5", "opening");
+    await button(page, leave).click();
+    await page.waitForTimeout(1200);
+    await expectBoard(page, start);
+    await expect(page.getByTestId("run-strip").locator(".bg-brass")).toHaveCount(0);
+  }
+});
+
 test("смена варианта посреди хода не оставляет чужих фигур", async ({ page }) => {
   await page.goto("./openings/italian/");
   await expect(page.getByTestId("board")).toBeVisible();
   const start = (await fen(page))!;
   for (const pause of [0, 60, 120]) {
-    for (let i = 0; i < 6; i++) await button(page, "Вперёд").click();
+    for (let i = 0; i < 6; i++) await nextButton(page).click();
     await page.waitForTimeout(pause);
     await page.getByRole("button", { name: "Чёрные сразу выводят второго коня" }).click();
     await expectBoard(page, start);

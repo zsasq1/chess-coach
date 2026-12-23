@@ -2,37 +2,51 @@
 
 import { Chess, DEFAULT_POSITION, type Move } from "chess.js";
 import { useRouter } from "next/navigation";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { OpeningCourse, OpeningLine } from "@/data/openings";
 import { spokenMove, tryMove } from "@/lib/chess/notation";
+import { getEngine, resetEngine } from "@/lib/engine/browser";
+import type { Analysis } from "@/lib/engine/uci";
+import { lookAt, refute, type Refutation } from "@/lib/game/refute";
 import { useSettings } from "@/lib/game/settings";
 import { useGame } from "@/lib/game/store";
 import { buzz } from "@/lib/haptics";
 import { unlockVoice } from "@/lib/voice";
+import { BIG, MoveStrip, ToolRow } from "./BottomBar";
 import { CoachBubble } from "./CoachBubble";
-import { Icon } from "./icons";
 import { LazyBoard } from "./LazyBoard";
 import { RunStrip } from "./levels/RunStrip";
 import { PageBody } from "./Page";
+import { Tool } from "./review/Stage";
 import { TrainerLayout } from "./TrainerLayout";
 
 const REPLY_MS = 700;
+/** Ответ на ошибку: сначала видно сам неверный ход. */
+const PUNISH_MS = 600;
 const WRONG_MS = 800;
+/** Дольше ответа не ждём: ход просто вернётся назад. */
+const LATE_MS = 3000;
 
 type Run = {
   lineId: string;
-  /** Без стрелок и названий ходов: они появляются только после ошибки. */
+  /** Без стрелок и названий ходов: они появляются только после ошибки или подсказки. */
   memory: boolean;
   step: number;
+  /** Самый далёкий шаг. По памяти вперёд можно только до него. */
+  reached: number;
   /** Неверный ход: стоит на доске, пока не вернётся назад. */
   wrong: Move | null;
+  /** Чем тренер наказал неверный ход. Ответ тоже стоит на доске. */
+  answer: Refutation | null;
+  /** Неверный ход уже вернулся, и показан верный. playable — ход неплохой, просто не из этого варианта. */
+  returned: "wrong" | "playable" | null;
   /** Шаги, на которых понадобилась подсказка. */
   missed: number[];
-  /** Вариант уже пройден. Лицо тренера меняется только в этот момент. */
-  finished: boolean;
 };
 
-const begin = (lineId: string, memory = false): Run => ({ lineId, memory, step: 0, wrong: null, missed: [], finished: false });
+const begin = (lineId: string, memory = false): Run => ({ lineId, memory, step: 0, reached: 0, wrong: null, answer: null, returned: null, missed: [] });
+const moveTo = (run: Run, step: number): Run => ({ ...run, step, reached: Math.max(run.reached, step), wrong: null, answer: null, returned: null });
+const miss = (run: Run): Run => ({ ...run, missed: [...new Set([...run.missed, run.step])] });
 
 const sentence = (text: string) => text[0].toUpperCase() + text.slice(1);
 /** «конь f3» не разрывается между строками. */
@@ -40,11 +54,11 @@ const glue = (text: string) => text.replace(/ (?=[a-h][1-8])/g, "\u00a0");
 
 export function OpeningScreen({ course }: { course: OpeningCourse }) {
   const router = useRouter();
-  const { coachName, level } = useSettings();
+  const { coachName, level, arrows } = useSettings();
   const phase = useGame((state) => state.phase);
   const [run, setRun] = useState(() => begin(course.lines[0].id));
   const [asking, setAsking] = useState(false);
-  const { lineId, memory, step, wrong, missed, finished } = run;
+  const { lineId, memory, step, reached, wrong, answer, returned, missed } = run;
 
   const moves = useMemo(() => {
     const chess = new Chess();
@@ -69,23 +83,50 @@ export function OpeningScreen({ course }: { course: OpeningCourse }) {
   };
   const go = (to: number) => {
     setAsking(false);
-    setRun((r) => ({ ...r, step: to, wrong: null, finished: r.finished || to === moves.length }));
+    setRun((r) => moveTo(r, to));
   };
+  /** Сначала убирает с доски неверный ход, а если его нет, возвращает к своему прошлому ходу. */
+  const undo = wrong ? () => setRun((r) => ({ ...r, wrong: null, answer: null, returned: "wrong" })) : back >= 0 ? () => go(back) : null;
 
   // Ходы соперника делаются сами.
   useEffect(() => {
     if (!waiting) return;
     const timer = setTimeout(() => {
       buzz(moves[step]);
-      setRun((r) => ({ ...r, step: r.step + 1 }));
+      setRun((r) => moveTo(r, r.step + 1));
     }, REPLY_MS);
     return () => clearTimeout(timer);
   }, [waiting, step, moves]);
 
+  // Пока ученик думает, движок уже смотрит позицию: ответ на ошибку не заставит ждать.
+  const look = useRef<Promise<Analysis> | null>(null);
+  useEffect(() => {
+    if (!mine) return;
+    const stop = new AbortController();
+    look.current = lookAt(getEngine(), fen, stop.signal);
+    look.current.catch(() => stop.signal.aborted || resetEngine());
+    return () => stop.abort();
+  }, [mine, fen]);
+
+  // Плохой ход тренер наказывает прямо на доске, и позиция ждёт, пока ход не отменят. Остальные возвращаются сами.
   useEffect(() => {
     if (!wrong) return;
-    const timer = setTimeout(() => setRun((r) => ({ ...r, wrong: null })), WRONG_MS);
-    return () => clearTimeout(timer);
+    const stop = new AbortController();
+    const { signal } = stop;
+    const wait = (ms: number) => new Promise<null>((done) => setTimeout(done, ms, null));
+    const [punish, giveBack] = [wait(PUNISH_MS), wait(WRONG_MS)];
+    const seeing = look.current!.then((before) => refute({ engine: getEngine(), move: wrong, before, signal })).catch(() => null);
+    void Promise.race([seeing, wait(LATE_MS)]).then(async (seen) => {
+      await (seen?.bad ? punish : giveBack);
+      if (signal.aborted) return;
+      // Опоздавший анализ больше не нужен.
+      stop.abort();
+      if (seen?.bad) {
+        buzz(seen.reply);
+        setRun((r) => ({ ...r, answer: seen }));
+      } else setRun((r) => ({ ...r, wrong: null, returned: seen ? "playable" : "wrong" }));
+    });
+    return () => stop.abort();
   }, [wrong]);
 
   function play(from: string, to: string, promotion?: string): boolean {
@@ -97,14 +138,8 @@ export function OpeningScreen({ course }: { course: OpeningCourse }) {
     const move = tryMove(new Chess(fen), { from, to, promotion } as never);
     if (!move) return false;
     buzz(move);
-    setRun((r) => ({ ...r, wrong: move, missed: [...new Set([...r.missed, step])] }));
+    setRun((r) => miss({ ...r, wrong: move, returned: null }));
     return true;
-  }
-
-  /** Вперёд. По памяти это подсказка: ход показан, значит его ещё не помнят. */
-  function forward() {
-    if (memory && mine) setRun((r) => ({ ...r, missed: [...new Set([...r.missed, step])] }));
-    go(step + 1);
   }
 
   function startGame() {
@@ -123,7 +158,12 @@ export function OpeningScreen({ course }: { course: OpeningCourse }) {
     if (done && !memory) return { key: "done", text: "Готово, это основная расстановка! Теперь попробуй по памяти." };
     if (done && missed.length === 0) return { key: "done", text: "Готово! Весь вариант по памяти и без ошибок. Сыграем с этой позиции?" };
     if (done) return { key: "done", text: `Готово! Подсказок понадобилось: ${missed.length}. Повтори ещё раз, и вариант запомнится.` };
-    if (helped && mine) return { key: `help${step}`, title: `Здесь другой ход: ${spokenMove(next)}.`, text: next.note! };
+    if (answer) return { key: `answer${step}`, text: answer.notes.slice(0, 2).join(" ") };
+    if (returned) {
+      const title = returned === "wrong" ? "Здесь другой ход" : "Так тоже можно, но здесь другой ход";
+      return { key: `${returned}${step}`, title: `${title}: ${spokenMove(next)}.`, text: next.note! };
+    }
+    if (memory && helped && mine) return { key: `hint${step}`, title: `Подсказка: ${spokenMove(next)}.`, text: next.note! };
     if (showNext || (waiting && !memory && told >= 0)) {
       const move = moves[told];
       return { key: `${told}`, title: `${sentence(spokenMove(move))}.`, text: `${move.note}${told < 2 ? " Ходи по стрелке." : ""}` };
@@ -134,6 +174,26 @@ export function OpeningScreen({ course }: { course: OpeningCourse }) {
   }
   const { key, title, text } = remark();
 
+  // Только то, что на доске: следующий ход по памяти был бы подсказкой.
+  const shown = [...moves.slice(0, step), ...(wrong ? [wrong] : []), ...(answer ? [answer.reply] : [])];
+
+  // «Играть» всегда слева: справа была «Отменить», и лишнее нажатие не должно начать партию.
+  const choice = asking ? (
+    <Fragment key="ask">
+      <button type="button" className={BIG} onClick={() => setAsking(false)}>Отмена</button>
+      <button type="button" className={`${BIG} btn-go`} onClick={startGame}>Начать новую</button>
+    </Fragment>
+  ) : done ? (
+    <Fragment key="done">
+      <button type="button" className={`${BIG} ${memory ? "btn-go" : ""}`} onClick={() => (inGame ? setAsking(true) : startGame())}>
+        <span>Играть<span className="sr-only"> с этой позиции</span></span>
+      </button>
+      <button type="button" className={`${BIG} ${memory ? "" : "btn-go"}`} onClick={() => start(begin(lineId, true))}>
+        {memory ? "Ещё раз" : "По памяти"}
+      </button>
+    </Fragment>
+  ) : null;
+
   return (
     <PageBody title={course.name} back={{ href: "/openings", label: "Все дебюты" }} fit>
       <TrainerLayout
@@ -141,8 +201,8 @@ export function OpeningScreen({ course }: { course: OpeningCourse }) {
         coach={
           // На компьютере место под реплику постоянное: кнопки под ней не прыгают от её длины.
           <div className="max-wide:h-full wide:flex wide:h-36 wide:flex-col wide:justify-end">
-            <CoachBubble stage mood={finished ? "victory" : "calm"} name={coachName}>
-              <p key={`${lineId}${memory}${key}`} className="animate-appear text-[0.9375rem] leading-snug max-wide:leading-[1.3] tall:text-base max-wide:tall:leading-snug wide:tall:leading-normal">
+            <CoachBubble stage mood={reached === moves.length ? "victory" : "calm"} name={coachName} typing={Boolean(wrong) && !answer}>
+              <p key={`${lineId}${memory}${key}`} className="animate-appear text-[0.9375rem] leading-[1.3] wide:leading-snug wide:tall:text-base wide:tall:leading-normal">
                 {title && <strong>{glue(title)} </strong>}
                 {glue(text)}
               </p>
@@ -153,17 +213,28 @@ export function OpeningScreen({ course }: { course: OpeningCourse }) {
           <>
             <LazyBoard
               id="opening"
-              fen={wrong?.after ?? fen}
+              fen={answer?.reply.after ?? wrong?.after ?? fen}
               orientation={course.side}
               movable={mine && !wrong ? course.side : null}
               onMove={play}
-              lastMove={wrong ? { from: wrong.from, to: wrong.to, wrong: true } : (moves[step - 1] ?? null)}
-              arrows={showNext && !wrong ? [{ from: next.from, to: next.to, kind: "hint" }] : []}
+              lastMove={answer ? answer.reply : wrong ? { from: wrong.from, to: wrong.to, wrong: true } : (moves[step - 1] ?? null)}
+              arrows={answer ? (arrows ? answer.arrows : []) : showNext && !wrong ? [{ from: next.from, to: next.to, kind: "hint" }] : []}
             />
-            <div className="px-4 pt-2 wide:hidden">
+            <div className="px-4 pt-2 wide:px-0 wide:pt-3">
               <RunStrip marks={marks} total={own} label={`Пройдено ${passed} из ${own}`} />
             </div>
           </>
+        }
+        moves={
+          <MoveStrip
+            moves={shown}
+            startFen={DEFAULT_POSITION}
+            current={shown.length - 1}
+            onBack={undo}
+            onNext={wrong || done || (memory && step === reached) ? null : () => go(step + 1)}
+            empty="Здесь появятся ходы варианта."
+            className="wide:h-44"
+          />
         }
         below={
           <section>
@@ -172,66 +243,17 @@ export function OpeningScreen({ course }: { course: OpeningCourse }) {
           </section>
         }
       >
-        {/*
-          На телефоне ряд один. В конце варианта в нём стоят другие кнопки того же размера: справа, где была «Вперёд»,
-          оказывается «По памяти», чтобы лишнее нажатие не начало партию. На компьютере рядов два, и место занято сразу.
-        */}
-        <div className="grid grid-cols-[1.15fr_1fr_1.1fr] gap-2.5 wide:flex wide:flex-wrap wide:gap-2">
-          <div className="cascade cascade-row contents [--after:1] wide:flex wide:w-full wide:gap-2">
-            <StepButton icon="undo" label="Сначала" away={done || asking} disabled={step === 0} onClick={() => start(begin(lineId, memory && !done))} />
-            <StepButton icon="back" label="Назад" away={asking} disabled={back < 0} onClick={() => go(back)} />
-            <StepButton icon="next" label="Вперёд" away={done || asking} disabled={done} onClick={forward} />
-          </div>
-          <div className="cascade cascade-row contents [--after:2] wide:grid wide:h-12 wide:min-w-0 wide:flex-1 wide:basis-full wide:grid-cols-[2fr_3fr] wide:items-center wide:gap-2">
-            {asking ? (
-              <>
-                <button type="button" className={ANSWER} onClick={() => setAsking(false)}>Отмена</button>
-                <button type="button" className={`${ANSWER} btn-go max-wide:col-span-2`} onClick={startGame}>Начать новую</button>
-              </>
-            ) : done ? (
-              <>
-                <button type="button" className={`${ANSWER} ${memory ? "" : "btn-go"}`} onClick={() => start(begin(lineId, true))}>
-                  {memory ? "Ещё раз" : "По памяти"}
-                </button>
-                <button type="button" className={`${ANSWER} max-wide:-order-1 ${memory ? "btn-go" : ""}`} onClick={() => (inGame ? setAsking(true) : startGame())}>
-                  <span>Играть<span className="max-wide:sr-only"> с этой позиции</span></span>
-                </button>
-              </>
-            ) : (
-              <Progress value={passed} max={own} />
-            )}
-          </div>
-        </div>
+        <ToolRow label="Кнопки варианта" choice={choice} className="wide:h-[var(--control)]">
+          <Tool big glyph="first" label="Сначала" disabled={step === 0} onClick={() => start(begin(lineId, memory))} />
+          {memory ? (
+            <Tool big glyph="hint" label="Подсказка" disabled={!mine || helped} onClick={() => setRun(miss)} />
+          ) : (
+            <Tool big glyph="blind" label="По памяти" onClick={() => start(begin(lineId, true))} />
+          )}
+          <Tool big glyph="undo" label="Отменить" go={Boolean(answer)} disabled={!undo} onClick={() => undo?.()} />
+        </ToolRow>
       </TrainerLayout>
     </PageBody>
-  );
-}
-
-const ANSWER = "btn btn-big min-w-0 px-1 wide:h-full wide:text-base/tight";
-
-/** away — на телефоне место кнопки занято другой. */
-function StepButton({ icon, label, away, disabled, onClick }: { icon: "undo" | "back" | "next"; label: string; away: boolean; disabled: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      className={`btn btn-big min-w-0 px-1 max-wide:gap-1.5 wide:flex-1 wide:px-2 ${icon === "next" ? "max-wide:flex-row-reverse" : ""} ${away ? "max-wide:hidden" : ""}`}
-      disabled={disabled}
-      onClick={onClick}
-    >
-      <Icon name={icon} className="shrink-0" />
-      {label}
-    </button>
-  );
-}
-
-function Progress({ value, max }: { value: number; max: number }) {
-  return (
-    <div className="hidden items-center gap-3 wide:col-span-2 wide:flex">
-      <div role="progressbar" aria-label="Пройдено ходов" aria-valuemin={0} aria-valuemax={max} aria-valuenow={value} className="h-2 flex-1 overflow-hidden rounded-full bg-raised">
-        <div className="h-full rounded-full bg-go transition-transform duration-500 ease-soft" style={{ transform: `translateX(${(value / max - 1) * 100}%)` }} />
-      </div>
-      <span className="text-sm text-muted tabular-nums">{value} из {max}</span>
-    </div>
   );
 }
 
