@@ -22,10 +22,10 @@ const QUIET: MoveClass[] = ["excellent", "good", "book", "forced", "inaccuracy"]
 const className = (cls: MoveClass) => CLASS_LABEL[cls].replace(" ход", "");
 
 /** Общая сетка всех строк: подпись, ученик, значок, тренер. */
-const ROW = "grid grid-cols-[minmax(0,1fr)_5.5rem_2.5rem_5.5rem] items-center";
+const ROW = "grid grid-cols-[minmax(0,1fr)_5.25rem_2.25rem_5.25rem] items-center";
 
 /** Строка, где у каждой стороны своя клетка. */
-function Pair({ label, cell, middle, tall = "min-h-11 wide:min-h-9" }: { label: ReactNode; cell: (side: Side) => ReactNode; middle?: ReactNode; tall?: string }) {
+function Pair({ label, cell, middle, tall = "min-h-11 wide:min-h-8" }: { label: ReactNode; cell: (side: Side) => ReactNode; middle?: ReactNode; tall?: string }) {
   return (
     <div className={`${ROW} ${tall}`}>
       <span className="pr-1 leading-tight font-semibold">{label}</span>
@@ -73,7 +73,7 @@ export function Report({
   const count = (cls: MoveClass) =>
     function Count(side: Side) {
       const n = report.counts[side][cls] ?? 0;
-      const look = "grid h-11 place-items-center rounded-lg text-2xl font-extrabold tabular-nums wide:h-9";
+      const look = "grid h-11 place-items-center rounded-lg text-2xl font-extrabold tabular-nums wide:h-8";
       return n ? (
         <button
           key={side}
@@ -206,7 +206,7 @@ export function Report({
       </div>
 
       <button type="button" className="btn btn-big w-full" onClick={onNew}>Новая партия</button>
-      <div className="z-10 max-wide:sticky max-wide:bottom-0 max-wide:-mx-4 max-wide:bg-panel/80 max-wide:px-4 max-wide:pt-4 max-wide:pb-[calc(1rem+env(safe-area-inset-bottom))] max-wide:backdrop-blur-md">
+      <div className="z-10 max-wide:sticky max-wide:bottom-0 max-wide:-mx-4 max-wide:bg-panel/90 max-wide:px-4 max-wide:pt-4 max-wide:pb-[calc(1rem+env(safe-area-inset-bottom))] max-wide:backdrop-blur-lg">
         <button type="button" className="btn btn-go btn-big w-full max-wide:text-xl" onClick={() => onOpen(0)}>Смотреть отчёт</button>
       </div>
     </div>

@@ -5,6 +5,7 @@ import { OUTCOME_LABEL } from "@/lib/game/review";
 import { plural } from "@/lib/chess/pieces";
 import type { SavedGame } from "@/lib/game/types";
 import { useData } from "@/lib/useData";
+import { GamesStats } from "./GamesStats";
 import { Loading, PageBody, Problem } from "./Page";
 
 type Row = Omit<SavedGame, "moves" | "chat" | "startFen" | "summary"> & { plies: number; updatedAt: string };
@@ -29,42 +30,45 @@ export function GamesScreen() {
           <Link href="/" className="btn btn-go">Сыграть первую партию</Link>
         </div>
       ) : (
-        <ul className="animate-appear divide-y divide-line">
-          {list.map((game) => {
-            const moves = Math.ceil(game.plies / 2);
-            return (
-              <li key={game.id}>
-                <Link
-                  href={game.outcome ? `/review?id=${game.id}` : "/"}
-                  className="-mx-2 grid grid-cols-[1fr_auto] items-center gap-x-4 rounded-lg px-2 py-3 hover:bg-raised"
-                >
-                  <span className="min-w-0">
-                    <span className={`font-bold ${game.outcome ? TONE[game.outcome] : "text-ink"}`}>
-                      {game.outcome ? OUTCOME_LABEL[game.outcome] : "Партия не закончена"}
+        <>
+          <GamesStats games={data!} />
+          <ul className="animate-appear divide-y divide-line">
+            {list.map((game) => {
+              const moves = Math.ceil(game.plies / 2);
+              return (
+                <li key={game.id}>
+                  <Link
+                    href={game.outcome ? `/review?id=${game.id}` : "/"}
+                    className="-mx-2 grid grid-cols-[1fr_auto] items-center gap-x-4 rounded-lg px-2 py-3 hover:bg-raised"
+                  >
+                    <span className="min-w-0">
+                      <span className={`font-bold ${game.outcome ? TONE[game.outcome] : "text-ink"}`}>
+                        {game.outcome ? OUTCOME_LABEL[game.outcome] : "Партия не закончена"}
+                      </span>
+                      <span className="block truncate">{game.opening ?? "Без названия дебюта"}</span>
+                      <span className="block text-sm text-muted">
+                        {day.format(new Date(game.updatedAt))}, {game.playerColor === "w" ? "белыми" : "чёрными"} против уровня {game.level},{" "}
+                        {moves} {plural(moves, "ход", "хода", "ходов")}
+                      </span>
                     </span>
-                    <span className="block truncate">{game.opening ?? "Без названия дебюта"}</span>
-                    <span className="block text-sm text-muted">
-                      {day.format(new Date(game.updatedAt))}, {game.playerColor === "w" ? "белыми" : "чёрными"} против уровня {game.level},{" "}
-                      {moves} {plural(moves, "ход", "хода", "ходов")}
+                    <span className="text-right">
+                      {game.outcome ? (
+                        game.accuracy !== null && (
+                          <>
+                            <span className="block text-2xl font-extrabold tabular-nums">{Math.round(game.accuracy)}%</span>
+                            <span className="text-sm text-muted">точность</span>
+                          </>
+                        )
+                      ) : (
+                        <span className="btn btn-go">Продолжить</span>
+                      )}
                     </span>
-                  </span>
-                  <span className="text-right">
-                    {game.outcome ? (
-                      game.accuracy !== null && (
-                        <>
-                          <span className="block text-2xl font-extrabold tabular-nums">{Math.round(game.accuracy)}%</span>
-                          <span className="text-sm text-muted">точность</span>
-                        </>
-                      )
-                    ) : (
-                      <span className="btn btn-go">Продолжить</span>
-                    )}
-                  </span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
     </PageBody>
   );

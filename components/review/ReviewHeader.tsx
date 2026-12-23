@@ -15,7 +15,7 @@ export function ReviewHeader({
   onSettings?: () => void;
 }) {
   return (
-    <header className="sticky top-[var(--safe-top)] z-20 grid h-[var(--topbar)] shrink-0 grid-cols-[5.5rem_1fr_5.5rem] items-center bg-ground/80 px-2 backdrop-blur-md wide:static wide:mx-auto wide:h-18 wide:w-full wide:max-w-6xl wide:bg-transparent wide:px-8 wide:backdrop-blur-none">
+    <header className="sticky top-[var(--safe-top)] z-20 grid h-[var(--topbar)] shrink-0 grid-cols-[5.5rem_1fr_5.5rem] items-center bg-ground/90 px-2 backdrop-blur-lg wide:static wide:mx-auto wide:h-18 wide:w-full wide:max-w-6xl wide:bg-transparent wide:px-8 wide:backdrop-blur-none">
       <span className="flex">
         {close && <Link href="/games" aria-label="Закрыть отчёт" className={BUTTON}><Icon name="close" /></Link>}
         {onBack && <button type="button" aria-label="Назад" className={BUTTON} onClick={onBack}><Icon name="arrow" /></button>}

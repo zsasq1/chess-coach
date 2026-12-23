@@ -13,7 +13,7 @@ import { moveName } from "./moveName";
 export function SkillStar({ className = "size-6" }: { className?: string }) {
   return (
     <span aria-hidden="true" className={`grid shrink-0 place-items-center rounded-full bg-[#3f8ed0] shadow-[0_1px_0_rgb(0_0_0/0.28)] ${className}`}>
-      <Icon name="star" className="size-[68%] fill-white stroke-none" />
+      <Icon name="star" className="size-[78%] fill-white stroke-none" />
     </span>
   );
 }
@@ -32,7 +32,7 @@ function Example({ example: { fen, uci }, className }: { example: Skill["example
       <MiniBoard fen={fen} orientation={side} />
       <svg viewBox="0 0 8 8" className="absolute inset-0 size-full" aria-hidden="true">
         <path
-          d={`M.3-.09H${length - 0.36}V-.26L${length} 0L${length - 0.36} .26V.09H.3z`}
+          d={`M.25-.12H${length - 0.45}V-.33L${length} 0L${length - 0.45} .33V.12H.25z`}
           transform={`translate(${x1} ${y1}) rotate(${(Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI})`}
           fill="#7cc04f"
           opacity="0.92"
@@ -85,7 +85,12 @@ function Row({ skill, points }: { skill: Skill; points: number | null }) {
         </span>
         <Points skill={skill} points={points} />
       </button>
-      <div inert={!open} className={`grid transition-[grid-template-rows,opacity,filter] duration-320 ease-soft ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr] opacity-0 blur-xs"}`}>
+      <div
+        inert={!open}
+        // Карточка, раскрытая у нижнего края окна, сама въезжает в него.
+        onTransitionEnd={(event) => open && event.currentTarget.scrollIntoView({ block: "nearest", behavior: "smooth" })}
+        className={`grid transition-[grid-template-rows,opacity,filter] duration-320 ease-soft ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr] opacity-0 blur-xs"}`}
+      >
         <div className="min-h-0 overflow-hidden">
           <div className="pt-1 pb-4"><Card skill={skill} /></div>
         </div>
