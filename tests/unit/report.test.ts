@@ -9,7 +9,7 @@ import type { UciEngine } from "@/lib/engine/uci";
 import { ungraded } from "@/lib/game/grade";
 import { isHardToFind } from "@/lib/game/judge";
 import { ratingFor } from "@/lib/game/rating";
-import { bestLine, buildReport, showLine, signedScore, stepOf } from "@/lib/game/report";
+import { bestLine, buildReport, showLine, signedScore, stepOf, type Report } from "@/lib/game/report";
 import { fenBefore } from "@/lib/game/review";
 import { SKILL_CATEGORY, SKILLS, skillOfMove } from "@/lib/game/skills";
 import type { MoveRecord, SavedGame } from "@/lib/game/types";
@@ -17,12 +17,9 @@ import { nodeEngine } from "@/scripts/node-engine";
 
 const load = (name: string): SavedGame => JSON.parse(readFileSync(`tests/fixtures/report-${name}.json`, "utf8"));
 const GAMES = ["win", "loss", "long"].map(load);
-const each = (check: (game: SavedGame, index: number, report: ReturnType<typeof buildReport>) => void) => {
-  for (const game of GAMES) {
-    const report = buildReport(game);
-    game.moves.forEach((_, index) => check(game, index, report));
-  }
-};
+const REPORTS = GAMES.map(buildReport);
+const each = (check: (game: SavedGame, index: number, report: Report) => void) =>
+  GAMES.forEach((game, n) => game.moves.forEach((_, index) => check(game, index, REPORTS[n])));
 
 describe("навыки", () => {
   it.each(SKILLS.map((skill) => [skill.id, skill] as const))("пример навыка %s показывает именно его", (id, { example }) => {
@@ -47,23 +44,23 @@ describe("навыки", () => {
 
 describe("отчёт о партии", () => {
   it("точность совпадает с той, что сохранена в партии", () => {
-    for (const game of GAMES) expect(buildReport(game).accuracy.player).toBe(game.accuracy);
+    GAMES.forEach((game, n) => expect(REPORTS[n].accuracy.player).toBe(game.accuracy));
   });
   it("точность, числа и рейтинг похожи на правду", () => {
-    const [win, loss, long] = GAMES.map(buildReport);
+    const [win, loss, long] = REPORTS;
     expect(win.accuracy.player!).toBeGreaterThan(95);
     expect(loss.accuracy.player!).toBeLessThan(90);
     expect(win.rating.player!).toBeGreaterThan(win.rating.coach!);
     expect(win.phases.endgame).toEqual({ player: null, coach: null });
     expect(long.phases.endgame.player).not.toBeNull();
-    for (const [game, report] of GAMES.map((game) => [game, buildReport(game)] as const)) {
+    for (const [n, report] of REPORTS.entries()) {
       const total = [report.counts.player, report.counts.coach].flatMap(Object.values).reduce((sum: number, n) => sum + (n as number), 0);
-      expect(total).toBe(game.moves.length);
+      expect(total).toBe(GAMES[n].moves.length);
     }
   });
   it("очки навыков: от трёх до десяти, только за хорошие ходы ученика", () => {
-    for (const game of GAMES) {
-      const { skills } = buildReport(game);
+    for (const [n, { skills }] of REPORTS.entries()) {
+      const game = GAMES[n];
       expect(skills.length).toBeGreaterThanOrEqual(3);
       expect(skills.length).toBeLessThanOrEqual(10);
       expect(new Set(skills.map((point) => point.index)).size).toBe(skills.length);
@@ -74,14 +71,14 @@ describe("отчёт о партии", () => {
     }
   });
   it("ключевые ходы идут по порядку, их не больше пятнадцати, конец книги и конец партии на месте", () => {
-    for (const game of GAMES) {
-      const { keys } = buildReport(game);
+    for (const [n, { keys }] of REPORTS.entries()) {
+      const game = GAMES[n];
       expect(keys.length).toBeLessThanOrEqual(15);
       expect(keys).toEqual([...new Set(keys)].sort((a, b) => a - b));
       expect(keys).toContain(game.moves.length - 1);
       expect(keys).toContain(game.moves.findLastIndex((move) => move.cls === "book"));
     }
-    expect(buildReport(GAMES[0]).keys).toEqual(expect.arrayContaining([24, 30]));
+    expect(REPORTS[0].keys).toEqual(expect.arrayContaining([24, 30]));
   });
   it("главная мысль зависит от того, как шла партия", () => {
     const [win, loss] = GAMES;
@@ -126,7 +123,7 @@ describe("слова о ходах", () => {
   });
   it("«Показать», «Ещё раз» и «Лучший» доступны, только когда есть зачем", () => {
     const [win] = GAMES;
-    const report = buildReport(win);
+    const [report] = REPORTS;
     expect(stepOf(win, report, 0)).toMatchObject({ canShow: false, canRetry: false, best: null });
     expect(stepOf(win, report, 24)).toMatchObject({ cls: "brilliant", canShow: true, mood: "brilliant" });
     expect(stepOf(win, report, win.moves.length - 1)).toMatchObject({ canShow: false, best: null, score: "мат", mood: "champion" });
@@ -170,7 +167,7 @@ describe("варианты на доске", () => {
   });
   it("«Лучший» начинается с того же хода, что на стрелке", async () => {
     const [, loss] = GAMES;
-    const report = buildReport(loss);
+    const [, report] = REPORTS;
     const index = loss.moves.findIndex((_, i) => stepOf(loss, report, i).best);
     expect((await bestLine(loss, index, engine))!.moves[0]).toBe(stepOf(loss, report, index).best);
   });

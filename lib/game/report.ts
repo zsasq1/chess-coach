@@ -1,7 +1,7 @@
 import { Chess, type Move } from "chess.js";
 import { moveFromUci } from "../chess/notation";
 import { other } from "../chess/pieces";
-import { gamePhase, hangingPieces, moveMotifs } from "../chess/tactics";
+import { gamePhase, hangingPieces, moveMotifs, type MoveMotifs } from "../chess/tactics";
 import { outcomeMood, type Mood } from "../coach/emotions";
 import { aftermath, fit, goodWords, lineStory, moveWords, slackWords, stepTitle, type Told } from "../coach/report-words";
 import { isBad, type MoveClass } from "../engine/classify";
@@ -75,18 +75,16 @@ const GAME_LIMIT = { keys: 15, skills: 10, sameSkill: 2 };
 /** Меньше ключевых ходов — листать нечего, и в разбор попадают неточности. */
 const FEW_KEYS = 10;
 
-type Graded = { move: MoveRecord; index: number; fen: string; cls: MoveClass; loss: number };
+type Graded = { move: MoveRecord; index: number; fen: string; cls: MoveClass; loss: number; motifs: MoveMotifs };
 
 const playedAt = (game: SavedGame, index: number): Move | null => (index < 0 ? null : moveFromUci(fenBefore(game, index), game.moves[index].uci));
 
 /** Лучший или сделанный ход что-то забирал с выгодой, нападал на две фигуры, спасал или терял. */
-function isTactical({ move, fen, cls }: Graded): boolean {
+function isTactical({ move, fen, cls, motifs }: Graded): boolean {
   if (isBad(cls) || ["brilliant", "great", "tricky"].includes(cls)) return true;
-  const sharp = (uci: string): boolean => {
-    const m = moveMotifs(fen, uci);
-    return m !== null && (m.mate || m.fork.length > 0 || m.skewer !== null || m.pin !== null || m.discovered.length > 0 || m.captureGain >= 2 || m.sacrifice >= 2 || m.rescues !== null);
-  };
-  return sharp(move.uci) || Boolean(move.best && move.best !== move.uci && sharp(move.best));
+  const sharp = (m: MoveMotifs): boolean =>
+    m.mate || m.fork.length > 0 || m.skewer !== null || m.pin !== null || m.discovered.length > 0 || m.captureGain >= 2 || m.sacrifice >= 2 || m.rescues !== null;
+  return sharp(motifs) || Boolean(move.best && move.best !== move.uci && sharp(moveMotifs(fen, move.best)!));
 }
 
 /** Очки за навыки: за ход одно, самое ценное. Если ходов с навыками слишком много, остаются самые показательные. */
@@ -96,8 +94,8 @@ function skillPoints(game: SavedGame, graded: Graded[]): SkillPoint[] {
   const seen: Record<string, number> = {};
   return own
     .filter(({ cls }) => STRONG.includes(cls))
-    .flatMap(({ move, index, fen, cls }): SkillPoint[] => {
-      const skill = skillOfMove(fen, move.uci, { previous: playedAt(game, index - 1), sound: cls === "brilliant" });
+    .flatMap(({ move, index, fen, cls, motifs }): SkillPoint[] => {
+      const skill = skillOfMove(fen, move.uci, { previous: playedAt(game, index - 1), sound: cls === "brilliant", motifs });
       return skill ? [{ skill, index }] : [];
     })
     .filter(({ skill }) => (seen[skill] = (seen[skill] ?? 0) + 1) <= GAME_LIMIT.sameSkill)
@@ -133,9 +131,10 @@ function phaseGrade(moves: Graded[]): MoveClass | null {
 }
 
 export function buildReport(game: SavedGame): Report {
-  const graded = game.moves.flatMap((move, index): Graded[] =>
-    move.cls ? [{ move, index, fen: fenBefore(game, index), cls: move.cls, loss: move.loss ?? 0 }] : [],
-  );
+  const graded = game.moves.flatMap((move, index): Graded[] => {
+    const fen = fenBefore(game, index);
+    return move.cls ? [{ move, index, fen, cls: move.cls, loss: move.loss ?? 0, motifs: moveMotifs(fen, move.uci)! }] : [];
+  });
   const parts: Record<ReportPhase, Graded[]> = { opening: [], tactics: [], strategy: [], endgame: [] };
   for (const item of graded) {
     const phase = gamePhase(new Chess(item.fen));

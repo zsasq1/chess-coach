@@ -286,14 +286,15 @@ type SkillContext = {
   previous?: Move | null;
   /** Движок подтвердил, что отдать фигуру здесь верно. */
   sound?: boolean;
+  /** Уже посчитанные приметы хода, чтобы не считать дважды. */
+  motifs?: MoveMotifs | null;
 };
 
 /** Чем меньше, тем ценнее навык: когда ходов с навыками много, остаются самые ценные. */
 export const skillRank = (id: string): number => Object.keys(RULES).indexOf(id);
 
 /** Какой навык показывает ход. Движок не нужен: всё видно на доске. */
-export function skillOfMove(fen: string, uci: string, { previous, sound = true }: SkillContext = {}): string | null {
-  const motifs = moveMotifs(fen, uci);
+export function skillOfMove(fen: string, uci: string, { previous, sound = true, motifs = moveMotifs(fen, uci) }: SkillContext = {}): string | null {
   if (!motifs) return null;
   const { move } = motifs;
   const before = new Chess(fen);
