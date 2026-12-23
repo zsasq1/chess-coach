@@ -174,6 +174,8 @@ test("ход заранее: выполняется, отменяется, од�
   await painted(page, "g1", "red").toBe(false);
   await expect(page.getByTestId("board")).toHaveAttribute("data-fen", /RNBQKBNR b /);
 
+  // Пока конь едет обратно, нажатие по нему пропадает: ждём, как ждал бы человек.
+  await page.waitForTimeout(400);
   // Цепочка: конь, слон и рокировка. Каждый ход делается сразу после ответа тренера.
   await move(page, "g1", "f3");
   await move(page, "f1", "e2");
