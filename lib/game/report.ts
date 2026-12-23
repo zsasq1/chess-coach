@@ -189,12 +189,15 @@ function mateBefore(game: SavedGame, index: number): number {
   return mate && (previous.white > 0.5) === isWhiteAt(game, index) ? Number(mate[1]) : 0;
 }
 
+/** Название дебюта посреди фразы: «это сицилианская защита». Непереведённые английские названия не трогаем. */
+const insidePhrase = (opening: string) => opening.replace(/^[А-ЯЁ]/, (letter) => letter.toLowerCase());
+
 function stepText(game: SavedGame, index: number): string {
   const told = toldAt(game, index);
   const { cls } = told;
   const { notes, best = null } = game.moves[index];
   if (!cls) return moveWords(told) ?? "Этот ход ещё не оценён.";
-  if (index === lastBook(game) && game.opening) return `Это ${game.opening}. Здесь книжные ходы кончаются, дальше думаем сами.`;
+  if (index === lastBook(game) && game.opening) return `Это ${insidePhrase(game.opening)}. Здесь книжные ходы кончаются, дальше думаем сами.`;
   const next = game.moves[index + 1];
   if (isBad(cls) && notes?.length) {
     const move = next && playedAt(game, index + 1);

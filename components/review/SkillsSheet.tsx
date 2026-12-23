@@ -154,8 +154,8 @@ function Content({ report, game, progress, focus, onOpen }: Props) {
             <li key={index}>
               <button type="button" className="flex min-h-14 w-full cursor-pointer items-center gap-3 text-left" onClick={() => onOpen(index)}>
                 <SkillStar />
-                <span className="min-w-0 flex-1 font-semibold">{skillOf(skill).title}</span>
-                <span className="text-muted">{moveName(game, index)}</span>
+                <span className="max-w-[60%] grow shrink-0 font-semibold">{skillOf(skill).title}</span>
+                <span className="min-w-0 py-1 text-right text-balance text-muted">{moveName(game, index)}</span>
                 <Icon name="next" className="size-4 shrink-0 text-muted" />
               </button>
             </li>
