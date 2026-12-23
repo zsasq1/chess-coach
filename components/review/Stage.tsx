@@ -35,7 +35,15 @@ const GLYPHS = {
   ),
   show: <path {...SOLID} strokeWidth="2.600" d="M7.500 5.200v13.600L18.800 12z" />,
   retry: <path {...STROKE} d="M19.500 12a7.500 7.500 0 1 1-2.300-5.400M19.800 3.200v4.500h-4.500" />,
-  undo: <path {...STROKE} d="M9 6 4.500 10.500 9 15M4.500 10.500h9.500a5 5 0 0 1 0 10h-2.500" />,
+  undo: <path {...SOLID} strokeWidth="1.400" d="M10 4.500 2.800 10.700 10 17v-3.800c5.200-.2 8.600 1.500 11.200 5.300-.6-6-4.200-9.700-11.200-10.200z" />,
+  flag: <><path {...STROKE} d="M4.800 4.500v16.500" /><path {...SOLID} d="M5.500 4.500c4-2 7 2 14.500-.300v9.800c-7.500 2.300-10.500-1.700-14.500.300z" /></>,
+  hint: (
+    <>
+      <path {...SOLID} strokeWidth="1" d="M12 6.800a5.200 5.200 0 0 1 3.200 9.300c-.7.6-.9 1-.9 1.900H9.700c0-.9-.2-1.300-.9-1.900A5.200 5.200 0 0 1 12 6.800z" />
+      <path {...STROKE} strokeWidth="1.900" d="M10.200 21h3.600M12 2.200v.6M5.400 4.900l.4.400M18.600 4.900l-.4.400M2.700 11.500h.600M20.700 11.500h.600" />
+    </>
+  ),
+  last: <><path {...STROKE} d="M18.500 5.500v13" /><path {...SOLID} d="M5.500 6v12l9-6z" /></>,
   first: <><path {...STROKE} d="M5.500 5.500v13" /><path {...SOLID} d="M18.500 6v12L9.500 12z" /></>,
   flip: <path {...STROKE} d="M8 4.500v14M4 14.700l4 4 4-4M16 19.500v-14M12 9.300l4-4 4 4" />,
   back: <path {...STROKE} d="M15 5l-7 7 7 7" />,
@@ -44,13 +52,17 @@ const GLYPHS = {
 
 /** Кнопка под доской: значок и подпись под ним. */
 export function Tool({
-  glyph, label, spoken, active, ...button
+  glyph, label, spoken, active, big, go, ...button
 }: {
   glyph: keyof typeof GLYPHS;
   label: string;
   /** Полное название, если подпись сокращена. */
   spoken?: string;
   active?: boolean;
+  /** Партия: кнопок всего три, поэтому они крупнее. */
+  big?: boolean;
+  /** То, что тренер советует нажать. */
+  go?: boolean;
   id?: string;
   disabled?: boolean;
   onClick: () => void;
@@ -60,10 +72,12 @@ export function Tool({
       type="button"
       aria-label={spoken}
       aria-pressed={active || undefined}
-      className="flex h-[var(--control)] min-w-0 flex-1 flex-col items-center justify-center gap-1.5 rounded-xl text-[0.8125rem] leading-none font-semibold whitespace-nowrap text-muted transition-[color,opacity,scale] duration-150 select-none hover:text-ink active:scale-94 disabled:pointer-events-none disabled:opacity-40 aria-pressed:text-go max-[24rem]:text-xs wide:text-xs"
+      className={`flex h-[var(--control)] min-w-0 flex-1 flex-col items-center justify-center rounded-xl leading-none font-semibold whitespace-nowrap transition-[color,opacity,scale] duration-150 select-none hover:text-ink active:scale-94 disabled:pointer-events-none disabled:opacity-40 aria-pressed:text-go ${
+        big ? "gap-1 text-[0.9375rem] max-[24rem]:text-sm tall:gap-2" : "gap-1.5 text-[0.8125rem] max-[24rem]:text-xs wide:text-xs"
+      } ${go ? "text-go" : "text-muted"}`}
       {...button}
     >
-      <svg viewBox="0 0 24 24" className="size-6 shrink-0" aria-hidden="true">{GLYPHS[glyph]}</svg>
+      <svg viewBox="0 0 24 24" className={`shrink-0 ${big ? "size-7" : "size-6"}`} aria-hidden="true">{GLYPHS[glyph]}</svg>
       {label}
     </button>
   );

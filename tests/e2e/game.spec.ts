@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { askCoach, bubble, face, fake, fen, loadGame, login, move, myTurn, resign, startGame } from "./helpers";
+import { askCoach, backButton, bubble, face, fake, fen, loadGame, login, move, myTurn, nextButton, resign, startGame, undoButton } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
   await fake("ok");
@@ -28,7 +28,7 @@ test("партия: ход, зевок, возврат, подсказки, ча
   await expect(bubble(page)).toContainText("подожди, тут опасно");
   await expect(face(page)).toHaveAttribute("data-mood", "blunder");
   expect((await fen(page))!.split(" ")[1], "тренер не ходит, пока партия на паузе").toBe("b");
-  await page.getByRole("button", { name: "Вернуть ход" }).click();
+  await undoButton(page).click();
   await myTurn(page);
   expect(await fen(page)).toBe(before);
 
@@ -87,9 +87,9 @@ test("длинная партия помещается на экран", async (
 
   // Прошлые ходы листаются кнопками, ходить в это время нельзя.
   const now = await fen(page);
-  await page.getByRole("button", { name: "Назад" }).click();
+  await backButton(page).click();
   await expect(page.getByTestId("board")).not.toHaveAttribute("data-fen", now!);
-  await page.getByRole("button", { name: "Вперёд" }).click();
+  await nextButton(page).click();
   await expect(page.getByTestId("board")).toHaveAttribute("data-fen", now!);
   await resign(page);
   await page.getByRole("link", { name: "Разобрать партию" }).click();

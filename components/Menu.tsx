@@ -2,9 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, type CSSProperties } from "react";
 import { create } from "zustand";
-import { Icon } from "./icons";
 import { Overlay } from "./Overlay";
 import { BOARD_IMAGE, PieceImage } from "./PieceImage";
 
@@ -22,10 +21,8 @@ type MenuState = {
   open: boolean;
   /** Выбранный раздел: он выделен сразу, пока страница ещё загружается. */
   target: string | null;
-  /** Есть, пока на экране идёт партия. */
-  resign: (() => void) | null;
 };
-export const useMenu = create<MenuState>(() => ({ open: false, target: null, resign: null }));
+export const useMenu = create<MenuState>(() => ({ open: false, target: null }));
 const close = () => useMenu.setState({ open: false });
 
 const clean = (path: string) => path.replace(/(.)\/$/, "$1");
@@ -56,7 +53,7 @@ const Bars = () => <span className="bars" aria-hidden="true"><i /><i /><i /></sp
 /** Меню раскрывается из левого верхнего угла поверх любой страницы телефона. */
 export function Menu() {
   const path = usePathname();
-  const { open, target, resign } = useMenu();
+  const { open, target } = useMenu();
   const current = target ?? sectionOf(path);
   // Новая страница готова: меню складывается уже над ней.
   useEffect(close, [path]);
@@ -76,16 +73,6 @@ export function Menu() {
           onPick={(href) => (clean(path) === href ? close() : useMenu.setState({ target: href }))}
           className="min-h-0 overscroll-contain px-4 [@media(height<28rem)]:overflow-y-auto [--row:clamp(3.25rem,(100dvh-15rem)/6,5rem)]"
         />
-        {resign && (
-          <div className="unfold mt-auto px-4 pt-3" style={{ "--i": 2 } as CSSProperties}>
-            <Resign
-              onResign={() => {
-                close();
-                resign();
-              }}
-            />
-          </div>
-        )}
       </div>
     </Overlay>
   );
@@ -119,22 +106,5 @@ export function Sections({ current, onPick, className = "", cascade = false }: {
         })}
       </ul>
     </nav>
-  );
-}
-
-/** «Сдаться» с подтверждением. */
-export function Resign({ onResign }: { onResign: () => void }) {
-  const [asking, setAsking] = useState(false);
-  if (!asking) {
-    return <button type="button" className="btn w-full" onClick={() => setAsking(true)}><Icon name="flag" /> Сдаться</button>;
-  }
-  return (
-    <div className="rounded-lg bg-ground p-3">
-      <p className="mb-2 font-semibold">Закончить партию и сдаться?</p>
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" className="btn bg-alarm text-[#2a0a05]" onClick={onResign}>Сдаться</button>
-        <button type="button" className="btn" onClick={() => setAsking(false)}>Отмена</button>
-      </div>
-    </div>
   );
 }

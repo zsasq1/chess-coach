@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { CLASS_LABEL, type MoveClass } from "@/lib/engine/classify";
 import { buildReport, type Side } from "@/lib/game/report";
 import type { SavedGame } from "@/lib/game/types";
-import { move, myTurn, resign } from "./helpers";
+import { move, myTurn, resign, settled } from "./helpers";
 import { openReport, sample } from "./report";
 
 const heading = (page: Page) => page.getByRole("heading", { name: "Отчёт о партии" });
@@ -114,6 +114,8 @@ test("график: точки внутри, ход под указателем,
   const { keys } = buildReport(game);
   await openReport(page, game);
   const graph = page.getByTestId("graph");
+  await expect(graph).toBeVisible();
+  await settled(page);
   const dots = page.getByTestId("graph-dot");
   await expect(dots).toHaveCount(keys.length);
   const inside = () =>

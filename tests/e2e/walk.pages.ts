@@ -7,7 +7,6 @@ import { bubble, fen, move } from "./helpers";
 import { openReport, sample } from "./report";
 import { expectStage, PHONES } from "./stage";
 
-const STRIP = "[data-testid=moves]";
 const board = (page: Page) => page.getByTestId("board");
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const current = (page: Page) => page.getByRole("list", { name: "Ходы партии" }).locator("[aria-current]");
@@ -15,7 +14,6 @@ const current = (page: Page) => page.getByRole("list", { name: "Ходы пар�
 const badge = (page: Page) => board(page).locator("svg[aria-label]");
 const arrows = (page: Page) => page.getByTestId("arrows").locator("path");
 const at = (page: Page, position: string) => expect(board(page)).toHaveAttribute("data-fen", position);
-const stage = (page: Page, control: number, state: string) => expectStage(page, control, state, false, STRIP);
 
 async function press(page: Page, key: string, times: number): Promise<void> {
   for (let i = 0; i < times; i++) await page.keyboard.press(key);
@@ -43,14 +41,14 @@ test.describe("телефон: размеры", () => {
       await at(page, long.moves[0].fen);
       await button(page, "Предыдущий ход").click();
       await at(page, DEFAULT_POSITION);
-      const place = await stage(page, control, "начало");
+      const place = await expectStage(page, control, "начало");
       expect(place[2], "доска во всю ширину").toBe(width);
       const report = buildReport(long);
       for (const [index, record] of long.moves.entries()) {
         await page.keyboard.press("ArrowRight");
         await at(page, record.fen);
         await expect(bubble(page).getByRole("heading")).toHaveText(stepOf(long, report, index).title.replaceAll(" —", "\u00a0—"));
-        expect(await stage(page, control, `ход ${index}`)).toEqual(place);
+        expect(await expectStage(page, control, `ход ${index}`)).toEqual(place);
       }
       await expect(button(page, "Следующий ход")).toBeDisabled();
       // Текущий ход доехал до середины ленты.
@@ -71,21 +69,21 @@ test.describe("телефон: размеры", () => {
       await at(page, long.moves[0].fen);
       await press(page, "ArrowRight", SLIP);
       await at(page, long.moves[SLIP].fen);
-      const place = await stage(page, control, "длинная реплика");
+      const place = await expectStage(page, control, "длинная реплика");
       if (height > 800) expect(await bubble(page).evaluate((node) => node.scrollHeight - node.clientHeight), "видна целиком").toBeLessThanOrEqual(1);
       await button(page, "Лучший").click();
-      expect(await stage(page, control, "вариант считается")).toEqual(place);
+      expect(await expectStage(page, control, "вариант считается")).toEqual(place);
       await expect(button(page, "Повторить")).toBeVisible();
-      expect(await stage(page, control, "вариант")).toEqual(place);
+      expect(await expectStage(page, control, "вариант")).toEqual(place);
       await button(page, "К партии").click();
       await button(page, "Ещё раз").click();
-      expect(await stage(page, control, "ещё раз")).toEqual(place);
+      expect(await expectStage(page, control, "ещё раз")).toEqual(place);
       await button(page, "Анализ").click();
       await expect(page.getByRole("button", { name: /^Сделать ход/ })).toHaveCount(3);
-      expect(await stage(page, control, "анализ"), "доска там же, где в разборе").toEqual(place);
+      expect(await expectStage(page, control, "анализ"), "доска там же, где в разборе").toEqual(place);
       await page.getByRole("button", { name: /^Сделать ход/ }).first().click();
       await expect(page.getByRole("list", { name: "Мои ходы" })).toBeVisible();
-      expect(await stage(page, control, "анализ, свой ход")).toEqual(place);
+      expect(await expectStage(page, control, "анализ, свой ход")).toEqual(place);
     });
   }
 });

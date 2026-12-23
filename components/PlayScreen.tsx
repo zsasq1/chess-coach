@@ -2,7 +2,7 @@
 
 import { DEFAULT_POSITION } from "chess.js";
 import Link from "next/link";
-import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { parseUci } from "@/lib/chess/notation";
 import { lookAhead } from "@/lib/chess/premove";
 import { CLASS_LABEL } from "@/lib/engine/classify";
@@ -10,6 +10,7 @@ import { useSettings } from "@/lib/game/settings";
 import { planFrom, useGame } from "@/lib/game/store";
 import { useData } from "@/lib/useData";
 import { unlockVoice } from "@/lib/voice";
+import { Captured } from "./Captured";
 import { CoachBubble } from "./CoachBubble";
 import { CoachFace, preloadFaces } from "./CoachFace";
 import { AskForm, Conversation, UNSURE_NOTE } from "./Conversation";
@@ -18,17 +19,16 @@ import { EvalBar } from "./EvalBar";
 import { SettingsButton, SettingsSheet } from "./GameSettings";
 import { Icon } from "./icons";
 import { LazyBoard } from "./LazyBoard";
-import { Resign, useMenu } from "./Menu";
 import { MoveList } from "./MoveList";
 import { Overlay } from "./Overlay";
 import { TopBar } from "./Page";
 import { PieceImage } from "./PieceImage";
+import { StepButton, Tool } from "./review/Stage";
 import { SetupPanel } from "./SetupPanel";
 
 const POINTS = { win: 1, draw: 0.5, loss: 0 } as const;
-/** Кнопки под доской на телефоне: подпись всегда в одну строку. Квадратные — той же высоты. */
-const BIG = "btn btn-big gap-1.5 px-1.5 whitespace-nowrap max-[24rem]:text-base";
-const SQUARE = "btn btn-big w-[var(--control)] shrink-0 p-0";
+/** Большие кнопки под доской на телефоне: подпись всегда в одну строку. */
+const BIG = "btn btn-big flex-1 px-1.5 whitespace-nowrap max-[24rem]:text-base";
 
 export function PlayScreen() {
   const game = useGame();
@@ -39,7 +39,7 @@ export function PlayScreen() {
   const [tuning, setTuning] = useState({ open: false, opener: "" });
   const tune = useCallback((opener: string) => setTuning({ open: true, opener }), []);
   const settingsSheet = <SettingsSheet open={tuning.open} opener={tuning.opener} onClose={() => setTuning((now) => ({ ...now, open: false }))} />;
-  const { init, resign } = game;
+  const { init, startFen, moves } = game;
   const { data: series } = useData<{ player: number; coach: number }>(`/api/games?score=1&except=${game.id}`);
 
   useEffect(() => {
@@ -58,18 +58,15 @@ export function PlayScreen() {
 
   const setup = game.phase === "setup" || game.phase === "loading";
   const over = game.phase === "over";
-  const playing = !setup && !over;
-  // На телефоне «Сдаться» стоит в меню.
-  useEffect(() => {
-    useMenu.setState({ resign: playing ? resign : null });
-    return () => useMenu.setState({ resign: null });
-  }, [playing, resign]);
+  // Партия, в которой нажали «Сдаться» и ещё не подтвердили.
+  const [resigning, setResigning] = useState<string | null>(null);
 
   const last = game.moves.length - 1;
   // Просмотр прошлых ходов: null — показываем текущую позицию, -1 — начальную.
   const index = view !== null && view < last ? view : last;
   const live = index === last;
   const move = game.moves[index];
+  const fens = useMemo(() => [startFen, ...moves.slice(0, index + 1).map(({ fen }) => fen)], [startFen, moves, index]);
   // Ходы заранее и ход, который ждёт подтверждения, уже видны на доске.
   const planned = live ? game.planned : [];
   const pending = game.phase === "player" && planned.length > 0;
@@ -97,10 +94,6 @@ export function PlayScreen() {
     unlockVoice();
     void game.ask(text);
   };
-  const moveList = (
-    <MoveList moves={game.moves} startFen={game.startFen} current={index} badges={settings.badges && "player"} onSelect={go} />
-  );
-
   // Пока тренер думает, лицо не меняется: об этом говорят точки в облачке.
   const mood = lastCoach?.mood ?? "calm";
 
@@ -153,6 +146,26 @@ export function PlayScreen() {
   // На телефоне рядом с именем тренера длинная надпись не поместится.
   const shortStatus = !live ? "Просмотр" : over ? "Конец партии" : status;
 
+  /** Телефон: большие кнопки, когда нужно выбрать. Иначе null, и под доской стоят обычные три. */
+  const choice = game.problem ? (
+    <button type="button" className={`${BIG} btn-go`} onClick={game.recover}>Продолжить</button>
+  ) : over ? (
+    <Fragment key="over">
+      <button type="button" className={BIG} onClick={game.leave}>Новая партия</button>
+      <Link href={`/review?id=${game.id}`} className={`${BIG} btn-go`}>Разобрать партию</Link>
+    </Fragment>
+  ) : resigning === game.id ? (
+    <Fragment key="resign">
+      <button type="button" className={BIG} onClick={() => setResigning(null)}>Играть дальше</button>
+      <button type="button" className={`${BIG} bg-alarm text-[#2a0a05]`} onClick={game.resign}>Сдаться</button>
+    </Fragment>
+  ) : pending ? (
+    <Fragment key="confirm">
+      <button type="button" className={BIG} onClick={game.forget}>Отменить</button>
+      <button type="button" className={`${BIG} btn-go`} onClick={game.confirm}>Подтвердить</button>
+    </Fragment>
+  ) : null;
+
   return (
     <div
       className="mx-auto grid h-[max(var(--screen),34rem)] max-w-[84rem] grid-cols-1 wide:h-[var(--screen)] wide:grid-cols-[minmax(0,1fr)_minmax(20rem,25rem)] wide:gap-6 wide:p-5"
@@ -161,12 +174,23 @@ export function PlayScreen() {
 
       <section aria-label="Доска" className="mx-auto flex min-h-0 w-full flex-col wide:max-w-[max(24rem,calc(var(--screen)-13rem))] wide:justify-center">
         <TopBar>
-          {/* Прокрученные ходы тают у кнопок, а не обрываются. */}
-          <div className="min-w-0 flex-1 text-[0.9375rem] [mask-image:linear-gradient(to_right,transparent,#000_0.75rem,#000_calc(100%-0.75rem),transparent)] [&_ol]:px-2 [&_p]:pl-3">{moveList}</div>
+          <p className="min-w-0 flex-1 truncate text-lg font-bold">{game.opening ?? "Мой тренер"}</p>
+          <button
+            type="button"
+            id="chat-button"
+            aria-label="Чат"
+            title="Спросить тренера"
+            aria-haspopup="dialog"
+            aria-expanded={chatting}
+            className="grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:text-ink"
+            onClick={() => setChatting(true)}
+          >
+            <Icon name="chat" />
+          </button>
           <SettingsButton id="settings-top" className="-ml-1" onClick={tune} />
         </TopBar>
         {/* На телефоне блоки делят свободное место поровну, на компьютере идут подряд. */}
-        <div className="stage min-h-0 flex-1 wide:contents">
+        <div className="stage min-h-0 flex-1 [--gap:0.625rem] wide:contents">
           {/* Высота постоянная: обычные пять строк видны сразу, длинная реплика прокручивается внутри облачка. */}
           <div className="stage-coach flex flex-col justify-end wide:h-32 wide:shrink-0">
             <div className="flex min-h-0 gap-3.5 max-wide:flex-1 max-wide:px-4 wide:pt-1 wide:pb-1.5 tall:wide:pb-2.5">
@@ -272,54 +296,33 @@ export function PlayScreen() {
             </div>
           </div>
 
-          {/* Телефон: два ряда крупных кнопок. «Вернуть ход» всегда на одном месте, при ошибке становится зелёной. */}
-          <div className="cascade cascade-row grid grid-cols-2 gap-3 px-4 wide:hidden">
-            {game.problem ? (
-              <button type="button" className="btn btn-big btn-go col-span-2" onClick={game.recover}>Продолжить</button>
-            ) : !live ? (
-              <button type="button" className="btn btn-big col-span-2" onClick={() => setView(null)}>К текущей позиции</button>
-            ) : pending ? (
-              <>
-                <button type="button" className={BIG} onClick={game.forget}>Отменить</button>
-                <button type="button" className={`${BIG} btn-go`} onClick={game.confirm}>Подтвердить</button>
-              </>
-            ) : over ? (
-              <Fragment key="over">
-                <button type="button" className={BIG} onClick={game.leave}>Новая партия</button>
-                <Link href={`/review?id=${game.id}`} className={`${BIG} btn-go`}>Разобрать партию</Link>
+          {/* Телефон: съеденные фигуры, лента ходов и три кнопки. Высота строк постоянная, доска не двигается. */}
+          <Captured fens={fens} player={game.playerColor} className="flex px-4 wide:hidden [@media(height<44rem)]:hidden" />
+          {/* Нажимается полоса в 44 точки, а место занимает только видимая строка. */}
+          <div className="flex h-8 animate-appear items-center px-1 text-[1.0625rem] [--from-y:0] wide:hidden" data-testid="moves">
+            <StepButton to="back" disabled={index < 0} onClick={() => go(index - 1)} />
+            <div className="min-w-0 flex-1 text-center [mask-image:linear-gradient(to_right,transparent,#000_1.25rem,#000_calc(100%-1.25rem),transparent)] [&_li>span]:text-[1em]">
+              <MoveList moves={game.moves} startFen={game.startFen} current={index} keys={[]} badges={false} onSelect={go} />
+            </div>
+            <StepButton to="next" disabled={live} onClick={() => go(index + 1)} />
+          </div>
+          <div role="group" aria-label="Кнопки партии" className={`cascade cascade-row flex wide:hidden ${choice ? "gap-3 px-4" : "gap-1 px-2"}`}>
+            {choice ?? (
+              <Fragment key="tools">
+                {paused ? (
+                  <Tool big glyph="show" label="Играть дальше" onClick={game.playOn} />
+                ) : (
+                  <Tool big glyph="flag" label="Сдаться" onClick={() => setResigning(game.id)} />
+                )}
+                <Tool big glyph="hint" label={hintLabel} disabled={!paused && !yourTurn} onClick={() => void game.hint()} />
+                {live ? (
+                  <Tool big glyph="undo" label="Отменить" go={paused} disabled={!judged || game.phase === "judging"} onClick={game.takeBack} />
+                ) : (
+                  <Tool big glyph="last" label="К партии" go onClick={() => setView(null)} />
+                )}
               </Fragment>
-            ) : (
-              <>
-                <button type="button" className={BIG} disabled={game.phase !== "player" && !paused} onClick={() => void game.hint()}>
-                  <Icon name="hint" /> {hintLabel}
-                </button>
-                <button
-                  type="button"
-                  className={`${BIG} ${paused ? "btn-go" : ""}`}
-                  disabled={!judged || game.phase === "judging"}
-                  onClick={game.takeBack}
-                >
-                  <Icon name="undo" /> Вернуть ход
-                </button>
-              </>
             )}
           </div>
-          <nav aria-label="Кнопки партии" className="cascade cascade-row flex gap-3 px-4 [--after:2] wide:hidden">
-            <button
-              type="button"
-              id="chat-button"
-              aria-label="Чат"
-              aria-haspopup="dialog"
-              aria-expanded={chatting}
-              className={paused ? SQUARE : "field flex h-[var(--control)] min-w-0 flex-1 items-center gap-2.5 rounded-2xl px-4 text-[1.0625rem] text-muted"}
-              onClick={() => setChatting(true)}
-            >
-              <Icon name="chat" /> {!paused && <span className="truncate">Спроси тренера…</span>}
-            </button>
-            {paused && <button type="button" className={`${BIG} min-w-0 flex-1`} onClick={game.playOn}>Играть дальше</button>}
-            <Step icon="back" label="Назад" disabled={index < 0} onClick={() => go(index - 1)} />
-            <Step icon="next" label="Вперёд" disabled={live} onClick={() => go(index + 1)} />
-          </nav>
         </div>
 
         {/* Компьютер: один ряд под доской. */}
@@ -377,7 +380,9 @@ export function PlayScreen() {
           <h2 className="min-w-0 flex-1 truncate font-semibold">{game.opening ?? (game.startFen === DEFAULT_POSITION ? "Ходы" : "Игра с позиции")}</h2>
           <SettingsButton id="settings-side" className="-mr-2.5" onClick={tune} />
         </div>
-        <div className="min-h-0 flex-1">{moveList}</div>
+        <div className="min-h-0 flex-1">
+          <MoveList moves={game.moves} startFen={game.startFen} current={index} badges={settings.badges && "player"} onSelect={go} />
+        </div>
         <div className="grid grid-cols-2 gap-2">
           <button type="button" className="btn" disabled={index < 0} onClick={() => go(index - 1)}><Icon name="back" /> Назад</button>
           <button type="button" className="btn" disabled={live} onClick={() => go(index + 1)}>Вперёд <Icon name="next" /></button>
@@ -421,11 +426,20 @@ function Avatar({ score, className, children }: { score: ReactNode; className: s
   );
 }
 
-/** На ход назад или вперёд. */
-function Step({ icon, label, disabled, onClick }: { icon: "back" | "next"; label: string; disabled: boolean; onClick: () => void }) {
+
+/** Компьютер: «Сдаться» с подтверждением. */
+function Resign({ onResign }: { onResign: () => void }) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) {
+    return <button type="button" className="btn w-full" onClick={() => setAsking(true)}><Icon name="flag" /> Сдаться</button>;
+  }
   return (
-    <button type="button" className={SQUARE} aria-label={label} disabled={disabled} onClick={onClick}>
-      <Icon name={icon} />
-    </button>
+    <div className="rounded-lg bg-ground p-3">
+      <p className="mb-2 font-semibold">Закончить партию и сдаться?</p>
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" className="btn bg-alarm text-[#2a0a05]" onClick={onResign}>Сдаться</button>
+        <button type="button" className="btn" onClick={() => setAsking(false)}>Отмена</button>
+      </div>
+    </div>
   );
 }

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { Chess, DEFAULT_POSITION } from "chess.js";
-import { askCoach, bubble, face, fen, move, myTurn, resign } from "./helpers";
+import { askCoach, backButton, bubble, face, fen, move, myTurn, resign } from "./helpers";
 import { solve } from "./puzzles";
 import { expectStage, PHONES } from "./stage";
 
@@ -265,7 +265,6 @@ test("меню телефона: открывается, закрывается 
     await expect(button).toHaveAttribute("aria-expanded", "true");
     await expect(menu.getByRole("link")).toHaveText(["Играть", "Задачи", "Уроки", "Дебюты", "Партии", "Настройки"]);
     await expect(menu.getByRole("link", { name: "Уроки" })).toHaveAttribute("aria-current", "page");
-    await expect(menu.getByRole("button", { name: "Сдаться" })).toHaveCount(0);
     expect(await menu.evaluate((node) => node.contains(document.activeElement))).toBe(true);
     // Крестик стоит ровно там же, где были три чёрточки.
     expect(await menu.getByRole("button", { name: "Закрыть" }).boundingBox()).toEqual(await button.boundingBox());
@@ -298,9 +297,9 @@ test("меню телефона: открывается, закрывается 
 });
 
 /** Незаконченная партия белыми после 1. e4 g6: ферзь на h5 попадёт под удар пешки. */
-async function seedGame(page: Page): Promise<void> {
+async function seedGame(page: Page, sans = ["e4", "g6"]): Promise<void> {
   const chess = new Chess();
-  const moves = ["e4", "g6"].map((san) => {
+  const moves = sans.map((san) => {
     const move = chess.move(san);
     const mine = move.color === "w";
     return { uci: move.from + move.to, san, fen: move.after, by: mine ? "player" : "coach", white: 0.5, score: "0.0", ...(mine && { cls: "book", loss: 0 }) };
@@ -336,11 +335,11 @@ for (const { width, height, control } of PHONES) {
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await steady("ответ в чате");
-    // Длинная реплика не закрывает кнопку меню.
-    await page.getByRole("button", { name: "Разделы" }).click();
-    await expect(page.getByRole("button", { name: "Сдаться" })).toBeInViewport({ ratio: 1 });
-    await page.getByRole("button", { name: "Закрыть" }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    // Случайное «Сдаться» партию не заканчивает.
+    await page.getByRole("button", { name: "Сдаться" }).click();
+    await steady("точно сдаться?");
+    await page.getByRole("button", { name: "Играть дальше" }).click();
+    await expect(page.getByRole("button", { name: "Подсказка" })).toBeEnabled();
 
     await seedGame(page);
     await page.reload();
@@ -355,10 +354,10 @@ for (const { width, height, control } of PHONES) {
     await expect(page.getByRole("button", { name: "Играть дальше" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Чат", exact: true })).toBeVisible();
     await steady("ферзь под ударом");
-    await page.getByRole("button", { name: "Назад" }).click();
+    await backButton(page).click();
     await expect(page.getByRole("button", { name: "Играть дальше" })).toHaveCount(0);
     await steady("просмотр ходов");
-    await page.getByRole("button", { name: "К текущей позиции" }).click();
+    await page.getByRole("button", { name: "К партии" }).click();
     await page.getByRole("button", { name: "Играть дальше" }).click();
     await myTurn(page);
     await expect(page.getByText("Твой ход", { exact: true }).filter({ visible: true })).toBeVisible();
@@ -371,6 +370,47 @@ for (const { width, height, control } of PHONES) {
   });
 }
 
+test("под доской: съеденные фигуры, лента ходов и «Сдаться» с подтверждением", async ({ page }) => {
+  await page.setViewportSize({ width: 402, height: 874 });
+  await page.goto("./");
+  await expect(page.getByRole("button", { name: "Начать партию" })).toBeVisible();
+  await seedGame(page, ["e4", "d5", "exd5", "Qxd5", "Nc3", "Qxg2", "Bxg2", "Bg4"]);
+  await page.reload();
+  await myTurn(page);
+  const won = page.getByTestId("won");
+  const lost = page.getByTestId("lost");
+  const current = page.getByTestId("moves").locator("[aria-current]");
+  await expect(won).toHaveText("Взято у тренера: пешка, ферзь, перевес +8");
+  await expect(lost).toHaveText("Потеряно: пешка, пешка");
+  expect((await won.boundingBox())!.x, "своя добыча слева").toBeLessThan(40);
+  await expect(current).toContainText("g4");
+
+  // При просмотре фигуры считаются на тот ход, который на доске.
+  await backButton(page).click();
+  await backButton(page).click();
+  await expect(current).toContainText("g2");
+  await expect(won).toHaveText("Взято у тренера: пешка");
+  await expect(lost).toHaveText("Потеряно: пешка, пешка, перевес +1");
+  await expect(page.getByRole("button", { name: "Подсказка" })).toBeDisabled();
+  await page.getByRole("button", { name: "К партии" }).click();
+  await expect(current).toContainText("g4");
+
+  // «Отменить» возвращает и ход, и фигуру.
+  await page.getByRole("button", { name: "Отменить" }).click();
+  await expect(won).toHaveText("Взято у тренера: пешка");
+
+  const give = page.getByRole("button", { name: "Сдаться" });
+  const first = (await give.boundingBox())!;
+  await give.click();
+  const second = (await give.boundingBox())!;
+  expect(second.x, "двойное нажатие не сдаёт партию").toBeGreaterThan(first.x + first.width);
+  await give.click();
+  await page.getByRole("button", { name: "Новая партия" }).click();
+  await page.getByRole("button", { name: "Начать партию" }).click();
+  await myTurn(page);
+  await expect(page.getByRole("button", { name: "Отменить" }), "в новой партии снова обычные кнопки").toBeDisabled();
+});
+
 test("с домашнего экрана iPhone: часы и вырез камеры ничего не закрывают", async ({ page, browserName }, info) => {
   test.skip(browserName !== "chromium" || info.project.name !== "desktop", "Края экрана умеет имитировать только Chrome");
   await page.setViewportSize({ width: 393, height: 852 });
@@ -379,9 +419,9 @@ test("с домашнего экрана iPhone: часы и вырез каме
   const button = page.getByRole("button", { name: "Разделы" });
   const menu = page.getByRole("dialog", { name: "Разделы" });
   /** Меню целиком между вырезом и домашней полоской, а размытый фон доходит до самых краёв. */
-  const checkMenu = async (path: string, last: string) => {
+  const checkMenu = async (path: string) => {
     await button.click();
-    for (const item of [menu.getByRole("button", { name: "Закрыть" }), ...(await menu.getByRole("link").all()), menu.getByRole(last === "Сдаться" ? "button" : "link", { name: last })]) {
+    for (const item of [menu.getByRole("button", { name: "Закрыть" }), ...(await menu.getByRole("link").all())]) {
       // Пункты ещё съезжаются на места, поэтому ждём.
       await expect.poll(async () => {
         const box = (await item.boundingBox())!;
@@ -401,15 +441,15 @@ test("с домашнего экрана iPhone: часы и вырез каме
     // Страницу короче экрана iOS 27 обрезает снизу, и кнопки партии повисают над пустой полосой.
     expect(await page.evaluate(() => document.documentElement.getBoundingClientRect().height), path).toBeGreaterThanOrEqual(852);
     if (path === "games/") expect(await page.evaluate(() => document.documentElement.scrollHeight), path).toBe(852);
-    await checkMenu(path, "Настройки");
+    await checkMenu(path);
   }
   await page.goto("./");
   await page.getByRole("button", { name: "Начать партию" }).click();
   await myTurn(page);
-  await checkMenu("партия", "Сдаться");
+  await checkMenu("партия");
   await expectStage(page, 56, "партия с домашнего экрана");
-  for (const name of ["Чат", "Назад", "Вперёд"]) {
-    const box = (await page.getByRole("navigation", { name: "Кнопки партии" }).getByRole("button", { name }).boundingBox())!;
+  for (const name of ["Сдаться", "Подсказка", "Отменить"]) {
+    const box = (await page.getByRole("group", { name: "Кнопки партии" }).getByRole("button", { name }).boundingBox())!;
     expect(box.y + box.height, name).toBeLessThanOrEqual(852 - 34);
   }
   // Клавиатура сдвигает верх чата за экран, поэтому последняя реплика стоит у самого поля ввода.

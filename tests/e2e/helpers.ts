@@ -29,33 +29,33 @@ export const settled = (page: Page) =>
 /** Лицо тренера: подпись видимого портрета. */
 export const face = (page: Page) => page.getByTestId("coach-face").filter({ visible: true }).first();
 
+/** На телефоне подписи короче. */
+export const undoButton = (page: Page) => page.getByRole("button", { name: /^(Вернуть ход|Отменить)$/ });
+export const backButton = (page: Page) => page.getByRole("button", { name: /^(Назад|Предыдущий ход)$/ });
+export const nextButton = (page: Page) => page.getByRole("button", { name: /^(Вперёд|Следующий ход)$/ });
+
 /** Ждём, пока снова наступит ход игрока. */
 export async function myTurn(page: Page, color: "w" | "b" = "w"): Promise<void> {
   await expect(page.getByTestId("board")).toHaveAttribute("data-fen", new RegExp(` ${color} `));
   await expect(page.getByRole("button", { name: "Подсказка" })).toBeEnabled();
 }
 
-/** На телефоне «Сдаться» лежит в меню разделов, а чат открывается строкой под доской. */
-async function openSheet(page: Page, name: "Разделы" | "Чат"): Promise<void> {
-  const button = page.getByRole("button", { name, exact: true });
-  if (await button.isVisible()) await button.click();
-}
-
 export async function resign(page: Page): Promise<void> {
-  await openSheet(page, "Разделы");
   await page.getByRole("button", { name: "Сдаться" }).click();
   await page.getByRole("button", { name: "Сдаться" }).click();
 }
 
 export async function askCoach(page: Page, question: string): Promise<void> {
-  await openSheet(page, "Чат");
+  // На телефоне чат открывается значком в шапке, на компьютере он всегда рядом с доской.
+  const chat = page.getByRole("button", { name: "Чат", exact: true });
+  if (await chat.isVisible()) await chat.click();
   await page.getByLabel("Вопрос тренеру").filter({ visible: true }).fill(question);
   await page.getByRole("button", { name: "Спросить" }).click();
 }
 
 export async function finishActiveGame(page: Page): Promise<void> {
   const start = page.getByRole("button", { name: "Начать партию" });
-  await expect(start.or(page.getByRole("button", { name: "Вернуть ход" })).first()).toBeVisible();
+  await expect(start.or(undoButton(page)).first()).toBeVisible();
   if (await start.isVisible()) return;
   await resign(page);
   await page.getByRole("button", { name: "Новая партия" }).click();
