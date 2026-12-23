@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useSettings } from "@/lib/game/settings";
 import {
@@ -9,6 +8,7 @@ import {
 } from "@/lib/game/levels";
 import type { Puzzle } from "@/lib/game/types";
 import { useData } from "@/lib/useData";
+import { openView } from "@/lib/view";
 import { CoachBubble } from "../CoachBubble";
 import { Icon } from "../icons";
 import { PieceImage } from "../PieceImage";
@@ -16,7 +16,6 @@ import { FILES_IMAGE, isPromoted, levelName, lookOf, rangeName, SquareFill } fro
 import { useLevels } from "./store";
 
 export function Ladder({ progress }: { progress: Progress }) {
-  const router = useRouter();
   const change = useLevels((state) => state.change);
   const [picked, setPicked] = useState<number | null>(null);
   const selected = picked ?? progress.level;
@@ -24,7 +23,7 @@ export function Ladder({ progress }: { progress: Progress }) {
   const testing = progress.test && progress.test.answers.length < TEST_LENGTH ? progress.test.answers.length : 0;
   function startTest() {
     if (!testing) change((p) => ({ ...p, test: null }));
-    router.push("/puzzles?view=test");
+    openView("?view=test");
   }
 
   return (
@@ -36,7 +35,7 @@ export function Ladder({ progress }: { progress: Progress }) {
             level={selected}
             onSolve={() => {
               change((p) => goTo(p, selected));
-              router.push("/puzzles?view=level");
+              openView("?view=level");
             }}
           />
         ) : (

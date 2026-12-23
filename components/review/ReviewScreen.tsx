@@ -13,8 +13,10 @@ import type { SkillProgress } from "@/lib/game/skills";
 import { useGame } from "@/lib/game/store";
 import type { SavedGame } from "@/lib/game/types";
 import { useData } from "@/lib/useData";
+import { openView, useViewTop } from "@/lib/view";
 import { SettingsSheet } from "../GameSettings";
 import { Loading, Problem } from "../Page";
+import { preloadBoard } from "../preloadBoard";
 import { Analysis } from "./Analysis";
 import { Grading } from "./Grading";
 import { Report } from "./Report";
@@ -27,6 +29,7 @@ const TITLE = "Отчёт о партии";
 export function ReviewScreen() {
   const id = useSearchParams().get("id") ?? "";
   const { data: game, error, reload } = useData<SavedGame>(`/api/games/${id || "not-found"}`);
+  useEffect(() => void preloadBoard(), []);
   if (error) return <Blank><Problem text={error} onRetry={reload} /></Blank>;
   if (!game) return <Blank><Loading /></Blank>;
   if (game.moves.length === 0) return <Blank><p>В этой партии нет ходов.</p></Blank>;
@@ -153,14 +156,15 @@ function Review({ game }: { game: SavedGame }) {
     (to: View) => {
       steps.current++;
       setMood("calm");
-      router.push(`/review?id=${game.id}${to === "report" ? "" : `&view=${to}`}`);
+      openView(`?id=${game.id}${to === "report" ? "" : `&view=${to}`}`);
     },
-    [router, game.id],
+    [game.id],
   );
+  useViewTop(view);
   const back = useCallback(() => {
-    if (steps.current > 0) router.back();
-    else router.replace(`/review?id=${game.id}`);
-  }, [router, game.id]);
+    if (steps.current > 0) window.history.back();
+    else window.history.replaceState(null, "", `?id=${game.id}`);
+  }, [game.id]);
   const openMove = useCallback(
     (to: number) => {
       setIndex(to);

@@ -52,15 +52,35 @@ export function exchangeGain(fen: string, target: Square, by: Color): number {
   return capture(by);
 }
 
+/**
+ * Может ли ходящая сторона забрать фигуру на поле `target`, не подставив своего короля.
+ * Через chess.moves() было бы в десятки раз дольше: он описывает каждый ход словами.
+ */
+function canCapture(chess: Chess, target: Square): boolean {
+  const side = chess.turn();
+  const victim = chess.get(target)!;
+  return chess.attackers(target, side).some((from) => {
+    const attacker = chess.get(from)!;
+    chess.remove(from);
+    chess.remove(target);
+    chess.put(attacker, target);
+    const king = chess.findPiece({ type: "k", color: side })[0];
+    const legal = !king || !chess.isAttacked(king, other(side));
+    chess.remove(target);
+    chess.put(victim, target);
+    chess.put(attacker, from);
+    return legal;
+  });
+}
+
 /** Фигуры стороны `color`, которые соперник может выгодно забрать. Самые ценные первыми. */
 export function hangingPieces(fen: string, color: Color): Hanging[] {
   const enemy = other(color);
   const enemyTurn = withTurn(fen, enemy);
   if (!enemyTurn) return [];
-  const capturable = new Set(enemyTurn.moves({ verbose: true }).filter((m) => m.captured).map((m) => m.to));
   const chess = new Chess(fen);
   return piecesOf(chess, color)
-    .filter((p) => p.type !== "k" && capturable.has(p.square))
+    .filter((p) => p.type !== "k" && canCapture(enemyTurn, p.square))
     .map((p) => ({
       ...p,
       gain: exchangeGain(fen, p.square, enemy),

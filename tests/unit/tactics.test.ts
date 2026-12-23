@@ -30,6 +30,11 @@ describe("висящие фигуры", () => {
     // Чёрный конь e7 связан ладьёй e1 и не может взять слона d5.
     expect(hangingPieces("4k3/4n3/8/3B4/8/8/8/4RK2 b - - 0 1", "w")).toEqual([]);
   });
+  it("под шахом соперник не заберёт фигуру, если это не спасает короля", () => {
+    expect(hangingPieces("4k3/8/8/r2B4/8/8/8/4RK2 b - - 0 1", "w")).toEqual([]);
+    expect(hangingPieces("4k3/8/8/r2B4/8/8/8/3R1K2 b - - 0 1", "w")).toEqual([]);
+    expect(hangingPieces("4k3/8/8/r2B4/8/8/8/5K2 b - - 0 1", "w").map((p) => p.square)).toEqual(["d5"]);
+  });
 });
 
 describe("мотивы хода", () => {

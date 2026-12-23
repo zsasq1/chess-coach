@@ -6,7 +6,7 @@ import { erase, read, write } from "./local/store";
  * Картинки загружаются только в браузер игрока: в проект и на сайт они не попадают.
  */
 const KEY = "look";
-const PIECES = ["w", "b"].flatMap((color) => ["P", "N", "B", "R", "Q", "K"].map((type) => color + type));
+export const PIECES = ["w", "b"].flatMap((color) => ["P", "N", "B", "R", "Q", "K"].map((type) => color + type));
 const BOARD_SIZE = 1200;
 
 export type Source = { repo: string; boards: string[]; sets: string[] };

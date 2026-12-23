@@ -109,6 +109,27 @@ test("компьютер: всё на одном экране", async ({ page, i
   expect(await look()).toEqual(place);
 });
 
+test("«Смотреть отчёт» открывает ходы сразу, без запросов в сеть", async ({ page, context }) => {
+  await openReport(page, sample("long"));
+  const watch = page.getByRole("button", { name: "Смотреть отчёт" });
+  await watch.waitFor();
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(() => scrollTo(0, 99999));
+  const place = await page.evaluate(() => scrollY);
+
+  await context.setOffline(true);
+  await watch.click();
+  await expect(page.getByTestId("moves")).toBeVisible({ timeout: 1500 });
+  await expect(page.getByTestId("board").locator("[data-piece]").first()).toBeVisible({ timeout: 1500 });
+  expect(await page.evaluate(() => scrollY), "новый экран начинается сверху").toBe(0);
+  await expect(page).toHaveURL(/view=moves$/);
+
+  await page.goBack();
+  await expect(watch).toBeVisible();
+  await expect.poll(() => page.evaluate(() => scrollY), { message: "отчёт открыт на том же месте" }).toBe(place);
+  await context.setOffline(false);
+});
+
 test("«Далее» проходит ключевые ходы и возвращает к отчёту", async ({ page }) => {
   const game = sample("win");
   const report = buildReport(game);

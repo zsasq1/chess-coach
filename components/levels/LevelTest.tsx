@@ -1,11 +1,11 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useState } from "react";
 import { loadPlacement, type LevelPuzzle } from "@/data/puzzles";
 import { answerTest, isTestDone, pickTest, placedLevel, RANKS, rankOf, score, goTo, stepOf, TEST_LENGTH, type Progress } from "@/lib/game/levels";
 import { useSettings } from "@/lib/game/settings";
+import { openView } from "@/lib/view";
 import { CoachBubble } from "../CoachBubble";
 import { Loading, PageBody, Problem } from "../Page";
 import { PuzzleBoard, puzzleTask } from "../PuzzleBoard";
@@ -51,7 +51,6 @@ export function LevelTest({ progress }: { progress: Progress }) {
 }
 
 function Placed({ progress, answers }: { progress: Progress; answers: boolean[] }) {
-  const router = useRouter();
   const change = useLevels((state) => state.change);
   const coachName = useSettings((state) => state.coachName);
   const level = placedLevel(answers);
@@ -79,7 +78,7 @@ function Placed({ progress, answers }: { progress: Progress; answers: boolean[] 
           className="btn btn-go btn-big flex-[1.4] wide:text-lg"
           onClick={() => {
             change((p) => goTo({ ...p, test: null }, level));
-            router.push("/puzzles?view=level");
+            openView("?view=level");
           }}
         >
           Решать

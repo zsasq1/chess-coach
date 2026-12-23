@@ -2,19 +2,23 @@
 
 import { useSearchParams } from "next/navigation";
 import { useEffect } from "react";
+import { useViewTop } from "@/lib/view";
 import { Ladder } from "./levels/Ladder";
 import { LevelRun } from "./levels/LevelRun";
 import { LevelTest } from "./levels/LevelTest";
 import { Mistakes } from "./levels/Mistakes";
 import { useLevels } from "./levels/store";
 import { Loading, PageBody, Problem } from "./Page";
+import { preloadBoard } from "./preloadBoard";
 
 /** Экраны раздела различаются адресом: работает жест «назад», и после перезагрузки остаёшься там же. */
 export function PuzzlesScreen() {
   const view = useSearchParams().get("view");
   const { progress, problem, load } = useLevels();
+  useViewTop(view);
   useEffect(() => {
     void load();
+    void preloadBoard();
   }, [load]);
 
   if (view === "mistakes") return <Mistakes />;
