@@ -7,6 +7,7 @@ import type { OpeningCourse, OpeningLine } from "@/data/openings";
 import { spokenMove, tryMove } from "@/lib/chess/notation";
 import { useSettings } from "@/lib/game/settings";
 import { useGame } from "@/lib/game/store";
+import { buzz } from "@/lib/haptics";
 import { unlockVoice } from "@/lib/voice";
 import { CoachBubble } from "./CoachBubble";
 import { Icon } from "./icons";
@@ -74,9 +75,12 @@ export function OpeningScreen({ course }: { course: OpeningCourse }) {
   // Ходы соперника делаются сами.
   useEffect(() => {
     if (!waiting) return;
-    const timer = setTimeout(() => setRun((r) => ({ ...r, step: r.step + 1 })), REPLY_MS);
+    const timer = setTimeout(() => {
+      buzz(moves[step]);
+      setRun((r) => ({ ...r, step: r.step + 1 }));
+    }, REPLY_MS);
     return () => clearTimeout(timer);
-  }, [waiting, step, lineId]);
+  }, [waiting, step, moves]);
 
   useEffect(() => {
     if (!wrong) return;
@@ -86,12 +90,15 @@ export function OpeningScreen({ course }: { course: OpeningCourse }) {
 
   function play(from: string, to: string, promotion?: string): boolean {
     if (next.from === from && next.to === to) {
+      buzz(next);
       go(step + 1);
       return true;
     }
     const move = tryMove(new Chess(fen), { from, to, promotion } as never);
-    if (move) setRun((r) => ({ ...r, wrong: move, missed: [...new Set([...r.missed, step])] }));
-    return Boolean(move);
+    if (!move) return false;
+    buzz(move);
+    setRun((r) => ({ ...r, wrong: move, missed: [...new Set([...r.missed, step])] }));
+    return true;
   }
 
   /** Вперёд. По памяти это подсказка: ход показан, значит его ещё не помнят. */

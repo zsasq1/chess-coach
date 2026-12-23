@@ -4,21 +4,12 @@ import { useState } from "react";
 import { api } from "@/lib/client";
 import type { AiStatus } from "@/lib/coach/ai";
 import { useSettings } from "@/lib/game/settings";
-import type { Settings } from "@/lib/game/types";
 import { asset, STATIC } from "@/lib/site";
 import { useData } from "@/lib/useData";
-import { speak } from "@/lib/voice";
+import { SettingsList } from "./GameSettings";
 import { LookPicker } from "./LookPicker";
 import { PageBody, Problem } from "./Page";
 import { VoicePicker } from "./VoicePicker";
-
-type Toggle = { key: keyof Settings & ("voice" | "evalBar" | "arrows" | "badges"); label: string; hint: string };
-const TOGGLES: Toggle[] = [
-  { key: "voice", label: "Голос тренера", hint: "Тренер произносит свои реплики вслух" },
-  { key: "evalBar", label: "Шкала оценки", hint: "Полоска показывает, у кого сейчас лучше" },
-  { key: "arrows", label: "Стрелки", hint: "Тренер рисует угрозы и идеи на доске" },
-  { key: "badges", label: "Значки ходов", hint: "Лучший, хороший, неточность, ошибка, зевок" },
-];
 
 export function SettingsScreen() {
   const settings = useSettings();
@@ -44,31 +35,10 @@ export function SettingsScreen() {
           />
         </label>
         <VoicePicker />
-        <div className="flex flex-col divide-y divide-line">
-          {TOGGLES.map(({ key, label, hint }) => (
-            <label key={key} className="flex cursor-pointer items-center justify-between gap-4 py-3">
-              <span>
-                <span className="block font-semibold">{label}</span>
-                <span className="block text-muted">{hint}</span>
-              </span>
-              <input
-                type="checkbox"
-                role="switch"
-                className="peer sr-only"
-                checked={settings[key]}
-                disabled={!settings.loaded}
-                onChange={(event) => {
-                  void settings.change({ [key]: event.target.checked });
-                  if (key === "voice" && event.target.checked) speak("Теперь я говорю вслух.");
-                }}
-              />
-              <span
-                aria-hidden="true"
-                className="relative h-7 w-12 shrink-0 rounded-full bg-raised transition-colors peer-checked:bg-go peer-focus-visible:outline-3 peer-focus-visible:outline-brass after:absolute after:top-1 after:left-1 after:size-5 after:rounded-full after:bg-paper after:transition-transform peer-checked:after:translate-x-5"
-              />
-            </label>
-          ))}
-        </div>
+        <section>
+          <h2 className="mb-1 text-xl font-bold">Партия и доска</h2>
+          <div className="-mx-4"><SettingsList /></div>
+        </section>
         <LookPicker />
         <section>
           <h2 className="mb-1 text-xl font-bold">Живой тренер</h2>

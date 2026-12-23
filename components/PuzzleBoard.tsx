@@ -1,6 +1,6 @@
 "use client";
 
-import { Chess, type Color } from "chess.js";
+import { Chess, type Color, type Move } from "chess.js";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { LessonPuzzle } from "@/data/lessons";
 import { THEMES } from "@/data/puzzles/themes";
@@ -10,6 +10,7 @@ import { moveMotifs } from "@/lib/chess/tactics";
 import type { Mood } from "@/lib/coach/emotions";
 import { moveNotes, type SquareArrow } from "@/lib/coach/facts";
 import { useSettings } from "@/lib/game/settings";
+import { buzz } from "@/lib/haptics";
 import { CoachBubble } from "./CoachBubble";
 import { Icon } from "./icons";
 import { LazyBoard } from "./LazyBoard";
@@ -101,18 +102,18 @@ function Trainer({
     return task.setup ? (turn === "w" ? "b" : "w") : turn;
   }, [task]);
 
-  const apply = useCallback((from: string, uci: string): string => {
+  const apply = useCallback((from: string, uci: string): Move => {
     const move = moveFromUci(from, uci)!;
     setFen(move.after);
     setLast(parseUci(uci));
-    return move.after;
+    return move;
   }, []);
 
   useEffect(() => {
     alive.current = true;
     const timer = task.setup
       ? setTimeout(() => {
-          apply(task.fen, task.setup!);
+          buzz(apply(task.fen, task.setup!));
           setStatus("solve");
         }, 700)
       : undefined;
@@ -135,7 +136,7 @@ function Trainer({
 
   async function advance(position: string, uci: string) {
     const notes = moveNotes(moveMotifs(position, uci)!);
-    const after = apply(position, uci);
+    const { after } = apply(position, uci);
     setHint(0);
     setMark({ square: parseUci(uci).to, cls: "best" });
     const reply = task.solution[step + 1];
@@ -146,7 +147,7 @@ function Trainer({
     setRemark({ verdict: "Верно!", good: true, text: [notes[0], "Продолжай."].filter(Boolean).join(" ") });
     await wait(600);
     if (!alive.current) return;
-    apply(after, reply);
+    buzz(apply(after, reply));
     setMark(null);
     setStep(step + 2);
     setStatus("solve");
@@ -156,6 +157,7 @@ function Trainer({
     if (status !== "solve") return false;
     const move = tryMove(new Chess(fen), { from, to, promotion } as never);
     if (!move) return false;
+    buzz(move);
     const uci = toUci(move);
     const right =
       uci === task.solution[step] || (step === 0 && task.accepted?.includes(uci)) || new Chess(move.after).isCheckmate();
@@ -211,6 +213,8 @@ function Trainer({
     }
   }
 
+  // Если решает конь или другая фигура, выбор остаётся: сам собой появился бы ферзь.
+  const underpromotes = [task.solution[step], ...(step === 0 ? (task.accepted ?? []) : [])].some((uci) => /^.{4}[nbr]$/.test(uci ?? ""));
   const arrows: SquareArrow[] = hint === 2 && best ? [{ from: best.from, to: best.to, kind: "hint" }] : [];
   const done = status === "done";
   const text = done && offer ? TEXT_SMALL : TEXT;
@@ -236,7 +240,8 @@ function Trainer({
             orientation={side}
             movable={status === "solve" ? side : null}
             onMove={play}
-            lastMove={last}
+            lastMove={last && { ...last, wrong: status === "wrong" }}
+            askPromotion={underpromotes}
             arrows={arrows}
             hintSquare={hint === 1 && best ? best.from : null}
             badge={badges ? mark : null}

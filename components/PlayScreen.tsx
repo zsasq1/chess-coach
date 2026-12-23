@@ -4,9 +4,10 @@ import { DEFAULT_POSITION } from "chess.js";
 import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { parseUci } from "@/lib/chess/notation";
+import { lookAhead } from "@/lib/chess/premove";
 import { CLASS_LABEL } from "@/lib/engine/classify";
 import { useSettings } from "@/lib/game/settings";
-import { useGame } from "@/lib/game/store";
+import { planFrom, useGame } from "@/lib/game/store";
 import { useData } from "@/lib/useData";
 import { unlockVoice } from "@/lib/voice";
 import { CoachBubble } from "./CoachBubble";
@@ -14,6 +15,7 @@ import { CoachFace, preloadFaces } from "./CoachFace";
 import { AskForm, Conversation, UNSURE_NOTE } from "./Conversation";
 import { classColor, MoveBadge } from "./MoveBadge";
 import { EvalBar } from "./EvalBar";
+import { SettingsButton, SettingsSheet } from "./GameSettings";
 import { Icon } from "./icons";
 import { LazyBoard } from "./LazyBoard";
 import { Resign, useMenu } from "./Menu";
@@ -34,6 +36,9 @@ export function PlayScreen() {
   const [view, setView] = useState<number | null>(null);
   const [chatting, setChatting] = useState(false);
   const closeChat = useCallback(() => setChatting(false), []);
+  const [tuning, setTuning] = useState({ open: false, opener: "" });
+  const tune = useCallback((opener: string) => setTuning({ open: true, opener }), []);
+  const settingsSheet = <SettingsSheet open={tuning.open} opener={tuning.opener} onClose={() => setTuning((now) => ({ ...now, open: false }))} />;
   const { init, resign } = game;
   const { data: series } = useData<{ player: number; coach: number }>(`/api/games?score=1&except=${game.id}`);
 
@@ -65,13 +70,16 @@ export function PlayScreen() {
   const index = view !== null && view < last ? view : last;
   const live = index === last;
   const move = game.moves[index];
-  const fen = move?.fen ?? game.startFen;
+  // Ходы заранее и ход, который ждёт подтверждения, уже видны на доске.
+  const planned = live ? game.planned : [];
+  const pending = game.phase === "player" && planned.length > 0;
+  const fen = planned.length ? lookAhead(move?.fen ?? game.startFen, planned) : (move?.fen ?? game.startFen);
   const lastCoach = game.chat.findLast((m) => m.from === "coach");
   const lastMessage = game.chat.at(-1);
   const question = game.answering || lastMessage?.from === "coach" ? game.chat.findLast((m) => m.from === "player") : null;
   const questionIsFresh = question && (game.answering || game.chat.at(-2) === question);
   const judged = game.moves.findLast((m) => m.by === "player");
-  const waiting = game.typing || (game.answering && !(lastMessage?.from === "coach" && lastMessage.text)) || (game.phase === "judging" && !game.answering);
+  const waiting = (game.typing && !game.answering) || (game.answering && !(lastMessage?.from === "coach" && lastMessage.text));
 
   const answered = live && move?.by === "coach" ? game.moves[index - 1] : null;
   // Если тренер побил фигуру на этом поле, значок оказался бы на его фигуре.
@@ -100,11 +108,18 @@ export function PlayScreen() {
     return (
       <div className="mx-auto max-w-[78rem] wide:grid wide:h-[var(--screen)] wide:grid-cols-[minmax(0,1fr)_minmax(21rem,26rem)] wide:gap-5 wide:p-5">
         <h1 className="sr-only">Партия с тренером</h1>
-        <TopBar><p className="text-lg font-bold">Мой тренер</p></TopBar>
+        <TopBar>
+          <p className="flex-1 text-lg font-bold">Мой тренер</p>
+          <SettingsButton id="settings-top" onClick={tune} />
+        </TopBar>
         <div className="hidden w-full max-w-[calc(var(--screen)-2.5rem)] place-self-center wide:block">
           <LazyBoard id="play" fen={game.startFen} orientation="w" movable={null} />
         </div>
         <section aria-label="Тренер" className="flex min-h-[calc(var(--screen)-var(--topbar))] flex-col px-4 wide:min-h-0 wide:gap-4 wide:rounded-xl wide:bg-panel wide:p-5">
+          <div className="-my-1.5 hidden items-center justify-between wide:flex">
+            <h2 className="text-lg font-bold">Новая партия</h2>
+            <SettingsButton id="settings-side" className="-mr-2.5" onClick={tune} />
+          </div>
           {game.phase === "loading" ? (
             <div className="max-wide:pt-3"><CoachBubble mood="calm" name={settings.coachName} typing /></div>
           ) : (
@@ -112,24 +127,29 @@ export function PlayScreen() {
           )}
           {game.saveProblem && <p role="status" className="text-sm text-brass max-wide:order-first max-wide:pt-2">{game.saveProblem}</p>}
         </section>
+        {settingsSheet}
       </div>
     );
   }
 
   const paused = live && game.phase === "mistake";
-  const yourTurn = live && game.phase === "player";
+  const yourTurn = live && game.phase === "player" && !pending;
+  // Пока тренер думает, можно ходить заранее.
+  const ahead = live && settings.premove !== "off" && (game.phase === "judging" || game.phase === "coach");
   const hintLabel = game.hintStep === 0 ? "Подсказка" : game.hintStep === 1 ? "Какая фигура?" : "Показать ход";
   const status = !live
     ? "Просмотр ходов"
-    : game.phase === "player"
-      ? "Твой ход"
-      : game.phase === "mistake"
-        ? "Пауза"
-        : over
-          ? "Партия окончена"
-          : game.phase === "coach"
-            ? "Ходит тренер"
-            : "Смотрим ход";
+    : pending
+      ? "Подтверди ход"
+      : game.phase === "player"
+        ? "Твой ход"
+        : game.phase === "mistake"
+          ? "Пауза"
+          : over
+            ? "Партия окончена"
+            : game.phase === "coach"
+              ? "Ходит тренер"
+              : "Смотрим ход";
   // На телефоне рядом с именем тренера длинная надпись не поместится.
   const shortStatus = !live ? "Просмотр" : over ? "Конец партии" : status;
 
@@ -141,8 +161,9 @@ export function PlayScreen() {
 
       <section aria-label="Доска" className="mx-auto flex min-h-0 w-full flex-col wide:max-w-[max(24rem,calc(var(--screen)-13rem))] wide:justify-center">
         <TopBar>
-          {/* Прокрученные ходы тают у кнопки меню, а не обрываются. */}
-          <div className="-mr-2 min-w-0 flex-1 text-[0.9375rem] [mask-image:linear-gradient(to_right,transparent,#000_0.75rem)] [&_ol]:pr-4 [&_ol]:pl-2 [&_p]:pl-3">{moveList}</div>
+          {/* Прокрученные ходы тают у кнопок, а не обрываются. */}
+          <div className="min-w-0 flex-1 text-[0.9375rem] [mask-image:linear-gradient(to_right,transparent,#000_0.75rem,#000_calc(100%-0.75rem),transparent)] [&_ol]:px-2 [&_p]:pl-3">{moveList}</div>
+          <SettingsButton id="settings-top" className="-ml-1" onClick={tune} />
         </TopBar>
         {/* На телефоне блоки делят свободное место поровну, на компьютере идут подряд. */}
         <div className="stage min-h-0 flex-1 wide:contents">
@@ -163,7 +184,7 @@ export function PlayScreen() {
               <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                 <div className="flex h-5 shrink-0 items-center gap-1.5 tall:h-6 wide:h-7!">
                   <span className="truncate font-bold">{settings.coachName}</span>
-                  <span className="text-muted tabular-nums max-wide:text-sm">({game.level})</span>
+                  {(over || !settings.hideLevel) && <span className="text-muted tabular-nums max-wide:text-sm">({game.level})</span>}
                   <p aria-live="polite" className={`ml-auto shrink-0 text-sm wide:hidden ${yourTurn ? "font-semibold" : "text-muted"}`}>{shortStatus}</p>
                   <button
                     type="button"
@@ -236,15 +257,17 @@ export function PlayScreen() {
                 id="play"
                 fen={fen}
                 orientation={game.playerColor}
-                movable={yourTurn ? game.playerColor : null}
+                movable={yourTurn || ahead ? game.playerColor : null}
+                premove={ahead ? { from: planFrom(game), onCancel: game.forget } : null}
+                planned={planned.slice(pending ? 1 : 0).flatMap(({ from, to }) => [from, to])}
                 onMove={(from, to, promotion) => {
                   setView(null);
                   return game.play(from, to, promotion);
                 }}
-                lastMove={move ? parseUci(move.uci) : null}
-                arrows={live && settings.arrows ? game.arrows : live ? game.arrows.filter((a) => a.kind === "hint") : []}
-                hintSquare={live ? game.hintSquare : null}
-                badge={settings.badges && badgeMove?.cls && badgeMove.fen ? { square: badgeMove.uci.slice(2, 4), cls: badgeMove.cls } : null}
+                lastMove={pending ? planned[0] : move ? parseUci(move.uci) : null}
+                arrows={live && !planned.length ? game.arrows.filter(({ kind }) => settings.arrows || kind === "hint") : []}
+                hintSquare={live && !planned.length ? game.hintSquare : null}
+                badge={settings.badges && badgeMove?.cls && !planned.length ? { square: badgeMove.uci.slice(2, 4), cls: badgeMove.cls } : null}
               />
             </div>
           </div>
@@ -255,6 +278,11 @@ export function PlayScreen() {
               <button type="button" className="btn btn-big btn-go col-span-2" onClick={game.recover}>Продолжить</button>
             ) : !live ? (
               <button type="button" className="btn btn-big col-span-2" onClick={() => setView(null)}>К текущей позиции</button>
+            ) : pending ? (
+              <>
+                <button type="button" className={BIG} onClick={game.forget}>Отменить</button>
+                <button type="button" className={`${BIG} btn-go`} onClick={game.confirm}>Подтвердить</button>
+              </>
             ) : over ? (
               <>
                 <button type="button" className={BIG} onClick={game.leave}>Новая партия</button>
@@ -315,6 +343,11 @@ export function PlayScreen() {
               </div>
               {!live ? (
                 <button type="button" className="btn px-3" onClick={() => setView(null)}>К текущей позиции</button>
+              ) : pending ? (
+                <>
+                  <button type="button" className="btn min-h-13 px-5" onClick={game.forget}>Отменить</button>
+                  <button type="button" className="btn btn-go min-h-13 px-8" onClick={game.confirm}>Подтвердить</button>
+                </>
               ) : over ? (
                 <>
                   <button type="button" className="btn px-3" onClick={game.leave}>Новая партия</button>
@@ -340,7 +373,10 @@ export function PlayScreen() {
 
       {/* На компьютере ходы и разговор стоят рядом с доской. */}
       <aside aria-label="Ходы и разговор" className="hidden min-h-0 flex-col gap-3 rounded-xl bg-panel p-4 wide:flex">
-        <h2 className="truncate font-semibold">{game.opening ?? (game.startFen === DEFAULT_POSITION ? "Ходы" : "Игра с позиции")}</h2>
+        <div className="-my-2 flex items-center">
+          <h2 className="min-w-0 flex-1 truncate font-semibold">{game.opening ?? (game.startFen === DEFAULT_POSITION ? "Ходы" : "Игра с позиции")}</h2>
+          <SettingsButton id="settings-side" className="-mr-2.5" onClick={tune} />
+        </div>
         <div className="min-h-0 flex-1">{moveList}</div>
         <div className="grid grid-cols-2 gap-2">
           <button type="button" className="btn" disabled={index < 0} onClick={() => go(index - 1)}><Icon name="back" /> Назад</button>
@@ -364,6 +400,7 @@ export function PlayScreen() {
           <AskForm onAsk={ask} busy={game.answering} placeholder="Спроси: почему не конь f3?" />
         </div>
       </Overlay>
+      {settingsSheet}
     </div>
   );
 }
