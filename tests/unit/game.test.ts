@@ -51,6 +51,33 @@ it("превращение возвращает пешку, фигуру мож�
   expect((await playAndTakeBack(start, "a7", "a8", "r")).startsWith("R7/")).toBe(true);
 });
 
+it("после возврата хода тренер не говорит о том, чего на доске уже нет", async () => {
+  game().start({ color: "w", level: 700 });
+  const answered = () => vi.waitFor(() => expect(game().chat.at(-1)!.text).toContain("Мой ответ"), { timeout: 15_000, interval: 20 });
+  game().play("e2", "e4");
+  await answered();
+  expect(game().chat.at(-1)!.cls).toBe("book");
+  game().takeBack();
+  expect(game().moves).toEqual([]);
+  expect(game().chat.at(-1)!.text).toBe("Ход вернули. Попробуй другую идею.");
+  expect(game().chat.at(-1)!.cls).toBeUndefined();
+
+  // После зевка остаётся причина, но без оценки другого хода.
+  game().start({ color: "w", level: 700, startFen: "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2" });
+  game().play("f1", "a6");
+  await vi.waitFor(() => expect(game().chat.at(-1)!.cls).toBe("blunder"), { timeout: 15_000, interval: 20 });
+  game().takeBack();
+  expect(game().chat.at(-1)!.text).toMatch(/^Ход вернули, .*«слон a6»\. Слон a6 попадает под бой/);
+  expect(game().chat.at(-1)!.cls).toBeUndefined();
+
+  // Подсказка вместо возврата: говорит только подсказка.
+  game().play("f1", "a6");
+  await vi.waitFor(() => expect(game().chat.at(-1)!.cls).toBe("blunder"), { timeout: 15_000, interval: 20 });
+  const said = game().chat.length;
+  await game().hint();
+  expect(game().chat.length).toBe(said + 1);
+});
+
 async function faceAfter(startFen: string, from: string, to: string): Promise<string | undefined> {
   game().start({ color: "w", level: 700, startFen });
   const greeting = game().chat.length;

@@ -18,7 +18,7 @@ import {
 } from "../coach/facts";
 import { buildHints, type Hint } from "../coach/hints";
 import { analyseArgs, type ChatEvent, type ChatRequest } from "../coach/schema";
-import { outcomeComment, templateComment, type GameOutcome } from "../coach/templates";
+import { outcomeComment, takeBackComment, templateComment, type GameOutcome } from "../coach/templates";
 import { mentions, normalizeText, possibleMentions } from "../coach/validate";
 import { getEngine, resetEngine } from "../engine/browser";
 import { isBad } from "../engine/classify";
@@ -164,7 +164,7 @@ export const useGame = create<GameState>((set, get) => {
       if (!(error instanceof ApiError) && !(error instanceof DOMException)) console.error(error);
     }
     if (signal.aborted) return;
-    say(text ?? templateComment(facts), { mood: seldom(mood, recentMoods()), arrows });
+    say(text ?? templateComment(facts), { mood: seldom(mood, recentMoods()), cls: facts.player?.cls, arrows });
     save();
   }
 
@@ -334,6 +334,19 @@ export const useGame = create<GameState>((set, get) => {
     guard(signal, think(chess.fen()).then(() => undefined));
   }
 
+  /** Убирает последний ход ученика и ответ тренера. Возвращает убранный ход. */
+  function undo(): MoveRecord | null {
+    const { moves, phase } = get();
+    if (phase === "over" || phase === "setup" || phase === "loading") return null;
+    const index = moves.findLastIndex((move) => move.by === "player");
+    if (index === -1) return null;
+    stopSpeaking();
+    set({ moves: moves.slice(0, index), opening: null, arrows: [], hintSquare: null, hintStep: 0 });
+    void updateOpening();
+    carryOn();
+    return moves[index];
+  }
+
   /** Проверяет ход для чата и описывает результат словами. */
   async function analyseForChat(raw: string, fens: string[]): Promise<{ result: string; fens: string[] }> {
     const { fen, previousFen } = { fen: currentFen(get()), previousFen: beforeLastMove(get()) };
@@ -449,13 +462,10 @@ export const useGame = create<GameState>((set, get) => {
     },
 
     takeBack() {
-      const { moves, phase } = get();
-      if (phase === "over" || phase === "setup" || phase === "loading") return;
-      const index = moves.findLastIndex((move) => move.by === "player");
-      if (index === -1) return;
-      stopSpeaking();
-      set({ moves: moves.slice(0, index), arrows: [], hintSquare: null, hintStep: 0 });
-      carryOn();
+      const move = undo();
+      if (!move) return;
+      const spoken = spokenMove(moveFromUci(currentFen(get()), move.uci)!);
+      say(takeBackComment(move.cls && isBad(move.cls) ? { move: spoken, note: move.notes?.[0] } : null));
       save();
     },
 
@@ -468,7 +478,7 @@ export const useGame = create<GameState>((set, get) => {
     },
 
     async hint() {
-      if (get().phase === "mistake") get().takeBack();
+      if (get().phase === "mistake") undo();
       if (get().phase !== "player") return;
       const fen = currentFen(get());
       const signal = turn.signal;

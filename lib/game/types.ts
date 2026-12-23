@@ -25,6 +25,8 @@ export type ChatMessage = {
   from: "coach" | "player";
   text: string;
   mood?: Mood;
+  /** Оценка хода, о котором эта реплика. */
+  cls?: MoveClass;
   arrows?: SquareArrow[];
   /** Ответ не прошёл проверку: стоит посмотреть на доску самому. */
   unsure?: boolean;

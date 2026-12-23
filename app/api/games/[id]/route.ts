@@ -4,6 +4,7 @@ import { HttpError, readJson, route } from "@/lib/api";
 import { MOODS } from "@/lib/coach/emotions";
 import { reviewSummary } from "@/lib/coach/schema";
 import { getDb, schema } from "@/lib/db";
+import { CLASS_LABEL, type MoveClass } from "@/lib/engine/classify";
 
 const { games } = schema;
 type Context = { params: Promise<{ id: string }> };
@@ -37,6 +38,7 @@ const gameSchema = z.object({
         from: z.enum(["coach", "player"]),
         text: z.string().max(4000),
         mood: z.enum(MOODS).optional(),
+        cls: z.enum(Object.keys(CLASS_LABEL) as MoveClass[]).optional(),
         arrows: z.array(arrow).max(4).optional(),
         unsure: z.boolean().optional(),
       }),

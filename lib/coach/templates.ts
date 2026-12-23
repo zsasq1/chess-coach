@@ -38,6 +38,13 @@ export function templateComment(facts: TurnFacts): string {
   return parts.join(" ");
 }
 
+/** Ход вернули, и прошлая реплика больше не про эту позицию. Если это была ошибка, напоминаем, в чём она. */
+export function takeBackComment(mistake: { move: string; note?: string } | null): string {
+  if (!mistake) return "Ход вернули. Попробуй другую идею.";
+  if (!mistake.note) return "Ход вернули. Подумай ещё раз, спешить некуда.";
+  return `Ход вернули, спешить некуда. Напомню, что не так с ходом «${mistake.move}». ${mistake.note}`;
+}
+
 export type GameOutcome = "win" | "loss" | "draw";
 
 export function outcomeComment(outcome: GameOutcome, reason: string): string {

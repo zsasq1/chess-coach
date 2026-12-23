@@ -4,7 +4,7 @@ import { DEFAULT_POSITION } from "chess.js";
 import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { parseUci } from "@/lib/chess/notation";
-import { CLASS_LABEL, isBad } from "@/lib/engine/classify";
+import { CLASS_LABEL } from "@/lib/engine/classify";
 import { useSettings } from "@/lib/game/settings";
 import { useGame } from "@/lib/game/store";
 import { useData } from "@/lib/useData";
@@ -183,10 +183,10 @@ export function PlayScreen() {
                       <div key={lastCoach?.id} className="animate-appear [--from-blur:4px] [--from-y:0.25rem] [animation-duration:220ms]">
                         {questionIsFresh && <p className="mb-1 line-clamp-1 text-sm opacity-65">Ты: {question.text}</p>}
                         <p>
-                          {judged?.cls && !questionIsFresh && live && (game.phase === "mistake" || (game.phase === "player" && !isBad(judged.cls))) && game.hintStep === 0 && (
-                            <span className="mr-1 font-bold" style={{ color: `color-mix(in srgb, ${classColor(judged.cls)} 72%, black)` }}>
-                              <span className="mr-1 inline-block align-[-0.2em]"><MoveBadge cls={judged.cls} size={17} /></span>
-                              {CLASS_LABEL[judged.cls]}.
+                          {lastCoach?.cls && (
+                            <span className="mr-1 font-bold" style={{ color: `color-mix(in srgb, ${classColor(lastCoach.cls)} 72%, black)` }}>
+                              <span className="mr-1 inline-block align-[-0.2em]"><MoveBadge cls={lastCoach.cls} size={17} /></span>
+                              {CLASS_LABEL[lastCoach.cls]}.
                             </span>
                           )}
                           {lastCoach?.text}
