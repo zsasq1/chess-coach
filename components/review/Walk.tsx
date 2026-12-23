@@ -273,7 +273,7 @@ export function Walk({
       )}
       {lineTool("show", "Показать", !step.canShow)}
       {lineTool("best", "Лучший", !step.best)}
-      <button type="button" className={`btn btn-big flex-[1.8] px-2 text-lg transition-colors wide:h-14 wide:rounded-2xl ${searching ? "" : "btn-go"}`} onClick={forward}>
+      <button type="button" className={`btn btn-big flex-[1.8] px-2 wide:flex-[1.5] text-lg transition-colors wide:h-14 wide:rounded-2xl ${searching ? "" : "btn-go"}`} onClick={forward}>
         {next === undefined ? "Готово" : "Далее"}
       </button>
     </Stage>

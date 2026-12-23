@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
  */
 export function Stage({ bar, coach, board, moves, children }: { bar: ReactNode; coach: ReactNode; board: ReactNode; moves: ReactNode; children: ReactNode }) {
   return (
-    <div className="stage h-[max(calc(var(--screen)-var(--topbar)),34rem)] [--coach:5.25rem] [--gap:0.625rem] tall:[--coach:10.5rem] tall:[--gap:0.6875rem] wide:mx-auto wide:grid wide:h-auto wide:max-w-6xl wide:grid-cols-[auto_minmax(0,calc(100dvh-5.75rem))_minmax(20rem,38%)] wide:grid-rows-[auto_minmax(0,1fr)_auto] wide:justify-center wide:px-8">
+    <div className="stage h-[max(calc(var(--screen)-var(--topbar)),34rem)] [--coach:5.25rem] [--gap:0.625rem] tall:[--coach:10.5rem] tall:[--gap:0.6875rem] wide:mx-auto wide:grid wide:h-auto wide:max-w-6xl wide:grid-cols-[auto_minmax(0,calc(100dvh-5.75rem))_minmax(20rem,36%)] wide:grid-rows-[auto_minmax(0,1fr)_auto] wide:justify-center wide:px-6">
       <div aria-hidden="true" className="hidden rounded-xl bg-panel wide:col-start-3 wide:row-span-3 wide:row-start-1 wide:ml-5 wide:block" />
       {bar && <div className="px-4 wide:col-start-1 wide:row-span-3 wide:row-start-1 wide:pr-2 wide:pl-0">{bar}</div>}
       <div className="stage-coach px-4 wide:col-start-3 wide:row-start-1 wide:ml-5 wide:flex wide:h-40 wide:flex-col wide:justify-center wide:pt-4">{coach}</div>
@@ -60,7 +60,7 @@ export function Tool({
       type="button"
       aria-label={spoken}
       aria-pressed={active || undefined}
-      className="flex h-[var(--control)] min-w-0 flex-1 flex-col items-center justify-center gap-1.5 rounded-xl text-[0.8125rem] leading-none font-semibold whitespace-nowrap text-muted transition-[color,opacity,scale] duration-150 select-none hover:text-ink active:scale-94 disabled:pointer-events-none disabled:opacity-40 aria-pressed:text-go max-[24rem]:text-xs"
+      className="flex h-[var(--control)] min-w-0 flex-1 flex-col items-center justify-center gap-1.5 rounded-xl text-[0.8125rem] leading-none font-semibold whitespace-nowrap text-muted transition-[color,opacity,scale] duration-150 select-none hover:text-ink active:scale-94 disabled:pointer-events-none disabled:opacity-40 aria-pressed:text-go max-[24rem]:text-xs wide:text-xs"
       {...button}
     >
       <svg viewBox="0 0 24 24" className="size-6 shrink-0" aria-hidden="true">{GLYPHS[glyph]}</svg>
