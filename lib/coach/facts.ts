@@ -206,6 +206,12 @@ export function explainMistake(fenBefore: string, uci: string, before: Analysis,
       danger.push(say(`Я могу связать ${pinned} и потом выиграть материал.`, `Ты можешь связать ${pinned} и потом выиграть материал.`));
     } else if (outcome.promotes) {
       danger.push(`${answer}, и ${say("моя", "твоя")} пешка пройдёт в ферзи.`);
+    } else if (motifs.discovered.some((p) => p.type === "k") && swing >= 2) {
+      const reward = gainWords(outcome);
+      danger.push(say(
+        `Я отвечу: ${spokenMove(replyMove)}. Это вскрытый шах, а дальше я выиграю ${reward}.`,
+        `Ты можешь ответить: ${spokenMove(replyMove)}. Это вскрытый шах, а дальше можно выиграть ${reward}.`,
+      ));
     } else if (motifs.discovered.length && swing >= 2) {
       danger.push(`${answer}. Откроется линия, и под боем ${motifs.discovered.length > 1 ? "окажутся" : "окажется"} ${listPieces(motifs.discovered, "nom")}.`);
     } else if (weakSpots(fenAfter, replyMove).length > 1 && swing >= 1) {
@@ -239,11 +245,13 @@ export function explainMistake(fenBefore: string, uci: string, before: Analysis,
         `Одну из моих ${pawn ? "пешек" : "фигур"} можно было выгодно забрать.`,
         `Я не заметил, что могу выгодно забрать твою ${pawn ? "пешку" : "фигуру"}.`,
       ));
+    } else if (bestMotifs.fork.length && chance.swing >= 1 && extra >= 1) {
+      chances.push(say("Здесь был ход с вилкой: сразу на две мои фигуры.", "Здесь у меня была вилка, но я её не увидел."));
     } else if (chance.promotes) {
       chances.push(say("Здесь твоя пешка могла пройти в ферзи.", "Здесь моя пешка могла пройти в ферзи."));
     } else if (chance.swing >= 2 && extra >= 2) {
       chances.push(say(`Здесь можно было выиграть ${gainWords(chance)}.`, `Здесь я мог выиграть ${gainWords(chance)}.`));
-    } else if (danger.length === 0 && hangingPieces(fenBefore, us).some((p) => p.gain >= 2)) {
+    } else if (danger.length === 0 && leftHanging(fenBefore, move)) {
       chances.push(say("Одна из твоих фигур была под боем, и ей нужна помощь.", "Одна из моих фигур была под боем, а я ей не помог."));
     }
   }
@@ -252,6 +260,12 @@ export function explainMistake(fenBefore: string, uci: string, before: Analysis,
   if (notes.length === 0) notes.push(quietMistake(fenBefore, uci, after, say));
   return { notes, refutation };
 }
+
+/** Фигура была под боем и после хода там и осталась. */
+export const leftHanging = (fen: string, move: Move): boolean => {
+  const still = new Set(hangingPieces(move.after, move.color).map((p) => p.square));
+  return hangingPieces(fen, move.color).some((p) => p.gain >= 2 && still.has(p.square === move.from ? move.to : p.square));
+};
 
 /** Что ещё, кроме крупных фигур, оказалось под ударом после ответа: слабые пешки тоже теряются. */
 function weakSpots(fen: string, move: Move): Placed[] {

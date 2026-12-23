@@ -5,7 +5,7 @@ import { exchangeGain, hangingPieces, lineOutcome, material, moveMotifs, piecesO
 import { CLASS_LABEL, type MoveClass } from "../engine/classify";
 import type { EngineLine } from "../engine/uci";
 import { skillOfMove } from "../game/skills";
-import { gainWords } from "./facts";
+import { gainWords, leftHanging, mateWords } from "./facts";
 
 /** Кто ходит. Тренер говорит о своих ходах «я», о ходах ученика — «ты», без рода. */
 export type Mover = "player" | "coach";
@@ -132,12 +132,14 @@ export function moveWords({ fen, uci, by, previous, cls, score, points = 0.5 }: 
 
   if (m.mate) return `${who(by, "Мат! Моему", "Мат. Твоему")} королю некуда отступить.`;
   const recapture = Boolean(previous?.captured && move.captured && previous.to === move.to);
-  if (cls === "brilliant" || (m.sacrifice >= 1 && VALUE[type] >= 3 && !recapture && after.moves({ verbose: true }).some((reply) => reply.to === move.to))) {
+  if (cls === "brilliant" || ((points >= 0.43 || cls === "best") && m.sacrifice >= 1 && VALUE[type] >= 3 && !recapture && after.moves({ verbose: true }).some((reply) => reply.to === move.to))) {
     const gift = `${who(by, "Ты отдаёшь", "Я отдаю")} ${PIECE[type].acc}${move.captured ? ` за ${PIECE[move.captured].acc}` : ""}`;
     if (score?.startsWith("М") && points > 0.5) return `${gift}, и от мата ${who(by, "мне", "тебе")} уже не уйти.`;
     return `${gift}, но ${evenly(points, by)}.${cls === "brilliant" ? " Верная жертва!" : ""}`;
   }
   if (m.promotes) return `Пешка прошла всю доску и стала ${PIECE[move.promotion!].ins}.`;
+  const left = points > 0.99 && /^М\d/.test(score ?? "") ? Number(score!.slice(1)) : 0;
+  if (left && m.check) return `Шах! До мата остаётся ${left} ${plural(left, "ход", "хода", "ходов")}.`;
   if (m.fork.length) return `Вилка: ${mover} нападает сразу на ${list(m.fork.map((p) => at(p, "acc")))}.`;
   if (m.skewer) return `Сквозной удар: ${at(m.skewer.front)} уйдёт, и под боем останется ${at(m.skewer.behind)}.`;
   const checks = m.discovered.find((p) => p.type === "k");
@@ -186,6 +188,10 @@ const QUIET: Partial<Record<MoveClass, string[]>> = {
   book: ["Известный ход: так играли до нас тысячи раз.", "Ход из книги: проверен временем."],
   forced: ["Других ходов здесь и не было."],
 };
+const LOST = {
+  player: ["Позиция трудная, но ход ничего не портит.", "Защищаться здесь уже непросто.", "Позиция трудная. Самое время расставлять мне ловушки."],
+  coach: ["Моя позиция уже трудная.", "Спасти партию мне здесь почти нечем.", "Я проигрываю, но ещё поборюсь."],
+};
 
 const TAIL: Partial<Record<MoveClass, string>> = {
   great: "Другие ходы заметно слабее.",
@@ -202,43 +208,58 @@ const pickBy = <T>(options: T[], seed: number): T => options[seed % options.leng
 export function goodWords(told: Told, seed: number): string {
   const cls = told.cls ?? "good";
   const words = moveWords(told);
-  if (!words) return pickBy(QUIET[cls] ?? QUIET.good!, seed);
+  if (!words) return pickBy((told.points ?? 0.5) < 0.05 && cls !== "forced" ? LOST[told.by] : (QUIET[cls] ?? QUIET.good!), seed);
   if (cls === "forced" && !words.startsWith("Мат")) return "Других ходов здесь и не было.";
   return fit(words, !words.startsWith("Мат") && TAIL[cls]);
 }
 
-/** Чем соперник ответил: «Теперь мой ферзь нападает…». */
+/** Чем соперник ответил: «Теперь мой ферзь нападает…». Годится, только если ответ на что-то нападает или что-то забирает. */
 function answerWords(answer: Told): string | null {
   const words = moveWords(answer);
-  const { piece } = moveFromUci(answer.fen, answer.uci)!;
-  const name = `${cap(PIECE[piece].nom)} `;
-  return words?.startsWith(name) ? `Теперь ${own(answer.by, piece, "nom")} ${words.slice(name.length)}` : words;
+  const m = moveMotifs(answer.fen, answer.uci)!;
+  if (!words || !(m.move.captured || m.check || m.promotes || m.pin || m.skewer || m.discovered.length || words.includes("нападает"))) return null;
+  const name = `${cap(PIECE[m.move.piece].nom)} `;
+  return words.startsWith(name) ? `Теперь ${own(answer.by, m.move.piece, "nom")} ${words.slice(name.length)}` : words;
 }
 
 /** Неточность: намекаем, в чём был смысл лучшего хода, но сам ход не называем. answer — сильный ответ соперника, если он был. */
-export function slackWords(fen: string, uci: string, best: string | null, by: Mover, seed: number, answer?: Told | null): string {
-  const start = who(by, pickBy(["Небольшая неточность.", "Не страшно, но можно точнее.", "Чуть-чуть мимо."], seed), pickBy(["Тут я сыграл неточно.", "Не лучший мой ход.", "Можно было и точнее."], seed));
+export function slackWords(told: Told, best: string | null, seed: number, answer: Told | null, missedMate: number): string {
+  const { fen, uci, by } = told;
+  const start = pickBy(
+    by === "player"
+      ? ["Небольшая неточность.", "Не страшно, но можно точнее.", "Чуть-чуть мимо."]
+      : ["Тут я сыграл неточно.", "Не лучший мой ход.", "Можно было и точнее."],
+    seed,
+  );
+  if (missedMate) return `${start} Здесь был ${mateWords(missedMate)}.`;
   const m = best && best !== uci ? moveMotifs(fen, best) : null;
   if (!m) return `${start} ${who(by, "Твои", "Мои")} шансы стали чуть меньше.`;
-  const played = moveFromUci(fen, uci)!;
-  const taken = m.move.captured;
-  const hint =
-    m.fork.length ? "Был ход с двойным нападением."
-    : taken && m.captureGain > 0 && !(played.captured && played.to === m.move.to) ? `Стоило забрать ${taken === "p" ? "пешку" : "фигуру"}.`
-    : taken && played.captured && played.to === m.move.to ? "Забрать здесь лучше было другой фигурой."
-    : m.promotes ? "Пешку пора было превращать."
-    : m.rescues ? `Сначала стоило помочь фигуре под боем.`
-    : m.castles ? "Стоило позаботиться о короле."
-    : taken ? "Здесь был полезный размен."
-    : m.develops && new Chess(fen).moveNumber() <= 12 ? "Полезнее было вывести ещё одну фигуру."
-    : m.check ? "Сильнее было начать с шаха."
-    : m.attacks ? "Был ход с нападением."
-    : m.center && new Chess(fen).moveNumber() <= 12 ? "Полезнее было побороться за центр."
-    : answer && answerWords(answer) ? answerWords(answer)!
-    : m.move.piece === "k" ? "Полезнее был ход королём."
-    : m.move.piece === "p" ? "Полезнее был ход пешкой."
-    : `${cap(who(by, "у тебя", "у меня"))} была фигура, которой пора найти место получше.`;
-  return fit(start, hint) === start ? hint : `${start} ${hint}`;
+  return fit(start, hintWords(m, moveFromUci(fen, uci)!, by, (answer && answerWords(answer)) || null));
+}
+
+/** Чем был хорош лучший ход, без его названия. */
+function hintWords(best: MoveMotifs, played: Move, by: Mover, answer: string | null): string {
+  const { move } = best;
+  const early = new Chess(move.before).moveNumber() <= 12;
+  const other = (piece: PieceSymbol | undefined) => (played.captured && (played.captured === "p") === (piece === "p") ? "другую " : "");
+  if (best.fork.length) return "Был ход с двойным нападением.";
+  if (move.captured && played.captured && played.to === move.to) return "Забрать здесь лучше было другой фигурой.";
+  if (move.captured && best.captureGain > 0) return `Стоило забрать ${other(move.captured)}${move.captured === "p" ? "пешку" : "фигуру"}.`;
+  if (best.promotes) return "Пешку пора было превращать.";
+  if (best.discovered.some((p) => p.type === "k")) return "Был вскрытый шах.";
+  if (best.rescues && leftHanging(move.before, played)) return "Сначала стоило помочь фигуре под боем.";
+  if (best.castles) return "Стоило позаботиться о короле.";
+  if (move.captured && best.captureGain === 0) return move.captured === "p" ? "Стоило разменять пешки." : "Здесь был полезный размен.";
+  if (best.develops && early) return "Полезнее было вывести ещё одну фигуру.";
+  if (best.check) return "Сильнее было начать с шаха.";
+  if (best.attacks) return "Был ход с нападением.";
+  if (best.center && early) return "Полезнее было побороться за центр.";
+  if (answer) return answer;
+  if (move.piece === "k") return "Полезнее был ход королём.";
+  if (move.piece === "p") return `Полезнее был ход ${played.piece === "p" ? "другой " : ""}пешкой.`;
+  return played.piece === move.piece && played.from === move.from
+    ? `Для ${PIECE[move.piece].gen} было поле получше.`
+    : `${who(by, "У тебя", "У меня")} была фигура, которой пора найти место получше.`;
 }
 
 /** Вариант, который доска проиграет сама, и слова к нему. */
@@ -248,9 +269,10 @@ const MAX_PLIES = 5;
 
 /**
  * Обрезает вариант движка на понятном месте и говорит, что в нём видно.
- * hero — тот, ради чьего успеха вариант показан; line.cp и line.mate — с точки зрения того, кто ходит первым.
+ * hero — тот, ради чьего успеха вариант показан, points — его шансы; line.cp и line.mate — с точки зрения того, кто ходит первым.
+ * previous — ход перед вариантом: если вариант начинается со взятия в ответ, размен считается с него.
  */
-export function lineStory(fen: string, line: Pick<EngineLine, "pv" | "cp" | "mate">, hero: Mover, playerColor: Color, points: number): Story | null {
+export function lineStory(fen: string, line: Pick<EngineLine, "pv" | "cp" | "mate">, hero: Mover, playerColor: Color, points: number, previous: Move | null): Story | null {
   const moves = lineToMoves(fen, line.pv, 8);
   if (moves.length === 0) return null;
   const heroColor = hero === "player" ? playerColor : other(playerColor);
@@ -262,9 +284,10 @@ export function lineStory(fen: string, line: Pick<EngineLine, "pv" | "cp" | "mat
 
   /** Размен закончен: следующий ход не берёт, и под боем ничего крупного нет. */
   const calm = (i: number): boolean => !moves[i + 1]?.captured && hangingPieces(moves[i].after, moves[i].color).every((p) => p.gain < 2);
-  const swing = (i: number): number => material(new Chess(moves[i].after), heroColor) - material(new Chess(moves[i].after), other(heroColor)) - start;
-  const startBoard = new Chess(fen);
-  const start = material(startBoard, heroColor) - material(startBoard, other(heroColor));
+  const balance = (position: string): number => material(new Chess(position), heroColor) - material(new Chess(position), other(heroColor));
+  const trade = previous?.captured && moves[0].captured && previous.to === moves[0].to ? [previous] : [];
+  const start = balance(trade[0]?.before ?? fen);
+  const swing = (i: number): number => balance(moves[i].after) - start;
 
   const last = Math.min(MAX_PLIES, moves.length) - 1;
   const stops = Array.from({ length: last + 1 }, (_, i) => i).filter((i) => (i > 0 || last === 0) && calm(i));
@@ -274,12 +297,19 @@ export function lineStory(fen: string, line: Pick<EngineLine, "pv" | "cp" | "mat
     const left = Math.abs(line.mate);
     return { moves: upTo(last + 1), text: `Защиты уже нет: ${winner} остаётся ${left} ${plural(left, "ход", "хода", "ходов")} до мата.` };
   }
-  if (best !== null && swing(best) >= 1) return { moves: upTo(best + 1), text: gainStory(fen, moves.slice(0, best + 1), hero, heroColor, by, swing(best)) };
+  if (best !== null && swing(best) >= 1) return { moves: upTo(best + 1), text: gainStory(moves.slice(0, best + 1), trade, hero, heroColor, by, swing(best)) };
 
   const trick = moves.slice(0, last + 1).findIndex((move) => move.color === heroColor && moveMotifs(move.before, toUci(move))!.fork.length > 0);
   const cut = trick >= 0 ? Math.max(trick, 1) : (stops.find((i) => i >= 2) ?? best ?? last);
-  const words = trick >= 0 ? moveWords({ fen: moves[trick].before, uci: toUci(moves[trick]), by: hero }) : null;
-  return { moves: upTo(cut + 1), text: fit(words ?? quietStory(swing(cut)), `${balanceWords(points, hero)}.`) };
+  // Удара нет — говорим, что делает сам ход. Но если материал всё равно теряется, хвалить размен нельзя.
+  const shown = trick >= 0 ? trick : moves.findIndex((move) => move.color === heroColor);
+  const promised = moves[0].captured ? moveMotifs(fen, toUci(moves[0]))!.captureGain - (trade[0] ? VALUE[trade[0].captured!] : 0) : 0;
+  const sad = shown === 0 && trick < 0 && swing(cut) < Math.min(0, promised);
+  const words =
+    shown < 0 || shown > cut || (sad && moves[0].captured) ? null
+    : moveWords({ fen: moves[shown].before, uci: toUci(moves[shown]), by: hero, previous: shown === 0 ? previous : moves[shown - 1], points });
+  const plain = swing(cut) === 0 ? "Материал не меняется." : sad ? "Без потерь уже не обойтись." : null;
+  return { moves: upTo(cut + 1), text: fit(words ?? plain, `${balanceWords(points, hero)}.`) };
 }
 
 function mateStory(moves: Move[], by: (move: Move) => Mover): string {
@@ -291,8 +321,6 @@ function mateStory(moves: Move[], by: (move: Move) => Mover): string {
   return `Дальше всё решают шахи и угрозы: в конце ${blow}.`;
 }
 
-const quietStory = (swing: number): string => (swing === 0 ? "Материал не меняется." : "Большого выигрыша материала нет.");
-
 function balanceWords(points: number, hero: Mover): string {
   const [side, share] = points >= 0.5 ? [hero, points] : [opposite(hero), 1 - points];
   if (share >= 0.93) return `У ${who(side, "тебя", "меня")} выигранная позиция`;
@@ -302,8 +330,9 @@ function balanceWords(points: number, hero: Mover): string {
 }
 
 /** Вариант выигрывает материал: называем главный удар и то, что в итоге забрали. */
-function gainStory(fen: string, moves: Move[], hero: Mover, color: Color, by: (move: Move) => Mover, swing: number): string {
-  const outcome = lineOutcome(fen, moves.map(toUci), color, moves.length);
+function gainStory(moves: Move[], trade: Move[], hero: Mover, color: Color, by: (move: Move) => Mover, swing: number): string {
+  const whole = [...trade, ...moves];
+  const outcome = lineOutcome(whole[0].before, whole.map(toUci), color, whole.length);
   const gain = outcome.swing === swing ? gainWords(outcome) : "материал";
   const mine = moves.filter((move) => move.color === color);
   const win = `${who(hero, "ты выигрываешь", "я выигрываю")} ${gain}`;
@@ -321,7 +350,7 @@ function gainStory(fen: string, moves: Move[], hero: Mover, color: Color, by: (m
     return `${cap(PIECE[hit.piece].nom)} ${hit.to} нападает сразу на ${list(fork.map((p) => at(p, "acc")))}, и ${PIECE[taken.captured!].nom} теряется.`;
   }
   const only = captures.length === 1 ? captures[0] : null;
-  const clean = only && outcome.lost.length === 0 && outcome.won.length === 1 && !moves.some((move) => move.color !== color && move.captured);
+  const clean = only && trade.length === 0 && outcome.lost.length === 0 && outcome.won.length === 1 && !moves.some((move) => move.color !== color && move.captured);
   if (clean) {
     const take = `${who(hero, "ты забираешь", "я забираю")} ${PIECE[only.piece].ins} ${own(opposite(hero), only.captured!, "acc")} ${only.to}`;
     if (only === moves[0]) return `${cap(take)}, и отыграть ${PIECE[only.captured!].fem ? "её" : "его"} не получится.`;
@@ -329,14 +358,14 @@ function gainStory(fen: string, moves: Move[], hero: Mover, color: Color, by: (m
     if (only !== first) return `Сначала ${spokenMove(first)}, а потом ${take}.`;
     return `${cap(who(by(moves[0]), "ты", "я"))} ${who(by(moves[0]), "отвечаешь", "отвечаю")}: ${spokenMove(moves[0])}, но ${take}.`;
   }
-  return mine[0] === moves[0] ? `Начинается так: ${spokenMove(moves[0])}. В итоге ${win}.` : `В ответ — ${spokenMove(mine[0])}, и в итоге ${win}.`;
+  return `${mine[0] === moves[0] ? "Сначала" : "В ответ"} ${spokenMove(mine[0])}, а в итоге ${win}.`;
 }
 
 /** Плохой ход соперника следом: ученик или тренер им пользуется. */
 export function aftermath(note: string, next: { move: Move; by: Mover; cls: MoveClass | null }): string | null {
   const strong = next.cls !== null && ["brilliant", "great", "tricky", "best", "excellent"].includes(next.cls);
   const poor = next.cls !== null && ["mistake", "miss", "blunder"].includes(next.cls);
-  const about = note.includes(next.move.to) && next.move.captured;
+  const about = note.includes(` ${next.move.to}`);
   if (strong && about) return next.by === "player" ? "И ты это замечаешь!" : null;
   if (poor && !about && next.by === "coach" && /я могу|я отвечу|у меня/i.test(note)) return "Но я этого не замечаю.";
   return null;

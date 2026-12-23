@@ -114,9 +114,10 @@ function keyMoves(game: SavedGame, graded: Graded[], skills: SkillPoint[]): numb
     if (index === game.moves.length - 1 || index === lastBook(game)) return 10;
     if (cls === "brilliant") return 5;
     // Ошибка важнее, если она дорогая; своя — важнее ошибки тренера.
-    if (isBad(cls)) return 1 + loss * 5 + (move.by === "player" ? 0.3 : 0);
+    if (isBad(cls)) return 0.8 + loss * 5 + (move.by === "player" ? 0.3 : 0);
     if (cls === "great" || cls === "tricky") return move.by === "player" ? 1.8 : 1.2;
-    return skills.some((point) => point.index === index) ? 1.5 : 0;
+    const point = skills.find((skill) => skill.index === index);
+    return point ? (skillRank(point.skill) < 10 ? 1.7 : 1.4) : 0;
   };
   const pick = (list: Graded[], count: number) => list.sort((a, b) => weight(b) - weight(a) || b.loss - a.loss).slice(0, count);
   const keys = pick(graded.filter((move) => weight(move) > 0), GAME_LIMIT.keys);
@@ -175,16 +176,23 @@ function stepMood(record: MoveRecord): Mood {
   return "calm";
 }
 
-const mover = (game: SavedGame, record: MoveRecord): number => (record.by === "player" ? (game.playerColor === "w" ? record.white : 1 - record.white) : game.playerColor === "w" ? 1 - record.white : record.white);
+const isWhiteAt = (game: SavedGame, index: number): boolean => (game.moves[index].by === "player") === (game.playerColor === "w");
 
 const toldAt = (game: SavedGame, index: number): Told => {
   const record = game.moves[index];
-  return { fen: fenBefore(game, index), uci: record.uci, by: record.by, previous: playedAt(game, index - 1), cls: record.cls ?? null, score: record.score, points: mover(game, record) };
+  return { fen: fenBefore(game, index), uci: record.uci, by: record.by, previous: playedAt(game, index - 1), cls: record.cls ?? null, score: record.score, points: isWhiteAt(game, index) ? record.white : 1 - record.white };
 };
+
+/** Перед ходом у ходящего был мат в столько ходов; 0 — не было. */
+function mateBefore(game: SavedGame, index: number): number {
+  const previous = game.moves[index - 1];
+  const mate = previous && /^М(\d+)$/.exec(previous.score);
+  return mate && (previous.white > 0.5) === isWhiteAt(game, index) ? Number(mate[1]) : 0;
+}
 
 function stepText(game: SavedGame, index: number): string {
   const told = toldAt(game, index);
-  const { fen, uci, by, cls } = told;
+  const { cls } = told;
   const { notes, best = null } = game.moves[index];
   if (!cls) return moveWords(told) ?? "Этот ход ещё не оценён.";
   if (index === lastBook(game) && game.opening) return `Это ${game.opening}. Здесь книжные ходы кончаются, дальше думаем сами.`;
@@ -195,8 +203,10 @@ function stepText(game: SavedGame, index: number): string {
   }
   if (isBad(cls) || cls === "inaccuracy") {
     const strong = next?.cls && ["brilliant", "great", "tricky", "best", "excellent"].includes(next.cls);
-    return slackWords(fen, uci, best, by, index, strong ? toldAt(game, index + 1) : null);
+    return slackWords(told, best, index, strong ? toldAt(game, index + 1) : null, mateBefore(game, index));
   }
+  // Мат пропущен, но всё и так выиграно: оценка хорошая, а сказать об этом стоит.
+  if (mateBefore(game, index) === 1 && !game.moves[index].san.includes("#") && told.points! > 0.9) return "Здесь был мат в 1 ход! Но позиция и так выиграна.";
   return goodWords(told, index);
 }
 
@@ -208,7 +218,7 @@ export function stepOf(game: SavedGame, report: Report, index: number): Step {
   const fen = fenBefore(game, index);
   const move = moveFromUci(fen, record.uci)!;
   const cls = record.cls ?? null;
-  const best = record.best && record.best !== record.uci && cls !== "book" ? record.best : null;
+  const best = record.best && record.best !== record.uci && cls !== "book" && !record.san.includes("#") ? record.best : null;
   const poor = cls !== null && (isBad(cls) || cls === "inaccuracy");
   const skill = report.skills.find((point) => point.index === index)?.skill ?? null;
   return {
@@ -253,7 +263,7 @@ export async function showLine(game: SavedGame, index: number, engine: UciEngine
   // Плохой ход показываем глазами того, кто его наказывает, хороший — глазами того, кто его сделал.
   const answerer: Side = by === "player" ? "coach" : "player";
   const points = expectedPoints(line);
-  const story = lineStory(fen, line, poor ? answerer : by, game.playerColor, poor ? points : 1 - points);
+  const story = lineStory(fen, line, poor ? answerer : by, game.playerColor, poor ? points : 1 - points, playedAt(game, index));
   return story && { fen, ...story };
 }
 
@@ -269,6 +279,6 @@ export async function bestLine(game: SavedGame, index: number, engine: UciEngine
   const score = reply ? flipScore(reply) : { cp: null, mate: null };
   // У соперника мат в N ходов после нашего хода — это N+1 ход, считая первый.
   const line = { pv: [best, ...(reply?.pv ?? [])], cp: score.cp, mate: score.mate !== null && score.mate > 0 ? score.mate + 1 : score.mate };
-  const story = lineStory(fen, line, by, game.playerColor, reply ? expectedPoints(score) : move.san.includes("#") ? 1 : 0.5);
+  const story = lineStory(fen, line, by, game.playerColor, reply ? expectedPoints(score) : move.san.includes("#") ? 1 : 0.5, playedAt(game, index - 1));
   return story && { fen, ...story };
 }
