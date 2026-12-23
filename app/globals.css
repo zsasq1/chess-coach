@@ -91,6 +91,8 @@ html {
    */
   min-height: min(100lvh, 100svh + env(safe-area-inset-top, 0px));
   -webkit-text-size-adjust: 100%;
+  /* Место под часами не считается видимым: без этого новый экран открывался сдвинутым, если прошлый был чуть прокручен. */
+  scroll-padding-top: var(--safe-top);
   -webkit-tap-highlight-color: transparent;
   /* Быстрые нажатия не должны увеличивать страницу. */
   touch-action: manipulation;

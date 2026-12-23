@@ -107,15 +107,14 @@ test.describe("маленькие доски", () => {
   });
 });
 
-test("реплика, доска и кнопки видны вместе и стоят на месте", async ({ page, isMobile }) => {
-  const sizes = isMobile ? [...PHONES, { width: 393, height: 659, control: 48 }] : [{ width: 1280, height: 800, control: 0 }];
-  const tools = page.getByRole("group", { name: "Кнопки варианта" });
-  for (const { width, height, control } of sizes) {
+for (const { width, height, control } of [...PHONES, { width: 393, height: 659, control: 48 }, { width: 1280, height: 800, control: 0 }]) {
+  test(`реплика, доска и кнопки видны вместе и стоят на месте, ${width}×${height}`, async ({ page, isMobile }) => {
+    test.skip(isMobile !== control > 0, "Размер другого устройства");
     await page.setViewportSize({ width, height });
     await page.goto("./openings/italian/");
     await expect(page.getByTestId("board")).toBeVisible();
     const steps = COURSES[0].lines[0].moves.length;
-    const parts = [bubble(page), page.getByTestId("board"), nextButton(page), tools];
+    const parts = [bubble(page), page.getByTestId("board"), nextButton(page), page.getByRole("group", { name: "Кнопки варианта" })];
     const places = async () => {
       await settled(page);
       const boxes = await Promise.all(parts.slice(1).map((item) => item.boundingBox()));
@@ -123,7 +122,7 @@ test("реплика, доска и кнопки видны вместе и ст
     };
     const before = await places();
     for (let step = 0; step <= steps; step++) {
-      const state = `${width}×${height}, шаг ${step}`;
+      const state = `шаг ${step}`;
       for (const item of parts) await expect(item, state).toBeInViewport({ ratio: 1 });
       expect(await places(), state).toEqual(before);
       if (isMobile) await expectStage(page, control, state, true);
@@ -131,7 +130,7 @@ test("реплика, доска и кнопки видны вместе и ст
     }
     await expect(button(page, "Играть с этой позиции")).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => scrollY)).toBe(0);
-    if (!isMobile) continue;
+    if (!isMobile) return;
     // Лишние нажатия там, где были «›» и «Отменить», не должны начать партию.
     const [, [x, y, wide, high], [left, top, row]] = before;
     await page.touchscreen.tap(x + wide / 2, y + high / 2);
@@ -139,7 +138,23 @@ test("реплика, доска и кнопки видны вместе и ст
     await page.touchscreen.tap(left + (row * 5) / 6, top + control / 2);
     await expect(bubble(page)).toContainText("Теперь по памяти");
     expect(await places()).toEqual(before);
-  }
+  });
+}
+
+test("с домашнего экрана iPhone вариант открывается сверху, даже если список чуть прокручен", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "Полоса с часами есть только на телефоне");
+  await page.setViewportSize(PHONES[0]);
+  await page.goto("./openings/");
+  // Высота полосы с часами: сам браузер в тесте её не знает.
+  await page.addStyleTag({ content: ":root { --safe-top: 62px !important }" });
+  const course = page.getByRole("link", { name: COURSES[0].name });
+  await expect(course).toBeVisible();
+  await settled(page);
+  await page.evaluate(() => scrollTo(0, 50));
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(50);
+  await course.click();
+  await expect(page.getByTestId("board")).toBeVisible();
+  expect(await page.evaluate(() => scrollY)).toBe(0);
 });
 
 test("вариант до конца, потом по памяти: стрелка только после ошибки", async ({ page }) => {
