@@ -12,7 +12,7 @@ type Row = { number: number; white?: number; black?: number };
 const PLAIN: MoveClass[] = ["best", "excellent", "good", "book", "forced"];
 
 export function MoveList({
-  moves, startFen, current, onSelect, badges = true, keys, label = "Ходы партии",
+  moves, startFen, current, onSelect, badges = true, keys, label = "Ходы партии", empty = "Ходы появятся здесь.",
 }: {
   moves: (Pick<MoveRecord, "san" | "cls"> & Partial<Pick<MoveRecord, "by">>)[];
   startFen: string;
@@ -23,6 +23,7 @@ export function MoveList({
   /** Разбор: значок стоит перед ходом, а текущий ход — посередине. Здесь ходы, у которых значок есть всегда. */
   keys?: number[];
   label?: string;
+  empty?: string;
 }) {
   const review = keys !== undefined;
   const list = useRef<HTMLOListElement>(null);
@@ -88,7 +89,7 @@ export function MoveList({
     );
   };
 
-  if (moves.length === 0) return <p className="px-1 py-2 text-muted">Ходы появятся здесь.</p>;
+  if (moves.length === 0) return <p className="px-1 py-2 text-muted">{empty}</p>;
   return (
     <ol
       ref={list}

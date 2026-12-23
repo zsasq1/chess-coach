@@ -23,6 +23,8 @@ export type Judgement = {
   score: string;
   bestUci: string | null;
   mistake: Mistake | null;
+  /** Как движок видит позицию после ошибки: отсюда тренер берёт ответ. */
+  answer: Analysis | null;
   puzzle: Omit<NewPuzzle, "gameId"> | null;
 };
 
@@ -116,6 +118,7 @@ export async function judgeMove(input: JudgeInput): Promise<Judgement> {
     score: isMate ? "мат" : formatScore(score),
     bestUci: top?.pv[0] ?? null,
     mistake,
+    answer: mistake && reply,
     puzzle: mistake && loss >= BLUNDER_LOSS ? puzzleFrom(fenBefore, move, before, mistake) : null,
   };
 }

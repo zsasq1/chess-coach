@@ -10,6 +10,7 @@ import { useSettings } from "@/lib/game/settings";
 import { planFrom, useGame } from "@/lib/game/store";
 import { useData } from "@/lib/useData";
 import { unlockVoice } from "@/lib/voice";
+import { BIG, MoveStrip, ToolRow } from "./BottomBar";
 import { Captured } from "./Captured";
 import { CoachBubble } from "./CoachBubble";
 import { CoachFace, preloadFaces } from "./CoachFace";
@@ -23,12 +24,10 @@ import { MoveList } from "./MoveList";
 import { Overlay } from "./Overlay";
 import { TopBar } from "./Page";
 import { PieceImage } from "./PieceImage";
-import { StepButton, Tool } from "./review/Stage";
+import { Tool } from "./review/Stage";
 import { SetupPanel } from "./SetupPanel";
 
 const POINTS = { win: 1, draw: 0.5, loss: 0 } as const;
-/** Большие кнопки под доской на телефоне: подпись всегда в одну строку. */
-const BIG = "btn btn-big flex-1 px-1.5 whitespace-nowrap max-[24rem]:text-base";
 
 export function PlayScreen() {
   const game = useGame();
@@ -298,31 +297,23 @@ export function PlayScreen() {
 
           {/* Телефон: съеденные фигуры, лента ходов и три кнопки. Высота строк постоянная, доска не двигается. */}
           <Captured fens={fens} player={game.playerColor} className="flex px-4 wide:hidden [@media(height<44rem)]:hidden" />
-          {/* Нажимается полоса в 44 точки, а место занимает только видимая строка. */}
-          <div className="flex h-8 animate-appear items-center px-1 text-[1.0625rem] [--from-y:0] wide:hidden" data-testid="moves">
-            <StepButton to="back" disabled={index < 0} onClick={() => go(index - 1)} />
-            <div className="min-w-0 flex-1 text-center [mask-image:linear-gradient(to_right,transparent,#000_1.25rem,#000_calc(100%-1.25rem),transparent)] [&_li>span]:text-[1em]">
-              <MoveList moves={game.moves} startFen={game.startFen} current={index} keys={[]} badges={false} onSelect={go} />
-            </div>
-            <StepButton to="next" disabled={live} onClick={() => go(index + 1)} />
-          </div>
-          <div role="group" aria-label="Кнопки партии" className={`cascade cascade-row flex wide:hidden ${choice ? "gap-3 px-4" : "gap-1 px-2"}`}>
-            {choice ?? (
-              <Fragment key="tools">
-                {paused ? (
-                  <Tool big glyph="show" label="Играть дальше" onClick={game.playOn} />
-                ) : (
-                  <Tool big glyph="flag" label="Сдаться" onClick={() => setResigning(game.id)} />
-                )}
-                <Tool big glyph="hint" label={hintLabel} disabled={!paused && !yourTurn} onClick={() => void game.hint()} />
-                {live ? (
-                  <Tool big glyph="undo" label="Отменить" go={paused} disabled={!judged || game.phase === "judging"} onClick={game.takeBack} />
-                ) : (
-                  <Tool big glyph="last" label="К партии" go onClick={() => setView(null)} />
-                )}
-              </Fragment>
+          <MoveStrip
+            moves={game.moves} startFen={game.startFen} current={index} onSelect={go}
+            onBack={index < 0 ? null : () => go(index - 1)} onNext={live ? null : () => go(index + 1)} className="wide:hidden"
+          />
+          <ToolRow label="Кнопки партии" choice={choice} className="wide:hidden">
+            {paused ? (
+              <Tool big glyph="show" label="Играть дальше" onClick={game.playOn} />
+            ) : (
+              <Tool big glyph="flag" label="Сдаться" onClick={() => setResigning(game.id)} />
             )}
-          </div>
+            <Tool big glyph="hint" label={hintLabel} disabled={!paused && !yourTurn} onClick={() => void game.hint()} />
+            {live ? (
+              <Tool big glyph="undo" label="Отменить" go={paused} disabled={!judged || game.phase === "judging"} onClick={game.takeBack} />
+            ) : (
+              <Tool big glyph="last" label="К партии" go onClick={() => setView(null)} />
+            )}
+          </ToolRow>
         </div>
 
         {/* Компьютер: один ряд под доской. */}

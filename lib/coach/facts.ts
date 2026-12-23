@@ -1,5 +1,5 @@
 import { Chess, type Color, type Move, type Square } from "chess.js";
-import { moveFromUci, spokenMove } from "../chess/notation";
+import { lineToMoves, moveFromUci, spokenMove } from "../chess/notation";
 import { other, PIECE, plural, VALUE } from "../chess/pieces";
 import {
   exchangeGain,
@@ -139,11 +139,16 @@ type MistakeOptions = {
   by?: "player" | "coach";
   /** Главное здесь — упущенный шанс: сначала говорим о нём. */
   missed?: boolean;
+  /** Тренер уже ответил на доске: «забираю», а не «могу забрать». Только для ошибок ученика. */
+  acted?: boolean;
+  /** Задача: не намекать, что здесь можно было найти. */
+  secret?: boolean;
 };
 
 /** Почему ход плохой. Лучший ход здесь не называем. */
 export function explainMistake(fenBefore: string, uci: string, before: Analysis, after: Analysis, options: MistakeOptions = {}): Mistake {
-  const { by = "player", missed = false } = options;
+  const { by = "player", missed = false, acted = false, secret = false } = options;
+  const take = acted ? "забираю" : "я могу забрать";
   /** Одна и та же мысль с двух сторон: ошибся ученик или тренер. */
   const say = (aboutPlayer: string, aboutCoach: string): string => (by === "player" ? aboutPlayer : aboutCoach);
   const move = moveFromUci(fenBefore, uci)!;
@@ -162,7 +167,7 @@ export function explainMistake(fenBefore: string, uci: string, before: Analysis,
     const outcome = lineOutcome(fenAfter, reply.pv, them);
     const { swing } = outcome;
     const spoken = `${spokenMove(replyMove)}${motifs.check ? " с шахом" : ""}`;
-    const answer = say(`Я отвечу: ${spoken}`, `Ты можешь ответить: ${spoken}`);
+    const answer = say(`${acted ? "Мой ответ" : "Я отвечу"}: ${spoken}`, `Ты можешь ответить: ${spoken}`);
     if (reply.mate !== null && reply.mate > 0) {
       const mate = mateWords(reply.mate);
       danger.push(say(`Теперь у меня есть ${mate}.`, `Тут я зевнул: теперь у тебя есть ${mate}.`));
@@ -175,17 +180,17 @@ export function explainMistake(fenBefore: string, uci: string, before: Analysis,
       const undefended = new Chess(fenAfter).attackers(replyMove.to, us).length === 0;
       if (move.to === replyMove.to) {
         danger.push(say(
-          `${cap(name)} попадает под бой: я могу забрать ${it} ${byWhom}.`,
+          `${cap(name)} попадает под бой: ${take} ${it} ${byWhom}.`,
           `Я подставил ${victim.acc} ${replyMove.to}: ${it} можно забрать ${byWhom}.`,
         ));
       } else if (wasHanging) {
         danger.push(say(
-          `${cap(name)} под боем, и этот ход ${it} не спасает: я могу взять ${it} ${byWhom}.`,
+          `${cap(name)} под боем, и этот ход ${it} не спасает: ${acted ? take : "я могу взять"} ${it} ${byWhom}.`,
           `Я не заметил, что ${name} под боем: ${it} можно забрать ${byWhom}.`,
         ));
       } else if (undefended) {
         danger.push(say(
-          `После этого хода ${name} остаётся без защиты: я могу забрать ${it} ${byWhom}.`,
+          `После этого хода ${name} остаётся без защиты: ${take} ${it} ${byWhom}.`,
           `Тут я ошибся: ${name} остаётся без защиты, и ${it} можно забрать ${byWhom}.`,
         ));
       } else {
@@ -196,20 +201,20 @@ export function explainMistake(fenBefore: string, uci: string, before: Analysis,
       }
     } else if (motifs.fork.length && swing >= 1) {
       const piece = PIECE[replyMove.piece];
-      const where = `${piece.nom} на ${replyMove.to} нападёт сразу на ${listPieces(motifs.fork)}`;
-      danger.push(say(`У меня появляется вилка: ${where}.`, `Я пропустил вилку: ${piece.fem ? "твоя" : "твой"} ${where}.`));
+      const where = `${piece.nom} на ${replyMove.to} ${acted ? "нападает" : "нападёт"} сразу на ${listPieces(motifs.fork)}`;
+      danger.push(say(`${acted ? "Это вилка" : "У меня появляется вилка"}: ${where}.`, `Я пропустил вилку: ${piece.fem ? "твоя" : "твой"} ${where}.`));
     } else if (motifs.skewer && swing >= 2) {
       const line = `${at(motifs.skewer.front)} и ${at(motifs.skewer.behind)} стоят на одной линии`;
-      danger.push(say(`Твои ${line}, и я могу ударить сквозь них.`, `Мои ${line}, и ты можешь ударить сквозь них.`));
+      danger.push(say(`Твои ${line}, и ${acted ? "я бью" : "я могу ударить"} сквозь них.`, `Мои ${line}, и ты можешь ударить сквозь них.`));
     } else if (motifs.pin && swing >= 2) {
       const pinned = at(motifs.pin.front, "acc");
-      danger.push(say(`Я могу связать ${pinned} и потом выиграть материал.`, `Ты можешь связать ${pinned} и потом выиграть материал.`));
+      danger.push(say(`${acted ? `Я связываю ${pinned} и потом выиграю` : `Я могу связать ${pinned} и потом выиграть`} материал.`, `Ты можешь связать ${pinned} и потом выиграть материал.`));
     } else if (outcome.promotes) {
       danger.push(`${answer}, и ${say("моя", "твоя")} пешка пройдёт в ферзи.`);
     } else if (motifs.discovered.some((p) => p.type === "k") && swing >= 2) {
       const reward = gainWords(outcome);
       danger.push(say(
-        `Я отвечу: ${spokenMove(replyMove)}. Это вскрытый шах, а дальше я выиграю ${reward}.`,
+        `${acted ? "Мой ответ" : "Я отвечу"}: ${spokenMove(replyMove)}. Это вскрытый шах, а дальше я выиграю ${reward}.`,
         `Ты можешь ответить: ${spokenMove(replyMove)}. Это вскрытый шах, а дальше можно выиграть ${reward}.`,
       ));
     } else if (motifs.discovered.length && swing >= 2) {
@@ -223,7 +228,7 @@ export function explainMistake(fenBefore: string, uci: string, before: Analysis,
   }
 
   const best = before.lines[0];
-  if (best?.pv.length && best.pv[0] !== uci) {
+  if (!secret && best?.pv.length && best.pv[0] !== uci) {
     const chance = lineOutcome(fenBefore, best.pv, us);
     const bestMotifs = moveMotifs(fenBefore, best.pv[0])!;
     // Сделанный ход мог выиграть то же самое: тогда упрекать не в чем.
@@ -257,8 +262,40 @@ export function explainMistake(fenBefore: string, uci: string, before: Analysis,
   }
 
   const notes = missed ? [...chances, ...danger] : [...danger, ...chances];
-  if (notes.length === 0) notes.push(quietMistake(fenBefore, uci, after, say));
+  const spokenReply = acted && !danger.length && reply?.pv.length ? `Мой ответ: ${spokenMove(moveFromUci(fenAfter, reply.pv[0])!)}.` : null;
+  if (secret && spokenReply) notes.push(`${spokenReply} Большого выигрыша не получилось.`);
+  else if (notes.length === 0) notes.push(quietMistake(fenBefore, uci, after, say));
+  // Ход тренера уже на доске, и о нём нужно сказать.
+  if (spokenReply && !notes.some((note) => note.includes("ответ: "))) notes.splice(1, 0, spokenReply);
   return { notes, refutation };
+}
+
+/** Стрелки, которые показывают, на что нацелен ход тренера. */
+export function ideaArrows(fenBefore: string, uci: string): SquareArrow[] {
+  const motifs = moveMotifs(fenBefore, uci);
+  if (!motifs) return [];
+  const targets = motifs.fork.length ? motifs.fork : motifs.pin ? [motifs.pin.behind] : motifs.attacks ? [motifs.attacks] : [];
+  return targets.slice(0, 3).map((target) => ({ from: motifs.move.to, to: target.square, kind: "idea" }));
+}
+
+export type Punishment = {
+  /** Сильнейший ответ: тренер сразу делает его на доске. */
+  reply: Move;
+  /** Почему ход плохой. Ответ уже сделан, и слова об этом знают. */
+  notes: string[];
+  /** Что будет дальше: на что напали или что заберут следующим ходом. */
+  arrows: SquareArrow[];
+};
+
+/** Чем тренер наказывает ошибку ученика. null — ответа нет: партия закончилась самим ходом. */
+export function punish(fenBefore: string, uci: string, before: Analysis, after: Analysis, options: Pick<MistakeOptions, "missed" | "secret"> = {}): Punishment | null {
+  const line = after.lines[0]?.pv ?? [];
+  const [reply, , next] = lineToMoves(moveFromUci(fenBefore, uci)!.after, line, 3);
+  if (!reply) return null;
+  const { notes } = explainMistake(fenBefore, uci, before, after, { ...options, acted: true });
+  const ideas = ideaArrows(reply.before, line[0]);
+  const follows = !ideas.length && !reply.captured && next && (next.captured || next.san.includes("#"));
+  return { reply, notes, arrows: follows ? [{ from: next.from, to: next.to, kind: "threat" }] : ideas };
 }
 
 /** Фигура была под боем и после хода там и осталась. */

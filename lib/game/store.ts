@@ -11,6 +11,7 @@ import {
   describeThreat,
   evaluationWords,
   explainMistake,
+  ideaArrows,
   moveNotes,
   threatPosition,
   type SquareArrow,
@@ -211,14 +212,6 @@ export const useGame = create<GameState>((set, get) => {
     const state = get();
     const index = state.moves.findLastIndex((move) => move.fen === fen);
     return index === -1 ? null : moveFromUci(fenAt(state, index - 1), state.moves[index].uci);
-  }
-
-  /** Стрелки, которые показывают, на что нацелен ход тренера. */
-  function ideaArrows(fenBefore: string, uci: string): SquareArrow[] {
-    const motifs = moveMotifs(fenBefore, uci);
-    if (!motifs) return [];
-    const targets = motifs.fork.length ? motifs.fork : motifs.pin ? [motifs.pin.behind] : motifs.attacks ? [motifs.attacks] : [];
-    return targets.slice(0, 3).map((target) => ({ from: motifs.move.to, to: target.square, kind: "idea" }));
   }
 
   async function coachTurn(signal: AbortSignal, judged: { fenBefore: string; uci: string; judgement: Judgement; before: Analysis } | null): Promise<void> {
