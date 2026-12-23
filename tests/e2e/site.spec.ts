@@ -1,12 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { bubble, fake, fen, login, move, myTurn, startGame } from "./helpers";
+import { solve } from "./puzzles";
 
 test("без пароля закрыты страницы и API", async ({ page, request }) => {
   for (const path of ["/", "/puzzles", "/settings", "/review?id=abc"]) {
     await page.goto(path);
     await expect(page).toHaveURL(/\/login/);
   }
-  for (const path of ["/api/games", "/api/games?active=1", "/api/puzzles", "/api/settings", "/api/lessons", "/api/coach/status"]) {
+  for (const path of ["/api/games", "/api/games?active=1", "/api/puzzles", "/api/settings", "/api/lessons", "/api/levels", "/api/coach/status"]) {
     expect((await request.get(path)).status(), path).toBe(401);
   }
   for (const path of ["/api/coach/move", "/api/coach/chat", "/api/coach/review"]) {
@@ -55,6 +56,8 @@ test.describe("после входа", () => {
     });
     expect(saved.ok()).toBe(true);
     await page.goto("/puzzles");
+    await expect(page.getByText("На сегодня: 1")).toBeVisible();
+    await page.getByRole("link", { name: /Задачи из твоих ошибок/ }).click();
     await expect(bubble(page)).toContainText("из твоей партии");
     await move(page, "h5", "e5", "puzzle");
     await expect(bubble(page)).toContainText("Не совсем");
@@ -64,16 +67,35 @@ test.describe("после входа", () => {
     await expect(page.getByText("Задача скоро вернётся")).toBeVisible();
   });
 
+  test("уровни: прогресс лежит на сервере, неверный не принимается", async ({ page }) => {
+    await page.goto("/puzzles");
+    await page.getByRole("button", { name: "Пропустить" }).click();
+    await page.getByRole("button", { name: "Решать", exact: true }).click();
+    await solve(page);
+    await expect(page.getByRole("button", { name: "Следующая задача" })).toBeVisible();
+    const progress = () => page.request.get("/api/levels").then((answer) => answer.json());
+    await expect.poll(async () => (await progress())?.run?.marks).toEqual([true]);
+
+    const saved = await progress();
+    const put = (data: object) => page.request.put("/api/levels", { data }).then((answer) => answer.status());
+    expect(await put({ ...saved, open: 40 })).toBe(400);
+    expect(await put({ ...saved, run: { ...saved.run, marks: Array(11).fill(true) } })).toBe(400);
+    expect(await put({})).toBe(400);
+    expect(await progress()).toEqual(saved);
+
+    await page.goto("/puzzles");
+    await expect(page.getByText("Подход не закончен: сделано 1 из 10")).toBeVisible();
+    await page.getByRole("button", { name: "Продолжить", exact: true }).click();
+    await expect(bubble(page)).toContainText("Продолжаем: задача 2 из 10");
+  });
+
   test("урок: задача с ходом соперника и сохранение прогресса", async ({ page }) => {
     await page.goto("/lessons");
     await page.getByRole("link", { name: /Вилка/ }).click();
+    await page.getByRole("button", { name: /Ступень 3,/ }).click();
     await page.getByRole("button", { name: "Решать задачи" }).click();
     await expect(bubble(page)).toContainText("Найди лучший ход");
-    // Задача 2DChU: чёрные взяли на e6, белые бьют слоном с шахом и вилкой.
-    await expect(page.getByTestId("board")).toHaveAttribute("data-fen", / w /);
-    await move(page, "b3", "e6", "puzzle");
-    await expect(page.getByTestId("board")).toHaveAttribute("data-fen", /^2r2k2.* w /);
-    await move(page, "e6", "c8", "puzzle");
+    expect((await solve(page)).rating).toBeGreaterThanOrEqual(1100);
     await expect(bubble(page)).toContainText("Верно!");
     await expect(page.getByRole("button", { name: "Следующая задача" })).toBeVisible();
     await page.goto("/lessons");
