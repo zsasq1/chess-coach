@@ -8,10 +8,10 @@ export const PHONES = [
 
 /**
  * Партия или тренировка на телефоне: блоки с равными промежутками, крупные кнопки с подписью в одну строку, ничего не прокручивается.
- * below — под экраном есть ещё текст. Возвращает место доски, чтобы проверить, что она не сдвинулась.
+ * below — под экраном есть ещё текст. strip — лента, у кнопок которой своя высота, не меньше 44. Возвращает место доски, чтобы проверить, что она не сдвинулась.
  */
-export async function expectStage(page: Page, control: number, state: string, below = false): Promise<number[]> {
-  const seen = await page.locator(".stage").evaluate((stage) => {
+export async function expectStage(page: Page, control: number, state: string, below = false, strip = ""): Promise<number[]> {
+  const seen = await page.locator(".stage").evaluate((stage, strip) => {
     const box = stage.getBoundingClientRect();
     const { paddingBottom, rowGap } = getComputedStyle(stage);
     // Место под домашней полоской iPhone — не промежуток.
@@ -36,11 +36,11 @@ export async function expectStage(page: Page, control: number, state: string, be
     return {
       gaps: [...edges.map(({ top }, i) => top - (i ? edges[i - 1].bottom : box.top)), box.bottom - home - edges.at(-1)!.bottom],
       low: buttons(stage).filter((b) => b.offsetHeight < 44).map((b) => b.innerText),
-      controls: rows.flatMap(buttons).map((b) => ({ name: b.innerText, height: b.offsetHeight, lines: lines(b), cut: b.scrollWidth > b.clientWidth })),
+      controls: rows.flatMap(buttons).filter((b) => !strip || !b.closest(strip)).map((b) => ({ name: b.innerText, height: b.offsetHeight, lines: lines(b), cut: b.scrollWidth > b.clientWidth })),
       board: [board.x, board.y, board.width].map(Math.round),
       overflow: [Math.round(box.bottom) - innerHeight, document.documentElement.scrollHeight - innerHeight, document.documentElement.scrollWidth - innerWidth],
     };
-  });
+  }, strip);
   expect(Math.min(...seen.gaps), `${state}: промежутки ${seen.gaps}`).toBeGreaterThanOrEqual(10);
   expect(Math.max(...seen.gaps) - Math.min(...seen.gaps), `${state}: промежутки ${seen.gaps}`).toBeLessThanOrEqual(2);
   expect(seen.low, `${state}: ниже 44`).toEqual([]);
