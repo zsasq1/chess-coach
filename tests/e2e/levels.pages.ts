@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { bubble, face, fen, move } from "./helpers";
+import { expect, test, type Page, type Route } from "@playwright/test";
+import { backButton, bubble, face, fen, move, nextButton } from "./helpers";
 import { currentPuzzle, mistake, solve } from "./puzzles";
 import { expectStage, PHONES } from "./stage";
 
@@ -7,12 +7,18 @@ import { expectStage, PHONES } from "./stage";
 test.slow();
 
 const next = (page: Page) => page.getByRole("button", { name: "Следующая задача" });
+const undo = (page: Page) => page.getByRole("button", { name: "Отменить" });
+const moves = (page: Page) => page.getByTestId("moves").getByRole("listitem").getByRole("button");
 /** На телефоне подпись короче: иначе она не встаёт в одну строку. */
 const HIGHER = /^(Сразу на следующий уровень|Уровень выше)$/;
 /** Тест уходит со страницы быстрее, чем браузер успевает сохранить. */
 const saved = (page: Page) => page.waitForTimeout(400);
 
 test("подбор уровня: подстраивается, переживает перезагрузку и ставит на уровень", async ({ page }) => {
+  let engine = 0;
+  page.on("request", (request) => {
+    if (request.url().includes("/engine/")) engine++;
+  });
   await page.goto("./puzzles/");
   await page.getByRole("button", { name: "Подобрать уровень" }).click();
   const go = page.getByRole("button", { name: "Дальше" });
@@ -46,6 +52,7 @@ test("подбор уровня: подстраивается, пережива�
   // В подборе одна попытка: неверный ход сразу показывает решение.
   await mistake(page);
   await expect(bubble(page)).toContainText("Правильный ход");
+  expect(engine, "тренер здесь не отвечает, и движок не нужен").toBe(0);
   await go.click();
   for (const right of [true, true, false]) {
     await answer(right);
@@ -79,7 +86,7 @@ test("уровень: 8 из 10, продолжение после переза�
   await mistake(page);
   await expect(bubble(page)).toContainText("Не совсем");
   await expect(face(page)).toHaveAttribute("data-mood", "calm");
-  await currentPuzzle(page);
+  await undo(page).click();
   await solve(page);
   await expect(bubble(page)).toContainText("Теперь правильно!");
   await next(page).click();
@@ -118,6 +125,86 @@ test("уровень: 8 из 10, продолжение после переза�
   await expect(page.getByRole("button", { name: "Третий разряд, уровень 2: открыт" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: "Третий разряд, уровень 3: закрыт" })).toBeVisible();
 });
+
+/** Открывает задачу первого уровня. */
+async function start(page: Page): Promise<string> {
+  await page.goto("./puzzles/");
+  await page.getByRole("button", { name: "Пропустить" }).click();
+  await page.getByRole("button", { name: "Решать", exact: true }).click();
+  await currentPuzzle(page);
+  return (await fen(page))!;
+}
+const score = (page: Page, first: number) => page.getByRole("img", { name: `Сделано 1 из 10, с первой попытки ${first}` });
+
+test("ошибка: тренер сразу отвечает на доске, а ход возвращает ученик", async ({ page }) => {
+  const position = await start(page);
+  const board = page.getByTestId("board");
+  await expect(undo(page)).toBeDisabled();
+  await mistake(page);
+  await expect(bubble(page)).toContainText("Не совсем. Смотри, что я отвечу.");
+  const wrong = (await fen(page))!;
+  await expect(moves(page)).toHaveCount(3);
+  await expect(bubble(page)).toContainText(/Не совсем\. (?!Смотри).*(мой ответ|я|меня)/i);
+  const answered = (await fen(page))!;
+  expect(answered.split(" ")[1], "снова ход ученика").toBe(position.split(" ")[1]);
+
+  // Ответ стоит, пока ход не отменят, и ходить дальше нельзя.
+  await page.waitForTimeout(1500);
+  await mistake(page, position);
+  await expect(board).toHaveAttribute("data-fen", answered);
+
+  // Просмотр: назад до задачи и обратно.
+  await backButton(page).click();
+  await expect(board).toHaveAttribute("data-fen", wrong);
+  await moves(page).first().click();
+  await expect(board).toHaveAttribute("data-fen", position);
+  await mistake(page, position);
+  await expect(board, "в просмотре ходить нельзя").toHaveAttribute("data-fen", position);
+  await backButton(page).click();
+  await expect(backButton(page)).toBeDisabled();
+  await nextButton(page).click();
+  await page.getByRole("button", { name: "К задаче" }).click();
+  await expect(board).toHaveAttribute("data-fen", answered);
+
+  await undo(page).click();
+  await expect(board).toHaveAttribute("data-fen", position);
+  await expect(moves(page)).toHaveCount(1);
+  await expect(undo(page)).toBeDisabled();
+  await solve(page);
+  await expect(bubble(page)).toContainText("Теперь правильно!");
+  await expect(score(page, 0)).toBeVisible();
+});
+
+test("подсказка и решение сами возвращают неверный ход", async ({ page }) => {
+  const position = await start(page);
+  await mistake(page);
+  await page.getByRole("button", { name: "Подсказка" }).click();
+  await expect(bubble(page)).toContainText("Присмотрись к одной фигуре");
+  // Ответ тренера, который уже готовился, на доску не попадает.
+  await page.waitForTimeout(1500);
+  await expect(page.getByTestId("board")).toHaveAttribute("data-fen", position);
+  await mistake(page);
+  await expect(moves(page)).toHaveCount(3);
+  await page.getByRole("button", { name: "Решение" }).click();
+  await expect(page.getByTestId("board")).toHaveAttribute("data-fen", position);
+  await expect(bubble(page)).toContainText("Правильный ход");
+  await expect(page.getByTestId("arrows").locator("path")).toHaveCount(1);
+  await solve(page);
+  await expect(score(page, 0)).toBeVisible();
+});
+
+for (const [trouble, block] of [["не загрузился", (route: Route) => route.abort()], ["завис", () => undefined]] as const) {
+  test(`движок ${trouble}: неверный ход возвращается сам`, async ({ page }) => {
+    await page.route("**/engine/**", block);
+    const position = await start(page);
+    await mistake(page);
+    await expect(bubble(page)).toContainText("Подумай, чем соперник ответит на этот ход");
+    await expect(page.getByTestId("board")).toHaveAttribute("data-fen", position);
+    await solve(page);
+    await expect(bubble(page)).toContainText("Теперь правильно!");
+    await expect(score(page, 0)).toBeVisible();
+  });
+}
 
 test("слишком легко: после пяти подряд можно сразу уйти на уровень выше", async ({ page }) => {
   await page.goto("./puzzles/");
@@ -183,8 +270,14 @@ for (const { width, height, control } of PHONES) {
     await page.getByRole("button", { name: "Подсказка" }).click();
     expect(await expectStage(page, control, "подсказка")).toEqual(before);
     await mistake(page);
-    await expect(bubble(page)).toContainText("Не совсем");
+    await expect(bubble(page)).toContainText("Смотри, что я отвечу.");
     expect(await expectStage(page, control, "ошибка")).toEqual(before);
+    await expect(moves(page)).toHaveCount(3);
+    expect(await expectStage(page, control, "ответ тренера")).toEqual(before);
+    await backButton(page).click();
+    expect(await expectStage(page, control, "просмотр")).toEqual(before);
+    await page.getByRole("button", { name: "К задаче" }).click();
+    await undo(page).click();
     await solve(page);
     await expect(next(page)).toBeVisible();
     expect(await expectStage(page, control, "решено")).toEqual(before);

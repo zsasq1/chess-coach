@@ -1,21 +1,25 @@
 "use client";
 
 import { Chess, type Color, type Move } from "chess.js";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { LessonPuzzle } from "@/data/lessons";
 import { THEMES } from "@/data/puzzles/themes";
-import { moveFromUci, parseUci, spokenMove, toUci, tryMove } from "@/lib/chess/notation";
+import { moveFromUci, spokenMove, toUci, tryMove } from "@/lib/chess/notation";
 import { PIECE } from "@/lib/chess/pieces";
 import { moveMotifs } from "@/lib/chess/tactics";
 import type { Mood } from "@/lib/coach/emotions";
 import { moveNotes, type SquareArrow } from "@/lib/coach/facts";
+import { getEngine, resetEngine } from "@/lib/engine/browser";
+import type { Analysis } from "@/lib/engine/uci";
+import { lookAt, refute, type Refutation } from "@/lib/game/refute";
 import { useSettings } from "@/lib/game/settings";
 import { buzz } from "@/lib/haptics";
+import { BIG, MoveStrip, ToolRow } from "./BottomBar";
 import { CoachBubble } from "./CoachBubble";
-import { Icon } from "./icons";
 import { LazyBoard } from "./LazyBoard";
 import { classColor } from "./MoveBadge";
 import { PieceImage } from "./PieceImage";
+import { Tool } from "./review/Stage";
 import { TrainerLayout } from "./TrainerLayout";
 
 export type PuzzleTask = {
@@ -37,7 +41,8 @@ export function puzzleTask({ id, fen, moves, theme }: LessonPuzzle & { theme?: s
   return { id, fen, setup, solution, intro, outro: theme && THEMES[theme] };
 }
 
-type Status = "setup" | "solve" | "checking" | "wrong" | "reply" | "done";
+/** Неверный ход и ответ тренера на него: стоят на доске, пока ход не отменят. */
+type Slip = { move: Move; answer: Refutation | null };
 type Remark = { verdict?: string; good?: boolean; text: string };
 
 type Props = {
@@ -50,8 +55,6 @@ type Props = {
   spoiled?: boolean;
   onNext?: () => void;
   nextLabel?: string;
-  /** Проверка хода, которого нет в решении: вдруг он не хуже. */
-  judge?: (fen: string, uci: string) => Promise<boolean>;
   /** Подбор уровня: одна попытка и никаких подсказок. */
   exam?: boolean;
   /** Лицо меняется редко, только по большим поводам. */
@@ -65,10 +68,17 @@ type Props = {
 };
 
 const TEXT = "animate-appear text-[0.9375rem] leading-snug tall:text-lg tall:leading-snug wide:text-lg";
-/** С вопросом «Слишком легко?» реплика длиннее, поэтому на телефоне она мельче: иначе вопрос не виден. */
+/** Ответ на ошибку и вопрос «Слишком легко?» длиннее, поэтому на телефоне они мельче: иначе конец не виден. */
 const TEXT_SMALL = "animate-appear text-lg/snug max-wide:text-sm/snug max-wide:tall:text-base/snug";
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const SETUP_MS = 700;
+const REPLY_MS = 600;
+/** Сколько стоит на доске неверный ход, который возвращается сам. */
+const WRONG_MS = 900;
+/** Дольше тренер над ответом не думает: ход просто вернётся назад. */
+const LATE_MS = 3000;
+
+const wait = (ms: number) => new Promise<null>((resolve) => setTimeout(resolve, ms, null));
 
 /** Соединяет пояснение хода с темой так, чтобы не повторить одно и то же. */
 function explain(note?: string, outro?: string): string {
@@ -84,44 +94,69 @@ export function PuzzleBoard(props: Props) {
 }
 
 function Trainer({
-  task: given, onFinish, onMiss, spoiled = false, onNext, nextLabel = "Следующая задача", judge, exam = false, mood = "calm", strip, note, offer,
+  task: given, onFinish, onMiss, spoiled = false, onNext, nextLabel = "Следующая задача", exam = false, mood = "calm", strip, note, offer,
 }: Props) {
-  const { coachName, badges } = useSettings();
+  const settings = useSettings();
   const [task] = useState(given);
-  const [fen, setFen] = useState(task.fen);
-  const [last, setLast] = useState<{ from: string; to: string } | null>(null);
-  const [step, setStep] = useState(0);
-  const [status, setStatus] = useState<Status>(task.setup ? "setup" : "solve");
-  const [hint, setHint] = useState(0);
+  /** Верные ходы и ответы на них. */
+  const [line, setLine] = useState<Move[]>([]);
+  const [slip, setSlip] = useState<Slip | null>(null);
+  // Просмотр прошлых ходов, как в партии: null — позиция задачи, -1 — начальная.
+  const [view, setView] = useState<number | null>(null);
+  const [done, setDone] = useState(false);
+  /** 1 — показана фигура, 2 — весь ход. */
+  const [hint, setHint] = useState<0 | 1 | 2>(0);
   const [clean, setClean] = useState(!spoiled);
   const [remark, setRemark] = useState<Remark>({ text: task.intro });
-  const [mark, setMark] = useState<{ square: string; cls: "best" | "mistake" } | null>(null);
-  const alive = useRef(true);
+  const before = useRef<Promise<Analysis> | null>(null);
+  const work = useRef<AbortController | null>(null);
   const side: Color = useMemo(() => {
     const turn = new Chess(task.fen).turn();
     return task.setup ? (turn === "w" ? "b" : "w") : turn;
   }, [task]);
 
-  const apply = useCallback((from: string, uci: string): Move => {
-    const move = moveFromUci(from, uci)!;
-    setFen(move.after);
-    setLast(parseUci(uci));
-    return move;
-  }, []);
+  const position = line.at(-1)?.after ?? task.fen;
+  const myTurn = position.split(" ")[1] === side;
+  const step = line.length - (task.setup ? 1 : 0);
+  const best = myTurn ? moveFromUci(position, task.solution[step]) : null;
+  const solving = myTurn && !slip && !done;
+
+  const played = useMemo(() => [...line, ...(slip ? [slip.move] : []), ...(slip?.answer ? [slip.answer.reply] : [])], [line, slip]);
+  const last = played.length - 1;
+  const index = view !== null && view < last ? view : last;
+  const live = index === last;
+  const shown = played[index];
 
   useEffect(() => {
-    alive.current = true;
-    const timer = task.setup
-      ? setTimeout(() => {
-          buzz(apply(task.fen, task.setup!));
-          setStatus("solve");
-        }, 700)
-      : undefined;
-    return () => {
-      alive.current = false;
-      clearTimeout(timer);
-    };
-  }, [task, apply]);
+    if (!task.setup) return;
+    const timer = setTimeout(() => {
+      const setup = moveFromUci(task.fen, task.setup!)!;
+      buzz(setup);
+      setLine([setup]);
+    }, SETUP_MS);
+    return () => clearTimeout(timer);
+  }, [task]);
+
+  // Пока ученик думает, движок уже смотрит позицию: ответ на ошибку придёт быстрее. В подборе уровня ответа нет.
+  useEffect(() => {
+    if (exam || !myTurn) return;
+    const stop = new AbortController();
+    before.current = lookAt(getEngine(), position, stop.signal);
+    // После сбоя к следующей позиции движок запустится заново.
+    before.current.catch(() => stop.signal.aborted || resetEngine());
+    return () => stop.abort();
+  }, [exam, myTurn, position]);
+
+  useEffect(() => () => work.current?.abort(), []);
+
+  /** Новое занятие отменяет прежнее. */
+  function begin(): AbortSignal {
+    work.current?.abort();
+    work.current = new AbortController();
+    return work.current.signal;
+  }
+
+  const go = (to: number) => setView(to >= last ? null : Math.max(-1, to));
 
   function spoil() {
     if (clean) onMiss?.();
@@ -129,156 +164,184 @@ function Trainer({
   }
 
   function finish(first: boolean, result: Remark) {
-    setStatus("done");
+    setDone(true);
     setRemark(result);
     onFinish?.(first);
   }
 
-  async function advance(position: string, uci: string) {
-    const notes = moveNotes(moveMotifs(position, uci)!);
-    const { after } = apply(position, uci);
-    setHint(0);
-    setMark({ square: parseUci(uci).to, cls: "best" });
-    const reply = task.solution[step + 1];
-    if (!reply || uci !== task.solution[step] || new Chess(after).isGameOver()) {
-      return finish(clean, { verdict: clean ? "Верно!" : "Теперь правильно!", good: true, text: explain(notes[0], task.outro) });
-    }
-    setStatus("reply");
-    setRemark({ verdict: "Верно!", good: true, text: [notes[0], "Продолжай."].filter(Boolean).join(" ") });
-    await wait(600);
-    if (!alive.current) return;
-    buzz(apply(after, reply));
-    setMark(null);
-    setStep(step + 2);
-    setStatus("solve");
-  }
-
   function play(from: string, to: string, promotion?: string): boolean {
-    if (status !== "solve") return false;
-    const move = tryMove(new Chess(fen), { from, to, promotion } as never);
+    if (!solving) return false;
+    const move = tryMove(new Chess(position), { from, to, promotion } as never);
     if (!move) return false;
     buzz(move);
     const uci = toUci(move);
     const right =
       uci === task.solution[step] || (step === 0 && task.accepted?.includes(uci)) || new Chess(move.after).isCheckmate();
-    void (right ? advance(fen, uci) : reject(uci, move.after));
+    void (right ? advance(move) : reject(move));
     return true;
   }
 
-  async function reject(uci: string, after: string) {
-    const position = fen;
-    const previous = last;
-    setFen(after);
-    setLast(parseUci(uci));
-    if (judge) {
-      setStatus("checking");
-      const good = await judge(position, uci).catch(() => false);
-      if (!alive.current) return;
-      if (good) return finish(clean, { verdict: "Тоже хороший ход!", good: true, text: "Он почти не уступает лучшему." });
+  async function advance(move: Move) {
+    const signal = begin();
+    const uci = toUci(move);
+    const notes = moveNotes(moveMotifs(position, uci)!);
+    setLine([...line, move]);
+    setHint(0);
+    const reply = task.solution[step + 1];
+    if (!reply || uci !== task.solution[step] || new Chess(move.after).isGameOver()) {
+      return finish(clean, { verdict: clean ? "Верно!" : "Теперь правильно!", good: true, text: explain(notes[0], task.outro) });
     }
-    setStatus("wrong");
-    setMark({ square: parseUci(uci).to, cls: "mistake" });
-    spoil();
-    setRemark({
-      verdict: "Не совсем.",
-      text: exam ? "Сейчас покажу правильный ход." : "Подумай, чем соперник ответит на этот ход, и попробуй ещё раз.",
-    });
-    await wait(900);
-    if (!alive.current) return;
-    setFen(position);
-    setLast(previous);
-    setMark(null);
-    if (exam) reveal();
-    else setStatus("solve");
+    setRemark({ verdict: "Верно!", good: true, text: [notes[0], "Продолжай."].filter(Boolean).join(" ") });
+    await wait(REPLY_MS);
+    if (signal.aborted) return;
+    const answer = moveFromUci(move.after, reply)!;
+    buzz(answer);
+    setLine([...line, move, answer]);
   }
 
-  const best = status === "solve" || (exam && status === "done") ? moveFromUci(fen, task.solution[step]) : null;
+  /** Тренер сразу отвечает на ошибку на доске, и видно, чем ход плох. В подборе уровня попытка одна. */
+  async function reject(move: Move) {
+    const signal = begin();
+    const say = (text: string) => setRemark({ verdict: "Не совсем.", text });
+    setSlip({ move, answer: null });
+    setHint(0);
+    spoil();
+    say(exam ? "Сейчас покажу правильный ход." : "Смотри, что я отвечу.");
+    if (!exam) {
+      const [answer] = await Promise.all([Promise.race([answerTo(move, signal), wait(LATE_MS)]), wait(REPLY_MS)]);
+      if (signal.aborted) return;
+      if (answer) {
+        buzz(answer.reply);
+        setSlip({ move, answer });
+        return say(answer.notes.slice(0, 2).join(" "));
+      }
+      say("Подумай, чем соперник ответит на этот ход, и попробуй ещё раз.");
+    }
+    await wait(WRONG_MS);
+    if (signal.aborted) return;
+    if (exam) reveal();
+    else takeBack();
+  }
+
+  /** null — ответа нет: движок не работает или ход закончил партию. */
+  async function answerTo(move: Move, signal: AbortSignal): Promise<Refutation | null> {
+    try {
+      return await refute({ engine: getEngine(), move, before: await before.current!, secret: true, signal });
+    } catch (error) {
+      if (!signal.aborted) console.error(error);
+      return null;
+    }
+  }
+
+  /** На доске снова позиция задачи. */
+  function takeBack() {
+    work.current?.abort();
+    setSlip(null);
+    setView(null);
+  }
+
+  function undo() {
+    takeBack();
+    setRemark({ text: "Попробуй ещё раз. Перед ходом подумай, чем я отвечу." });
+  }
 
   /** В подборе уровня второй попытки нет: показываем решение и идём дальше. */
   function reveal() {
-    const move = moveFromUci(fen, task.solution[step])!;
+    takeBack();
     setHint(2);
-    finish(false, { text: `Правильный ход: ${spokenMove(move)}.` });
+    finish(false, { text: `Правильный ход: ${spokenMove(best!)}.` });
   }
 
-  function help() {
-    if (!best) return;
+  function help(to: 1 | 2) {
+    takeBack();
     spoil();
-    if (hint === 0) {
-      setHint(1);
-      setRemark({ text: `Присмотрись к одной фигуре: это ${PIECE[best.piece].nom} на ${best.from}.` });
-    } else {
-      setHint(2);
-      setRemark({ text: `Правильный ход: ${spokenMove(best)}. Сделай его на доске.` });
-    }
+    setHint(to);
+    setRemark({
+      text: to === 1 ? `Присмотрись к одной фигуре: это ${PIECE[best!.piece].nom} на ${best!.from}.` : `Правильный ход: ${spokenMove(best!)}. Сделай его на доске.`,
+    });
   }
 
   // Если решает конь или другая фигура, выбор остаётся: сам собой появился бы ферзь.
   const underpromotes = [task.solution[step], ...(step === 0 ? (task.accepted ?? []) : [])].some((uci) => /^.{4}[nbr]$/.test(uci ?? ""));
-  const arrows: SquareArrow[] = hint === 2 && best ? [{ from: best.from, to: best.to, kind: "hint" }] : [];
-  const done = status === "done";
-  const text = done && offer ? TEXT_SMALL : TEXT;
+  const answer = slip?.answer;
+  const arrows: SquareArrow[] = hint === 2 && best ? [{ from: best.from, to: best.to, kind: "hint" }] : settings.arrows && answer ? answer.arrows : [];
+  // Значок стоит у хода ученика. После ответа тренера он остаётся, если тренер не побил эту фигуру.
+  const marked = shown?.color === side ? shown : answer && shown === answer.reply && shown.to !== slip.move.to ? slip.move : null;
+  const text = (done && offer) || answer ? TEXT_SMALL : TEXT;
 
   return (
     <TrainerLayout
       coach={
-        <CoachBubble stage mood={mood} name={coachName} typing={status === "checking"}>
-          <p key={`${remark.verdict}${remark.text}`} className={text}>
-            {remark.verdict && (
-              <strong style={{ color: `color-mix(in srgb, ${classColor(remark.good ? "best" : "mistake")} 72%, black)` }}>{remark.verdict} </strong>
-            )}
-            {remark.text}
-          </p>
-          {done && note && <p key={note} role="status" className={`mt-1 ${text}`}>{note}</p>}
-        </CoachBubble>
+        // На компьютере место под реплику занято сразу: список ходов и кнопки под ней не прыгают от её длины.
+        <div className="max-wide:h-full wide:flex wide:min-h-40 wide:flex-col wide:justify-end">
+          <CoachBubble stage mood={mood} name={settings.coachName}>
+            <p key={`${remark.verdict}${remark.text}`} className={text}>
+              {remark.verdict && (
+                <strong style={{ color: `color-mix(in srgb, ${classColor(remark.good ? "best" : "mistake")} 72%, black)` }}>{remark.verdict} </strong>
+              )}
+              {remark.text}
+            </p>
+            {done && note && <p key={note} role="status" className={`mt-1 ${text}`}>{note}</p>}
+          </CoachBubble>
+        </div>
       }
       board={
         <>
           <LazyBoard
             id="puzzle"
-            fen={fen}
+            fen={shown?.after ?? task.fen}
             orientation={side}
-            movable={status === "solve" ? side : null}
+            movable={live && solving ? side : null}
             onMove={play}
-            lastMove={last && { ...last, wrong: status === "wrong" }}
+            lastMove={shown && { from: shown.from, to: shown.to, wrong: shown === slip?.move }}
             askPromotion={underpromotes}
-            arrows={arrows}
-            hintSquare={hint === 1 && best ? best.from : null}
-            badge={badges ? mark : null}
+            arrows={live ? arrows : []}
+            hintSquare={live && hint === 1 && best ? best.from : null}
+            badge={settings.badges && marked ? { square: marked.to, cls: marked === slip?.move ? "mistake" : "best" } : null}
           />
-          {strip && <div className="px-4 pt-2 wide:px-0">{strip}</div>}
+          <div className="flex h-7 items-center gap-2 px-4 pt-2 text-sm/5 text-muted wide:px-0">
+            <PieceImage piece={`${side}K`} className="size-5 shrink-0" />
+            <p className="whitespace-nowrap">Ты играешь {side === "w" ? "белыми" : "чёрными"}</p>
+            {strip && <div className="min-w-0 flex-1 pl-2">{strip}</div>}
+          </div>
         </>
       }
+      moves={
+        <MoveStrip
+          moves={played} startFen={task.fen} current={index} onSelect={go}
+          onBack={index < 0 ? null : () => go(index - 1)} onNext={live ? null : () => go(index + 1)} className="wide:h-44"
+        />
+      }
     >
-      {/* Высота одна и та же до и после решения, иначе доска прыгнет. */}
-      <div className="cascade cascade-row flex items-stretch gap-2.5 wide:min-h-13 wide:gap-2">
-        {done ? (
+      <ToolRow
+        label="Кнопки задачи"
+        className="h-[var(--control)]"
+        choice={done && (
           <>
             {offer && (
-              <button type="button" className="btn btn-big flex-auto px-2 wide:flex-1 wide:text-[0.9375rem]" onClick={offer.onClick}>
+              <button type="button" className={`${BIG} wide:text-[0.9375rem] wide:whitespace-normal`} onClick={offer.onClick}>
                 <span className="wide:hidden">{offer.short}</span>
                 <span className="hidden wide:inline">{offer.label}</span>
               </button>
             )}
-            {onNext && <button type="button" className={`btn btn-go btn-big flex-auto px-2 wide:flex-1 ${offer ? "wide:text-[0.9375rem]" : "wide:text-lg"}`} onClick={onNext}>{nextLabel}</button>}
+            {onNext && <button type="button" className={`${BIG} grow-[1.25] btn-go ${offer ? "wide:text-[0.9375rem]" : "wide:text-lg"}`} onClick={onNext}>{nextLabel}</button>}
           </>
+        )}
+      >
+        {exam ? (
+          <Tool big glyph="flag" label="Не знаю" disabled={!solving} onClick={reveal} />
         ) : (
           <>
-            <PieceImage piece={`${side}K`} className="size-11 shrink-0 self-center wide:size-10" />
-            <p className="self-center pr-1.5 leading-tight max-wide:text-[0.9375rem] max-wide:text-muted wide:flex-1 wide:pr-0">
-              Ты играешь <span className="max-wide:block max-wide:text-lg/tight max-wide:font-bold max-wide:text-ink">{side === "w" ? "белыми" : "чёрными"}</span>
-            </p>
-            {exam ? (
-              <button type="button" className="btn btn-big max-wide:flex-1" disabled={status !== "solve"} onClick={reveal}>Не знаю</button>
+            <Tool big glyph="eye" label="Решение" disabled={!slip && (!solving || hint === 2)} onClick={() => help(2)} />
+            <Tool big glyph="hint" label="Подсказка" disabled={!slip && (!solving || hint > 0)} onClick={() => help(1)} />
+            {live ? (
+              <Tool big glyph="undo" label="Отменить" go={Boolean(slip)} disabled={!slip} onClick={undo} />
             ) : (
-              <button type="button" className="btn btn-big max-wide:flex-1" disabled={status !== "solve" || hint === 2} onClick={help}>
-                <Icon name="hint" />
-                {hint === 0 ? "Подсказка" : "Показать ход"}
-              </button>
+              <Tool big glyph="last" label="К задаче" go onClick={() => setView(null)} />
             )}
           </>
         )}
-      </div>
+      </ToolRow>
     </TrainerLayout>
   );
 }
