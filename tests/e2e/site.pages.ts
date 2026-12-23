@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { askCoach, bubble, face, fen, move, myTurn, resign } from "./helpers";
+import { Chess, DEFAULT_POSITION } from "chess.js";
+import { askCoach, bubble, expectEven, face, fen, move, myTurn, resign } from "./helpers";
 import { solve } from "./puzzles";
 
 /** Вместо настоящего DeepSeek отвечает имитация; ключ «плохой» он не принимает. */
@@ -21,7 +22,7 @@ async function fakeDeepSeek(page: Page): Promise<void> {
   });
 }
 
-test("партия без сервера: игра, сохранение, сдача, разбор, счёт", async ({ page }) => {
+test("партия без сервера: игра, сохранение, сдача, разбор, счёт", async ({ page, isMobile }) => {
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(error.message));
   page.on("response", (response) => {
@@ -52,7 +53,7 @@ test("партия без сервера: игра, сохранение, сда
   await expect(page.getByText("Поражение")).toBeVisible();
   await page.goto("./");
   await page.getByRole("button", { name: "Начать партию" }).click();
-  await expect(page.getByTitle("Счёт всех партий").first()).toContainText("1.0");
+  await expect(page.getByTitle("Счёт всех партий").first()).toContainText(isMobile ? "Ты 0.0 : 1.0" : "1.0", { useInnerText: true });
   expect(problems).toEqual([]);
 });
 
@@ -265,26 +266,82 @@ test("меню телефона: открывается, закрывается 
   await expect(page).toHaveURL(/\/games\/$/);
 });
 
-test("партия на телефоне: всё на одном экране, доска стоит на месте", async ({ page }) => {
-  for (const [width, height] of [[402, 874], [375, 667]]) {
+/** Незаконченная партия белыми после 1. e4 g6: ферзь на h5 попадёт под удар пешки. */
+async function seedGame(page: Page): Promise<void> {
+  const chess = new Chess();
+  const moves = ["e4", "g6"].map((san) => {
+    const move = chess.move(san);
+    const mine = move.color === "w";
+    return { uci: move.from + move.to, san, fen: move.after, by: mine ? "player" : "coach", white: 0.5, score: "0.0", ...(mine && { cls: "book", loss: 0 }) };
+  });
+  await page.evaluate(async (game) => {
+    const opening = indexedDB.open("chess-coach", 1);
+    await new Promise((done) => (opening.onsuccess = done));
+    const saving = opening.result.transaction("games", "readwrite");
+    saving.objectStore("games").put({ ...game, updatedAt: new Date().toISOString() });
+    await new Promise((done) => (saving.oncomplete = done));
+    opening.result.close();
+  }, {
+    id: "queen", playerColor: "w", level: 700, startFen: DEFAULT_POSITION, moves, outcome: null, reason: null, opening: null, accuracy: null, summary: null,
+    chat: [{ id: "1", from: "coach", text: "Длинная реплика тренера занимает много строк, но доска остаётся на месте. ".repeat(6) }],
+  });
+}
+
+for (const { width, height, gap, button } of [
+  { width: 402, height: 874, gap: 10, button: 56 },
+  { width: 375, height: 667, gap: 6, button: 48 },
+]) {
+  test(`партия на телефоне: всё на одном экране, доска стоит на месте, ${width}×${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto("./");
     await page.getByRole("button", { name: "Начать партию" }).click();
     await myTurn(page);
     const board = await page.getByTestId("board").boundingBox();
-    expect(await page.evaluate(() => [document.documentElement.scrollHeight, document.documentElement.scrollWidth])).toEqual([height, width]);
+    expect(board!.width, "доска во всю ширину").toBe(width);
+    const steady = async (when: string) => {
+      await expectEven(page, { gap, button }, when);
+      expect(await page.getByTestId("board").boundingBox(), when).toEqual(board);
+    };
+    await steady("начало");
     await askCoach(page, "Почему здесь нельзя сразу пойти ферзём на h5 и напасть на пешку, ведь это похоже на атаку?");
     await expect(page.getByRole("dialog").getByRole("log")).toContainText("Сейчас не могу ответить");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    expect(await page.getByTestId("board").boundingBox()).toEqual(board);
+    await steady("ответ в чате");
     // Длинная реплика не закрывает кнопку меню.
     await page.getByRole("button", { name: "Разделы" }).click();
     await expect(page.getByRole("button", { name: "Сдаться" })).toBeInViewport({ ratio: 1 });
     await page.getByRole("button", { name: "Закрыть" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-  }
-});
+
+    await seedGame(page);
+    await page.reload();
+    await myTurn(page);
+    await expect(bubble(page)).toContainText("Длинная реплика");
+    await steady("длинная реплика");
+    await page.getByRole("button", { name: "Подсказка" }).click();
+    await expect(page.getByRole("button", { name: "Какая фигура?" })).toBeVisible();
+    await steady("вторая ступень подсказки");
+
+    await move(page, "d1", "h5");
+    await expect(page.getByRole("button", { name: "Играть дальше" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Чат", exact: true })).toBeVisible();
+    await steady("ферзь под ударом");
+    await page.getByRole("button", { name: "Назад" }).click();
+    await expect(page.getByRole("button", { name: "Играть дальше" })).toHaveCount(0);
+    await steady("просмотр ходов");
+    await page.getByRole("button", { name: "К текущей позиции" }).click();
+    await page.getByRole("button", { name: "Играть дальше" }).click();
+    await myTurn(page);
+    await expect(page.getByText("Твой ход", { exact: true }).filter({ visible: true })).toBeVisible();
+    await steady("после хода тренера");
+
+    await resign(page);
+    await expect(page.getByRole("link", { name: "Разобрать партию" })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await steady("конец партии");
+  });
+}
 
 test("с домашнего экрана iPhone: часы и вырез камеры ничего не закрывают", async ({ page, browserName }, info) => {
   test.skip(browserName !== "chromium" || info.project.name !== "desktop", "Края экрана умеет имитировать только Chrome");
@@ -322,6 +379,7 @@ test("с домашнего экрана iPhone: часы и вырез каме
   await page.getByRole("button", { name: "Начать партию" }).click();
   await myTurn(page);
   await checkMenu("партия", "Сдаться");
+  await expectEven(page, { gap: 10, button: 56 }, "партия с домашнего экрана");
   for (const name of ["Чат", "Назад", "Вперёд"]) {
     const box = (await page.getByRole("navigation", { name: "Кнопки партии" }).getByRole("button", { name }).boundingBox())!;
     expect(box.y + box.height, name).toBeLessThanOrEqual(852 - 34);

@@ -36,7 +36,7 @@ export function SetupPanel({
   const [side, setSide] = useState<Side>("w");
   const fill = ((level - MIN_LEVEL) / (MAX_LEVEL - MIN_LEVEL)) * 100;
   return (
-    <div className="flex grow flex-col gap-6 tall:gap-8">
+    <div className="stage grow wide:flex wide:flex-col wide:gap-6 tall:wide:gap-8">
       <CoachBubble mood="hello" name={coachName}>
         <p>{intro ?? "Привет! Сыграем? Я буду объяснять каждый ход, а если ошибёшься, ход можно вернуть."}</p>
       </CoachBubble>
@@ -49,7 +49,7 @@ export function SetupPanel({
         <input
           id="level"
           type="range"
-          className="range mt-1"
+          className="range mt-1 max-wide:-mt-1 max-wide:-mb-2 max-wide:h-11!"
           min={MIN_LEVEL}
           max={MAX_LEVEL}
           step={LEVEL_STEP}
@@ -59,20 +59,20 @@ export function SetupPanel({
           onPointerUp={() => void change({ level: useSettings.getState().level })}
           onKeyUp={() => void change({ level: useSettings.getState().level })}
         />
-        <p className="min-h-12 text-muted">{levelText(level)}</p>
+        <p className="min-h-12 text-muted max-wide:-mb-3">{levelText(level)}</p>
       </div>
 
       {!lockedSide && (
-        <fieldset className="flex grow animate-appear flex-col [--i:1]">
+        <fieldset className="flex animate-appear flex-col [--i:1] wide:grow">
           <legend className="mb-2 font-semibold">Твой цвет</legend>
-          <div className="grid max-h-36 grow tall:max-h-44 grid-cols-3 gap-2">
+          <div className="grid h-36 grid-cols-3 gap-3 tall:h-44 wide:h-auto! wide:max-h-36 wide:grow wide:gap-2 tall:wide:max-h-44">
             {SIDES.map(({ value, label, piece }) => (
               <label
                 key={value}
-                className="flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-transparent bg-raised py-2 has-checked:border-go has-focus-visible:outline-3 has-focus-visible:outline-brass"
+                className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-transparent bg-raised py-2 wide:rounded-lg has-checked:border-go has-focus-visible:outline-3 has-focus-visible:outline-brass"
               >
                 <input type="radio" name="side" className="sr-only" checked={side === value} onChange={() => setSide(value)} />
-                {piece ? <PieceImage piece={piece} className="size-14 tall:size-24" /> : <span className="grid h-14 place-items-center text-4xl tall:h-24 tall:text-5xl font-bold" aria-hidden="true">?</span>}
+                {piece ? <PieceImage piece={piece} className="size-14 max-wide:size-20 tall:size-24" /> : <span className="grid h-14 place-items-center text-4xl max-wide:h-20 tall:h-24 tall:text-5xl font-bold" aria-hidden="true">?</span>}
                 <span className="text-sm">{label}</span>
               </label>
             ))}
@@ -82,7 +82,7 @@ export function SetupPanel({
 
       <button
         type="button"
-        className="btn btn-go mt-auto min-h-14 animate-appear text-xl [--i:2]"
+        className="btn btn-big btn-go animate-appear text-xl [--i:2] wide:mt-auto wide:min-h-14"
         onClick={() => {
           unlockVoice();
           const color = lockedSide ?? (side === "random" ? (Math.random() < 0.5 ? "w" : "b") : side);

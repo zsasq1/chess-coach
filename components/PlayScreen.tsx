@@ -24,6 +24,9 @@ import { PieceImage } from "./PieceImage";
 import { SetupPanel } from "./SetupPanel";
 
 const POINTS = { win: 1, draw: 0.5, loss: 0 } as const;
+/** Кнопки под доской на телефоне: подпись всегда в одну строку. Квадратные — той же высоты. */
+const BIG = "btn btn-big gap-1.5 px-1.5 whitespace-nowrap max-[24rem]:text-base";
+const SQUARE = "btn btn-big w-[var(--control)] shrink-0 p-0";
 
 export function PlayScreen() {
   const game = useGame();
@@ -101,18 +104,21 @@ export function PlayScreen() {
         <div className="hidden w-full max-w-[calc(var(--screen)-2.5rem)] place-self-center wide:block">
           <LazyBoard id="play" fen={game.startFen} orientation="w" movable={null} />
         </div>
-        <section aria-label="Тренер" className="flex min-h-[calc(var(--screen)-var(--topbar))] flex-col gap-4 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] wide:min-h-0 wide:rounded-xl wide:bg-panel wide:p-5">
+        <section aria-label="Тренер" className="flex min-h-[calc(var(--screen)-var(--topbar))] flex-col px-4 wide:min-h-0 wide:gap-4 wide:rounded-xl wide:bg-panel wide:p-5">
           {game.phase === "loading" ? (
-            <CoachBubble mood="calm" name={settings.coachName} typing />
+            <div className="max-wide:pt-3"><CoachBubble mood="calm" name={settings.coachName} typing /></div>
           ) : (
             <SetupPanel onStart={({ color, level }) => game.start({ color, level })} />
           )}
-          {game.saveProblem && <p role="status" className="text-sm text-brass">{game.saveProblem}</p>}
+          {game.saveProblem && <p role="status" className="text-sm text-brass max-wide:order-first max-wide:pt-2">{game.saveProblem}</p>}
         </section>
       </div>
     );
   }
 
+  const paused = live && game.phase === "mistake";
+  const yourTurn = live && game.phase === "player";
+  const hintLabel = game.hintStep === 0 ? "Подсказка" : game.hintStep === 1 ? "Какая фигура?" : "Показать ход";
   const status = !live
     ? "Просмотр ходов"
     : game.phase === "player"
@@ -124,6 +130,8 @@ export function PlayScreen() {
           : game.phase === "coach"
             ? "Ходит тренер"
             : "Смотрим ход";
+  // На телефоне рядом с именем тренера длинная надпись не поместится.
+  const shortStatus = !live ? "Просмотр" : over ? "Конец партии" : status;
 
   return (
     <div
@@ -133,102 +141,163 @@ export function PlayScreen() {
 
       <section aria-label="Доска" className="mx-auto flex min-h-0 w-full flex-col wide:max-w-[max(24rem,calc(var(--screen)-13rem))] wide:justify-center">
         <TopBar>
-          <p className="hidden text-lg font-bold tall:block" aria-hidden="true">Мой тренер</p>
-          <div className="min-w-0 flex-1 text-[0.9375rem] tall:hidden">{moveList}</div>
+          {/* Прокрученные ходы тают у кнопки меню, а не обрываются. */}
+          <div className="-mr-2 min-w-0 flex-1 text-[0.9375rem] [mask-image:linear-gradient(to_right,transparent,#000_0.75rem)] [&_ol]:pr-4 [&_ol]:pl-2 [&_p]:pl-3">{moveList}</div>
         </TopBar>
-        {/* Над доской: ходы и тренер. Длинная реплика растёт вверх, а доска стоит на месте. */}
-        <div className="relative min-h-0 flex-1 wide:h-32 wide:flex-none">
-          <div className="hidden px-2 text-[0.9375rem] tall:max-wide:block">{moveList}</div>
-          <div className="pointer-events-none absolute inset-0 flex flex-col justify-end">
-           <div className="pointer-events-auto flex min-h-0 gap-3.5 bg-ground px-3 pb-1.5 wide:px-0 wide:pt-1 tall:pt-1 tall:pb-2.5">
-            <Avatar score={score?.coach} className="w-14 self-end tall:w-[4.5rem] wide:w-[5.5rem]">
-              <CoachFace mood={mood} className="w-full" />
-            </Avatar>
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-              <div className="flex h-6 shrink-0 items-center gap-1.5 wide:h-7">
-                <span className="truncate font-bold">{settings.coachName}</span>
-                <span className="text-muted tabular-nums">({game.level})</span>
-                <button
-                  type="button"
-                  className="-my-2 -mr-1 ml-auto grid size-10 place-items-center rounded-lg text-muted hover:text-ink"
-                  aria-label={settings.voice ? "Выключить голос" : "Включить голос"}
-                  title={settings.voice ? "Выключить голос" : "Включить голос"}
-                  onClick={() => {
-                    unlockVoice();
-                    void settings.change({ voice: !settings.voice });
-                  }}
-                >
-                  <Icon name={settings.voice ? "sound" : "mute"} />
-                </button>
-              </div>
-              {game.problem ? (
-                <div role="alert" className="flex items-center gap-2 rounded-lg bg-alarm/25 px-3 py-2 text-[0.9375rem] leading-tight">
-                  <p className="flex-1">{game.problem}</p>
-                  <button type="button" className="btn px-3" onClick={game.recover}>Продолжить</button>
+        {/* На телефоне блоки делят свободное место поровну, на компьютере идут подряд. */}
+        <div className="stage min-h-0 flex-1 wide:contents">
+          {/* Высота постоянная: обычные пять строк видны сразу, длинная реплика прокручивается внутри облачка. */}
+          <div className="stage-coach flex flex-col justify-end max-wide:tall:[--coach:8.25rem] wide:h-32 wide:shrink-0">
+            <div className="flex min-h-0 gap-3.5 max-wide:flex-1 max-wide:px-4 wide:pt-1 wide:pb-1.5 tall:wide:pb-2.5">
+              <Avatar
+                score={
+                  <>
+                    <span className="wide:hidden">{score ? `Ты ${score.player.toFixed(1)} : ${score.coach.toFixed(1)}` : "\u00a0"}</span>
+                    <span className="hidden wide:inline">{score?.coach.toFixed(1) ?? "\u00a0"}</span>
+                  </>
+                }
+                className="max-wide:w-19 max-wide:rounded-xl max-wide:tall:w-24 wide:w-[5.5rem] wide:self-end tall:wide:w-[4.5rem]"
+              >
+                <CoachFace mood={mood} className="w-full max-wide:tall:-ml-1.5 max-wide:tall:w-27" />
+              </Avatar>
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                <div className="flex h-5 shrink-0 items-center gap-1.5 tall:h-6 wide:h-7!">
+                  <span className="truncate font-bold">{settings.coachName}</span>
+                  <span className="text-muted tabular-nums max-wide:text-sm">({game.level})</span>
+                  <p aria-live="polite" className={`ml-auto shrink-0 text-sm wide:hidden ${yourTurn ? "font-semibold" : "text-muted"}`}>{shortStatus}</p>
+                  <button
+                    type="button"
+                    className="relative z-10 -my-3 -mr-2.5 grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:text-ink max-wide:-ml-2.5 wide:-my-2 wide:-mr-1 wide:ml-auto wide:size-10"
+                    aria-label={settings.voice ? "Выключить голос" : "Включить голос"}
+                    title={settings.voice ? "Выключить голос" : "Включить голос"}
+                    onClick={() => {
+                      unlockVoice();
+                      void settings.change({ voice: !settings.voice });
+                    }}
+                  >
+                    <Icon name={settings.voice ? "sound" : "mute"} />
+                  </button>
                 </div>
-              ) : (
-                <div className="relative mt-0.5 flex min-h-0 flex-1 flex-col rounded-xl rounded-bl-none bg-paper text-sm leading-[1.3] tall:text-[0.9375rem] text-paper-ink wide:text-base! wide:leading-snug">
-                  <svg viewBox="0 0 12 14" className="absolute bottom-0 -left-[0.6875rem] w-3 text-paper" aria-hidden="true">
-                    <path d="M12 14V0C10 7 6 12 0 14z" fill="currentColor" />
-                  </svg>
-                  <div aria-live="polite" data-testid="coach-bubble" className="scroll-cue min-h-0 flex-1 overflow-y-auto rounded-[inherit] px-3 py-1.5 tall:py-2">
-                    {waiting ? (
-                      <span className="flex h-5 items-center gap-1.5" role="status" aria-label={`${settings.coachName} думает`}>
-                        {[0, 1, 2].map((i) => (
-                          <span key={i} className="typing-dot size-2 rounded-full bg-paper-ink" style={{ animationDelay: `${i * 0.18}s` }} />
-                        ))}
-                      </span>
-                    ) : (
-                      // Новая реплика проявляется, растущий ответ не мигает.
-                      <div key={lastCoach?.id} className="animate-appear [--from-blur:4px] [--from-y:0.25rem] [animation-duration:220ms]">
-                        {questionIsFresh && <p className="mb-1 line-clamp-1 text-sm opacity-65">Ты: {question.text}</p>}
-                        <p>
-                          {lastCoach?.cls && (
-                            <span className="mr-1 font-bold" style={{ color: `color-mix(in srgb, ${classColor(lastCoach.cls)} 72%, black)` }}>
-                              <span className="mr-1 inline-block align-[-0.2em]"><MoveBadge cls={lastCoach.cls} size={17} /></span>
-                              {CLASS_LABEL[lastCoach.cls]}.
-                            </span>
-                          )}
-                          {lastCoach?.text}
-                        </p>
-                        {lastCoach?.unsure && <p className="mt-1 text-sm font-medium text-[#8a5a00]">{UNSURE_NOTE}</p>}
-                      </div>
+                {game.problem ? (
+                  <div role="alert" className="flex items-center gap-2 rounded-lg bg-alarm/25 px-3 py-2 text-[0.9375rem] leading-tight max-wide:mt-0.5 max-wide:min-h-0 max-wide:flex-1 max-wide:overflow-y-auto max-wide:rounded-xl max-wide:py-0.5 max-wide:text-[0.8125rem] max-wide:leading-tight max-wide:tall:text-[0.9375rem]">
+                    <p className="flex-1 max-wide:my-auto">{game.problem}</p>
+                    {/* На телефоне эта кнопка стоит под доской. */}
+                    <button type="button" className="btn px-3 max-wide:hidden" onClick={game.recover}>Продолжить</button>
+                  </div>
+                ) : (
+                  <div className="relative mt-0.5 flex min-h-0 flex-1 flex-col rounded-xl rounded-bl-none bg-paper text-sm leading-[1.28] tall:text-[0.9375rem] tall:leading-[1.3] text-paper-ink wide:text-base! wide:leading-snug!">
+                    <svg viewBox="0 0 12 14" className="absolute bottom-0 -left-[0.6875rem] w-3 text-paper" aria-hidden="true">
+                      <path d="M12 14V0C10 7 6 12 0 14z" fill="currentColor" />
+                    </svg>
+                    {/* Короткая реплика стоит в облачке посередине. */}
+                    <div aria-live="polite" data-testid="coach-bubble" className="scroll-cue min-h-0 flex-1 overflow-y-auto rounded-[inherit] px-3 py-1 wide:py-1.5 tall:wide:py-2 max-wide:flex max-wide:flex-col max-wide:*:my-auto max-wide:*:shrink-0">
+                      {waiting ? (
+                        <span className="flex h-5 items-center gap-1.5" role="status" aria-label={`${settings.coachName} думает`}>
+                          {[0, 1, 2].map((i) => (
+                            <span key={i} className="typing-dot size-2 rounded-full bg-paper-ink" style={{ animationDelay: `${i * 0.18}s` }} />
+                          ))}
+                        </span>
+                      ) : (
+                        // Новая реплика проявляется, растущий ответ не мигает.
+                        <div key={lastCoach?.id} className="animate-appear [--from-blur:4px] [--from-y:0.25rem] [animation-duration:220ms]">
+                          {questionIsFresh && <p className="mb-1 line-clamp-1 text-sm opacity-65">Ты: {question.text}</p>}
+                          <p>
+                            {lastCoach?.cls && (
+                              <span className="mr-1 font-bold" style={{ color: `color-mix(in srgb, ${classColor(lastCoach.cls)} 72%, black)` }}>
+                                <span className="mr-1 inline-block align-[-0.2em]"><MoveBadge cls={lastCoach.cls} size={17} /></span>
+                                {CLASS_LABEL[lastCoach.cls]}.
+                              </span>
+                            )}
+                            {lastCoach?.text}
+                          </p>
+                          {lastCoach?.unsure && <p className="mt-1 text-sm font-medium text-[#8a5a00]">{UNSURE_NOTE}</p>}
+                        </div>
+                      )}
+                    </div>
+                    {/* На телефоне сбой сохранения виден в облачке: отдельная строка сдвинула бы доску. */}
+                    {game.saveProblem && (
+                      <p role="status" className="mx-3 mb-1 shrink-0 text-[0.8125rem] font-semibold text-[#8a5a00] max-wide:line-clamp-1 tall:mb-2 max-wide:tall:line-clamp-2 wide:hidden">{game.saveProblem}</p>
                     )}
                   </div>
-                </div>
-              )}
+                )}
+              </div>
             </div>
-           </div>
           </div>
+
+          {/* На низком экране сначала сжимается тренер, и только потом доска. */}
+          <div className="mx-auto flex w-full max-w-[max(18rem,min(27rem,calc(var(--screen)-15.75rem)),calc(var(--screen)-24rem))] flex-col wide:max-w-none wide:flex-row wide:gap-2">
+            {settings.evalBar && (
+              <div className="wide:w-7 wide:shrink-0">
+                <EvalBar white={move?.white ?? 0.5} score={move?.score ?? "0.0"} orientation={game.playerColor} />
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
+              <LazyBoard
+                id="play"
+                fen={fen}
+                orientation={game.playerColor}
+                movable={yourTurn ? game.playerColor : null}
+                onMove={(from, to, promotion) => {
+                  setView(null);
+                  return game.play(from, to, promotion);
+                }}
+                lastMove={move ? parseUci(move.uci) : null}
+                arrows={live && settings.arrows ? game.arrows : live ? game.arrows.filter((a) => a.kind === "hint") : []}
+                hintSquare={live ? game.hintSquare : null}
+                badge={settings.badges && badgeMove?.cls && badgeMove.fen ? { square: badgeMove.uci.slice(2, 4), cls: badgeMove.cls } : null}
+              />
+            </div>
+          </div>
+
+          {/* Телефон: два ряда крупных кнопок. «Вернуть ход» всегда на одном месте, при ошибке становится зелёной. */}
+          <div className="grid grid-cols-2 gap-3 px-4 wide:hidden">
+            {game.problem ? (
+              <button type="button" className="btn btn-big btn-go col-span-2" onClick={game.recover}>Продолжить</button>
+            ) : !live ? (
+              <button type="button" className="btn btn-big col-span-2" onClick={() => setView(null)}>К текущей позиции</button>
+            ) : over ? (
+              <>
+                <button type="button" className={BIG} onClick={game.leave}>Новая партия</button>
+                <Link href={`/review?id=${game.id}`} className={`${BIG} btn-go`}>Разобрать партию</Link>
+              </>
+            ) : (
+              <>
+                <button type="button" className={BIG} disabled={game.phase !== "player" && !paused} onClick={() => void game.hint()}>
+                  <Icon name="hint" /> {hintLabel}
+                </button>
+                <button
+                  type="button"
+                  className={`${BIG} ${paused ? "btn-go" : ""}`}
+                  disabled={!judged || game.phase === "judging"}
+                  onClick={game.takeBack}
+                >
+                  <Icon name="undo" /> Вернуть ход
+                </button>
+              </>
+            )}
+          </div>
+          <nav aria-label="Кнопки партии" className="flex gap-3 px-4 wide:hidden">
+            <button
+              type="button"
+              id="chat-button"
+              aria-label="Чат"
+              aria-haspopup="dialog"
+              aria-expanded={chatting}
+              className={paused ? SQUARE : "field flex h-[var(--control)] min-w-0 flex-1 items-center gap-2.5 rounded-2xl px-4 text-[1.0625rem] text-muted"}
+              onClick={() => setChatting(true)}
+            >
+              <Icon name="chat" /> {!paused && <span className="truncate">Спроси тренера…</span>}
+            </button>
+            {paused && <button type="button" className={`${BIG} min-w-0 flex-1`} onClick={game.playOn}>Играть дальше</button>}
+            <Step icon="back" label="Назад" disabled={index < 0} onClick={() => go(index - 1)} />
+            <Step icon="next" label="Вперёд" disabled={live} onClick={() => go(index + 1)} />
+          </nav>
         </div>
 
-        <div className="mx-auto flex w-full max-w-[max(18rem,calc(var(--screen)-16rem))] flex-col wide:max-w-none wide:flex-row wide:gap-2">
-          {settings.evalBar && (
-            <div className="wide:w-7 wide:shrink-0">
-              <EvalBar white={move?.white ?? 0.5} score={move?.score ?? "0.0"} orientation={game.playerColor} />
-            </div>
-          )}
-          <div className="min-w-0 flex-1">
-            <LazyBoard
-              id="play"
-              fen={fen}
-              orientation={game.playerColor}
-              movable={live && game.phase === "player" ? game.playerColor : null}
-              onMove={(from, to, promotion) => {
-                setView(null);
-                return game.play(from, to, promotion);
-              }}
-              lastMove={move ? parseUci(move.uci) : null}
-              arrows={live && settings.arrows ? game.arrows : live ? game.arrows.filter((a) => a.kind === "hint") : []}
-              hintSquare={live ? game.hintSquare : null}
-              badge={settings.badges && badgeMove?.cls && badgeMove.fen ? { square: badgeMove.uci.slice(2, 4), cls: badgeMove.cls } : null}
-            />
-          </div>
-        </div>
-
-        <div className="flex h-16 shrink-0 items-center gap-2 px-3 tall:h-[4.25rem] wide:h-20! wide:gap-2.5 wide:px-0 max-wide:[&_.btn]:rounded-full">
-          {live && game.phase === "mistake" ? (
-            <div className="grid flex-1 grid-cols-[1.35fr_1fr_1fr] gap-2 text-[0.9375rem] wide:text-base">
+        {/* Компьютер: один ряд под доской. */}
+        <div className="hidden h-20 shrink-0 items-center gap-2.5 wide:flex">
+          {paused ? (
+            <div className="grid flex-1 grid-cols-[1.35fr_1fr_1fr] gap-2">
               <button type="button" className="btn btn-go min-h-13 px-2" onClick={game.takeBack}>
                 <Icon name="undo" /> Вернуть ход
               </button>
@@ -237,10 +306,10 @@ export function PlayScreen() {
             </div>
           ) : (
             <>
-              <Avatar score={score?.player} className="w-11 wide:w-14">
+              <Avatar score={score?.player.toFixed(1) ?? "\u00a0"} className="w-14">
                 <span className="block bg-[#c9c8c2] p-1"><PieceImage piece={`${game.playerColor}P`} className="aspect-square w-full" /></span>
               </Avatar>
-              <div className={`min-w-0 flex-1 pl-0.5 leading-tight ${over ? "max-wide:hidden" : ""}`}>
+              <div className="min-w-0 flex-1 pl-0.5 leading-tight">
                 <p className="font-bold">Ты</p>
                 <p className="truncate text-sm text-muted" aria-live="polite">{status}</p>
               </div>
@@ -249,47 +318,24 @@ export function PlayScreen() {
               ) : over ? (
                 <>
                   <button type="button" className="btn px-3" onClick={game.leave}>Новая партия</button>
-                  <Link href={`/review?id=${game.id}`} className="btn btn-go px-2 text-center max-wide:flex-1">Разобрать партию</Link>
+                  <Link href={`/review?id=${game.id}`} className="btn btn-go px-2 text-center">Разобрать партию</Link>
                 </>
               ) : (
                 <>
-                  <button type="button" className="btn px-4 wide:px-3" disabled={game.phase !== "player"} onClick={() => void game.hint()}>
+                  <button type="button" className="btn px-3" disabled={game.phase !== "player"} onClick={() => void game.hint()}>
                     <Icon name="hint" />
-                    {game.hintStep === 0 ? "Подсказка" : game.hintStep === 1 ? "Какая фигура?" : "Показать ход"}
+                    {hintLabel}
                   </button>
-                  <button
-                    type="button"
-                    className="btn max-wide:size-11 max-wide:p-0 wide:px-3"
-                    aria-label="Вернуть ход"
-                    title="Вернуть ход"
-                    disabled={!judged || game.phase === "judging"}
-                    onClick={game.takeBack}
-                  >
+                  <button type="button" className="btn px-3" title="Вернуть ход" disabled={!judged || game.phase === "judging"} onClick={game.takeBack}>
                     <Icon name="undo" />
-                    <span className="hidden wide:inline">Вернуть ход</span>
+                    Вернуть ход
                   </button>
                 </>
               )}
             </>
           )}
         </div>
-        {game.saveProblem && <p role="status" className="px-3 pb-2 text-sm text-brass">{game.saveProblem}</p>}
-
-        <nav aria-label="Кнопки партии" className="flex shrink-0 gap-2 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] tall:pb-[max(0.75rem,env(safe-area-inset-bottom))] wide:hidden">
-          <button
-            type="button"
-            id="chat-button"
-            aria-label="Чат"
-            aria-haspopup="dialog"
-            aria-expanded={chatting}
-            className="field flex min-w-0 flex-1 items-center gap-2 rounded-full text-muted"
-            onClick={() => setChatting(true)}
-          >
-            <Icon name="chat" /> <span className="truncate">Спроси тренера…</span>
-          </button>
-          <Step icon="back" label="Назад" disabled={index < 0} onClick={() => go(index - 1)} />
-          <Step icon="next" label="Вперёд" disabled={live} onClick={() => go(index + 1)} />
-        </nav>
+        {game.saveProblem && <p role="status" className="hidden px-3 pb-2 text-sm text-brass wide:block">{game.saveProblem}</p>}
       </section>
 
       {/* На компьютере ходы и разговор стоят рядом с доской. */}
@@ -322,23 +368,26 @@ export function PlayScreen() {
   );
 }
 
-/** Портрет со счётом всех партий внизу. */
-function Avatar({ score, className, children }: { score?: number; className: string; children: ReactNode }) {
+/** Портрет со счётом всех партий внизу. Если места по высоте мало, картинка обрезается снизу. */
+function Avatar({ score, className, children }: { score: ReactNode; className: string; children: ReactNode }) {
   return (
-    <div className={`shrink-0 overflow-hidden rounded-md ${className}`}>
-      {children}
-      <span className="block bg-[#55524e] text-center text-xs leading-4 font-bold tabular-nums" title="Счёт всех партий">
+    <div className={`flex shrink-0 flex-col overflow-hidden rounded-md ${className}`}>
+      <div className="min-h-0 flex-1 overflow-hidden">{children}</div>
+      <span
+        className="block shrink-0 bg-[#55524e] text-center text-xs leading-4 font-bold whitespace-nowrap tabular-nums max-wide:text-[0.6875rem] max-wide:leading-5 max-wide:tall:text-[0.8125rem] max-wide:tall:leading-6"
+        title="Счёт всех партий"
+      >
         <span className="sr-only">Счёт: </span>
-        {score === undefined ? "\u00a0" : score.toFixed(1)}
+        {score}
       </span>
     </div>
   );
 }
 
-/** Круглая кнопка: на ход назад или вперёд. */
+/** На ход назад или вперёд. */
 function Step({ icon, label, disabled, onClick }: { icon: "back" | "next"; label: string; disabled: boolean; onClick: () => void }) {
   return (
-    <button type="button" className="btn size-11 shrink-0 rounded-full p-0" aria-label={label} disabled={disabled} onClick={onClick}>
+    <button type="button" className={SQUARE} aria-label={label} disabled={disabled} onClick={onClick}>
       <Icon name={icon} />
     </button>
   );

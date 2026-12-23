@@ -47,10 +47,13 @@ export function MoveList({
         aria-current={selected || undefined}
         disabled={!onSelect}
         onClick={() => onSelect?.(index)}
-        className="flex h-8 items-center gap-1.5 rounded border-b-2 border-transparent px-1.5 font-semibold whitespace-nowrap aria-[current]:border-muted aria-[current]:bg-raised enabled:hover:bg-raised wide:flex-1"
+        // На телефоне нажимается вся высота шапки, а видимая плашка прежнего размера. 0.75rem — её поля: без них сдвинется столбец на компьютере.
+        className="group flex items-center justify-center max-wide:h-11 max-wide:min-w-11 wide:flex-[1_1_0.75rem]"
       >
-        <San san={move.san} outline={(index + offset) % 2 === 1} />
-        {badges && move.cls && <MoveBadge cls={move.cls} size={16} />}
+        <span className="flex h-8 items-center gap-1.5 rounded border-b-2 border-transparent px-1.5 font-semibold whitespace-nowrap group-aria-[current]:border-muted group-aria-[current]:bg-raised group-enabled:group-hover:bg-raised wide:flex-1">
+          <San san={move.san} outline={(index + offset) % 2 === 1} />
+          {badges && move.cls && <MoveBadge cls={move.cls} size={16} />}
+        </span>
       </button>
     );
   };
