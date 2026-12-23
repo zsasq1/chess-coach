@@ -1,12 +1,16 @@
-import { moveFromUci, spokenMove } from "../chess/notation";
-import { gamePhase, moveMotifs } from "../chess/tactics";
-import { moveNotes } from "../coach/facts";
-import type { Mood } from "../coach/emotions";
-import { CLASS_LABEL, isBad, type MoveClass } from "../engine/classify";
-import { gameAccuracy } from "../engine/score";
+import { Chess, type Move } from "chess.js";
+import { moveFromUci } from "../chess/notation";
+import { other } from "../chess/pieces";
+import { gamePhase, hangingPieces, moveMotifs, type MoveMotifs } from "../chess/tactics";
+import { outcomeMood, type Mood } from "../coach/emotions";
+import { aftermath, fit, goodWords, lineStory, moveWords, slackWords, stepTitle, type Told } from "../coach/report-words";
+import { isBad, type MoveClass } from "../engine/classify";
+import { expectedPoints, flipScore, gameAccuracy } from "../engine/score";
 import type { UciEngine } from "../engine/uci";
-import { Chess } from "chess.js";
+import { headlineOf } from "./headline";
+import { fightAccuracy, ratingFor } from "./rating";
 import { fenBefore } from "./review";
+import { skillOfMove, skillRank } from "./skills";
 import type { MoveRecord, SavedGame } from "./types";
 
 export type Side = MoveRecord["by"];
@@ -62,50 +66,147 @@ const bySide = <T>(of: (side: Side) => T): Record<Side, T> => ({ player: of("pla
 
 export function signedScore(move: Pick<MoveRecord, "white" | "score"> | undefined): string {
   if (!move) return "0.0";
-  if (/^[0.]+$/.test(move.score) || move.white === 0.5) return move.score;
+  if (/^[0.]+$|мат/.test(move.score) || move.white === 0.5) return move.score;
   return `${move.white > 0.5 ? "+" : "−"}${move.score}`;
 }
 
-export function buildReport(game: SavedGame): Report {
-  const graded = game.moves.map((move, index) => ({ move, index })).filter(({ move }) => move.cls);
-  const losses = (side: Side, phase?: string) =>
-    graded
-      .filter(({ move, index }) => move.by === side && (!phase || gamePhase(new Chess(fenBefore(game, index))) === phase))
-      .map(({ move }) => move.loss ?? 0);
-  const grade = (list: number[]): MoveClass | null => {
-    if (list.length < 2) return null;
-    const accuracy = gameAccuracy(list)!;
-    return accuracy >= 90 ? "best" : accuracy >= 80 ? "good" : accuracy >= 65 ? "inaccuracy" : accuracy >= 50 ? "mistake" : "blunder";
+const STRONG: MoveClass[] = ["brilliant", "great", "tricky", "best", "excellent", "good", "book"];
+const GAME_LIMIT = { keys: 15, skills: 10, sameSkill: 2 };
+/** Меньше ключевых ходов — листать нечего, и в разбор попадают неточности. */
+const FEW_KEYS = 10;
+
+type Graded = { move: MoveRecord; index: number; fen: string; cls: MoveClass; loss: number; motifs: MoveMotifs };
+
+const playedAt = (game: SavedGame, index: number): Move | null => (index < 0 ? null : moveFromUci(fenBefore(game, index), game.moves[index].uci));
+
+/** Лучший или сделанный ход что-то забирал с выгодой, нападал на две фигуры, спасал или терял. */
+function isTactical({ move, fen, cls, motifs }: Graded): boolean {
+  if (isBad(cls) || ["brilliant", "great", "tricky"].includes(cls)) return true;
+  const sharp = (m: MoveMotifs): boolean =>
+    m.mate || m.fork.length > 0 || m.skewer !== null || m.pin !== null || m.discovered.length > 0 || m.captureGain >= 2 || m.sacrifice >= 2 || m.rescues !== null;
+  return sharp(motifs) || Boolean(move.best && move.best !== move.uci && sharp(moveMotifs(fen, move.best)!));
+}
+
+/** Очки за навыки: за ход одно, самое ценное. Если ходов с навыками слишком много, остаются самые показательные. */
+function skillPoints(game: SavedGame, graded: Graded[]): SkillPoint[] {
+  const own = graded.filter(({ move }) => move.by === "player");
+  const limit = Math.min(GAME_LIMIT.skills, Math.ceil(own.length / 3));
+  const seen: Record<string, number> = {};
+  return own
+    .filter(({ cls }) => STRONG.includes(cls))
+    .flatMap(({ move, index, fen, cls, motifs }): SkillPoint[] => {
+      const skill = skillOfMove(fen, move.uci, { previous: playedAt(game, index - 1), sound: cls === "brilliant", motifs });
+      return skill ? [{ skill, index }] : [];
+    })
+    .filter(({ skill }) => (seen[skill] = (seen[skill] ?? 0) + 1) <= GAME_LIMIT.sameSkill)
+    .sort((a, b) => skillRank(a.skill) - skillRank(b.skill) || a.index - b.index)
+    .slice(0, limit)
+    .sort((a, b) => a.index - b.index);
+}
+
+const lastBook = (game: SavedGame): number => game.moves.findLastIndex((move) => move.cls === "book");
+
+/** Ходы, на которых стоит остановиться. В длинной партии — только самые важные. */
+function keyMoves(game: SavedGame, graded: Graded[], skills: SkillPoint[]): number[] {
+  const weight = ({ move, index, cls, loss }: Graded): number => {
+    if (index === game.moves.length - 1 || index === lastBook(game)) return 10;
+    if (cls === "brilliant") return 5;
+    // Ошибка важнее, если она дорогая; своя — важнее ошибки тренера.
+    if (isBad(cls)) return 0.8 + loss * 5 + (move.by === "player" ? 0.3 : 0);
+    if (cls === "great" || cls === "tricky") return move.by === "player" ? 1.8 : 1.2;
+    const point = skills.find((skill) => skill.index === index);
+    return point ? (skillRank(point.skill) < 10 ? 1.7 : 1.4) : 0;
   };
-  const skills = graded.flatMap(({ move, index }): SkillPoint[] => {
-    if (move.by !== "player" || isBad(move.cls!) || move.cls === "inaccuracy") return [];
-    const motifs = moveMotifs(fenBefore(game, index), move.uci)!;
-    const skill = motifs.fork.length ? "fork" : motifs.castles ? "castle" : motifs.develops ? "develop" : null;
-    return skill ? [{ skill, index }] : [];
+  const pick = (list: Graded[], count: number) => list.sort((a, b) => weight(b) - weight(a) || b.loss - a.loss).slice(0, count);
+  const keys = pick(graded.filter((move) => weight(move) > 0), GAME_LIMIT.keys);
+  const worth = ({ move, loss }: Graded) => loss + (move.by === "player" ? 0.05 : 0);
+  const extra = graded.filter((move) => weight(move) === 0 && move.cls === "inaccuracy").sort((a, b) => worth(b) - worth(a)).slice(0, Math.max(0, FEW_KEYS - keys.length));
+  return [...keys, ...extra].map(({ index }) => index).sort((a, b) => a - b);
+}
+
+function phaseGrade(moves: Graded[]): MoveClass | null {
+  const accuracy = gameAccuracy(moves.map(({ loss }) => loss));
+  if (accuracy === null) return null;
+  return accuracy >= 90 ? "best" : accuracy >= 78 ? "good" : accuracy >= 65 ? "inaccuracy" : accuracy >= 50 ? "mistake" : "blunder";
+}
+
+export function buildReport(game: SavedGame): Report {
+  const graded = game.moves.flatMap((move, index): Graded[] => {
+    const fen = fenBefore(game, index);
+    return move.cls ? [{ move, index, fen, cls: move.cls, loss: move.loss ?? 0, motifs: moveMotifs(fen, move.uci)! }] : [];
   });
-  const loud: MoveClass[] = ["brilliant", "great", "tricky", "miss", "mistake", "blunder"];
-  return {
-    accuracy: bySide((side) => gameAccuracy(losses(side))),
+  const parts: Record<ReportPhase, Graded[]> = { opening: [], tactics: [], strategy: [], endgame: [] };
+  for (const item of graded) {
+    const phase = gamePhase(new Chess(item.fen));
+    const tactical = isTactical(item);
+    if (phase !== "middlegame") parts[phase].push(item);
+    if (tactical) parts.tactics.push(item);
+    else if (phase === "middlegame") parts.strategy.push(item);
+  }
+  const of = (side: Side, list: Graded[]) => list.filter(({ move }) => move.by === side);
+  const skills = skillPoints(game, graded);
+  const report = {
+    accuracy: bySide((side) => gameAccuracy(of(side, graded).map(({ loss }) => loss))),
     counts: bySide((side) => {
       const counts: Partial<Record<MoveClass, number>> = {};
-      for (const { move } of graded) if (move.by === side) counts[move.cls!] = (counts[move.cls!] ?? 0) + 1;
+      for (const { cls } of of(side, graded)) counts[cls] = (counts[cls] ?? 0) + 1;
       return counts;
     }),
-    rating: bySide((side) => {
-      const accuracy = gameAccuracy(losses(side));
-      return accuracy === null ? null : Math.max(100, Math.round((accuracy - 50) * 0.4) * 100);
-    }),
+    rating: bySide((side) => ratingFor(fightAccuracy(game.moves, side, (side === "player") === (game.playerColor === "w")))),
     phases: {
-      opening: bySide((side) => grade(losses(side, "opening"))),
-      tactics: bySide((side) => grade(losses(side))),
-      strategy: bySide((side) => grade(losses(side, "middlegame"))),
-      endgame: bySide((side) => grade(losses(side, "endgame"))),
+      opening: bySide((side) => phaseGrade(of(side, parts.opening))),
+      tactics: bySide((side) => phaseGrade(of(side, parts.tactics))),
+      strategy: bySide((side) => phaseGrade(of(side, parts.strategy))),
+      endgame: bySide((side) => phaseGrade(of(side, parts.endgame))),
     },
     skills,
-    keys: graded.filter(({ move, index }) => loud.includes(move.cls!) || skills.some((point) => point.index === index)).map(({ index }) => index),
-    headline: game.outcome === "win" ? "Отличная победа! Посмотрим, какие ходы её принесли." : "Партия полезная: разберём, где можно было сыграть сильнее.",
-    mood: game.outcome === "win" ? "victory" : "calm",
+    keys: keyMoves(game, graded, skills),
   };
+  const byMate = game.moves.at(-1)?.san.includes("#") ?? false;
+  return { ...report, headline: headlineOf(game, report), mood: game.outcome ? outcomeMood(game.outcome, byMate) : "calm" };
+}
+
+/** Лицо меняется редко: только на блестящих ходах, зевках и мате. */
+function stepMood(record: MoveRecord): Mood {
+  const mine = record.by === "coach";
+  if (record.san.includes("#")) return mine ? "checkmate" : "champion";
+  if (record.cls === "brilliant") return mine ? "wink" : "brilliant";
+  if (record.cls === "blunder") return mine ? "facepalm" : "blunder";
+  return "calm";
+}
+
+const isWhiteAt = (game: SavedGame, index: number): boolean => (game.moves[index].by === "player") === (game.playerColor === "w");
+
+const toldAt = (game: SavedGame, index: number): Told => {
+  const record = game.moves[index];
+  return { fen: fenBefore(game, index), uci: record.uci, by: record.by, previous: playedAt(game, index - 1), cls: record.cls ?? null, score: record.score, points: isWhiteAt(game, index) ? record.white : 1 - record.white };
+};
+
+/** Перед ходом у ходящего был мат в столько ходов; 0 — не было. */
+function mateBefore(game: SavedGame, index: number): number {
+  const previous = game.moves[index - 1];
+  const mate = previous && /^М(\d+)$/.exec(previous.score);
+  return mate && (previous.white > 0.5) === isWhiteAt(game, index) ? Number(mate[1]) : 0;
+}
+
+function stepText(game: SavedGame, index: number): string {
+  const told = toldAt(game, index);
+  const { cls } = told;
+  const { notes, best = null } = game.moves[index];
+  if (!cls) return moveWords(told) ?? "Этот ход ещё не оценён.";
+  if (index === lastBook(game) && game.opening) return `Это ${game.opening}. Здесь книжные ходы кончаются, дальше думаем сами.`;
+  const next = game.moves[index + 1];
+  if (isBad(cls) && notes?.length) {
+    const move = next && playedAt(game, index + 1);
+    return fit(...notes.slice(0, 2), move && aftermath(notes[0], { move, by: next.by, cls: next.cls ?? null }));
+  }
+  if (isBad(cls) || cls === "inaccuracy") {
+    const strong = next?.cls && ["brilliant", "great", "tricky", "best", "excellent"].includes(next.cls);
+    return slackWords(told, best, index, strong ? toldAt(game, index + 1) : null, mateBefore(game, index));
+  }
+  // Мат пропущен, но всё и так выиграно: оценка хорошая, а сказать об этом стоит.
+  if (mateBefore(game, index) === 1 && !game.moves[index].san.includes("#") && told.points! > 0.9) return "Здесь был мат в 1 ход! Но позиция и так выиграна.";
+  return goodWords(told, index);
 }
 
 export function stepOf(game: SavedGame, report: Report, index: number): Step {
@@ -116,20 +217,29 @@ export function stepOf(game: SavedGame, report: Report, index: number): Step {
   const fen = fenBefore(game, index);
   const move = moveFromUci(fen, record.uci)!;
   const cls = record.cls ?? null;
-  const best = record.best && record.best !== record.uci && cls !== "book" ? record.best : null;
+  const best = record.best && record.best !== record.uci && cls !== "book" && !record.san.includes("#") ? record.best : null;
   const poor = cls !== null && (isBad(cls) || cls === "inaccuracy");
-  const spoken = spokenMove(move);
+  const skill = report.skills.find((point) => point.index === index)?.skill ?? null;
   return {
     cls,
-    title: cls ? `${spoken[0].toUpperCase()}${spoken.slice(1)} — ${CLASS_LABEL[cls].toLowerCase()}` : spoken,
-    text: (record.notes ?? moveNotes(moveMotifs(fen, record.uci)!)).slice(0, 2).join(" "),
+    title: stepTitle(move, cls),
+    text: stepText(game, index),
     score: signedScore(record),
-    mood: "calm",
-    skill: report.skills.find((point) => point.index === index)?.skill ?? null,
+    mood: stepMood(record),
+    skill,
     best,
-    canShow: poor,
+    canShow: hasStory(record, cls, skill),
     canRetry: poor && record.by === "player" && best !== null,
   };
+}
+
+/** После ошибки видно, чем она наказывается, после сильного удара — что он приносит. В остальных ходах показывать нечего. */
+function hasStory(record: MoveRecord, cls: MoveClass | null, skill: string | null): boolean {
+  const after = new Chess(record.fen);
+  if (cls === null || after.isGameOver()) return false;
+  if (cls === "mistake" || cls === "blunder") return true;
+  if (cls === "miss" || cls === "inaccuracy") return hangingPieces(record.fen, other(after.turn())).length > 0;
+  return ["brilliant", "great", "tricky"].includes(cls) || ["fork", "skewer", "discovered", "sacrifice"].includes(skill ?? "");
 }
 
 /** Вариант, который доска проигрывает сама. */
@@ -141,16 +251,33 @@ export type Line = {
   text: string;
 };
 
+const SEARCH = { depth: 14, movetime: 700 } as const;
+
 /** «Показать»: к чему ведёт сделанный ход. Считает движок, поэтому ответ приходит не сразу. */
 export async function showLine(game: SavedGame, index: number, engine: UciEngine, signal?: AbortSignal): Promise<Line | null> {
-  const { fen } = game.moves[index];
-  const [line] = (await engine.analyse(fen, { depth: 14, movetime: 700, signal })).lines;
-  return line ? { fen, moves: line.pv.slice(0, 4), text: "Вот что получится после этого хода." } : null;
+  const { fen, cls, by } = game.moves[index];
+  const [line] = (await engine.analyse(fen, { ...SEARCH, signal })).lines;
+  if (!line) return null;
+  const poor = cls && (isBad(cls) || cls === "inaccuracy");
+  // Плохой ход показываем глазами того, кто его наказывает, хороший — глазами того, кто его сделал.
+  const answerer: Side = by === "player" ? "coach" : "player";
+  const points = expectedPoints(line);
+  const story = lineStory(fen, line, poor ? answerer : by, game.playerColor, poor ? points : 1 - points, playedAt(game, index));
+  return story && { fen, ...story };
 }
 
 /** «Лучший»: сильнейший ход вместо сделанного и что из него выходит. */
 export async function bestLine(game: SavedGame, index: number, engine: UciEngine, signal?: AbortSignal): Promise<Line | null> {
   const fen = fenBefore(game, index);
-  const [line] = (await engine.analyse(fen, { depth: 14, movetime: 700, signal })).lines;
-  return line ? { fen, moves: line.pv.slice(0, 3), text: "Этот ход был сильнее." } : null;
+  const { by, best: known } = game.moves[index];
+  // Ход тот же, что в отчёте и на стрелке: новый поиск мог бы выбрать другой.
+  const best = known ?? (await engine.analyse(fen, { ...SEARCH, signal })).best;
+  const move = best && moveFromUci(fen, best);
+  if (!move) return null;
+  const [reply] = (await engine.analyse(move.after, { ...SEARCH, signal })).lines;
+  const score = reply ? flipScore(reply) : { cp: null, mate: null };
+  // У соперника мат в N ходов после нашего хода — это N+1 ход, считая первый.
+  const line = { pv: [best, ...(reply?.pv ?? [])], cp: score.cp, mate: score.mate !== null && score.mate > 0 ? score.mate + 1 : score.mate };
+  const story = lineStory(fen, line, by, game.playerColor, reply ? expectedPoints(score) : move.san.includes("#") ? 1 : 0.5, playedAt(game, index - 1));
+  return story && { fen, ...story };
 }

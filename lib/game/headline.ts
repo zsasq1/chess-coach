@@ -1,0 +1,71 @@
+import { isBad } from "../engine/classify";
+import type { Report, Side } from "./report";
+import type { MoveRecord, SavedGame } from "./types";
+
+/** Шансы ученика после каждого хода. */
+const chances = (game: SavedGame): number[] => game.moves.map((move) => (game.playerColor === "w" ? move.white : 1 - move.white));
+
+type Facts = {
+  report: Omit<Report, "headline" | "mood">;
+  moves: MoveRecord[];
+  reason: string;
+  /** Лучшие и худшие шансы ученика за партию. */
+  high: number;
+  low: number;
+  bad: Record<Side, number>;
+  brilliant: number;
+};
+
+const poor = (cls: string | null): boolean => cls === "mistake" || cls === "blunder";
+const fine = (cls: string | null): boolean => cls === "best" || cls === "good";
+
+type Case = [when: (facts: Facts) => boolean, text: string];
+
+/** Первый подходящий случай. Сначала редкие и яркие, в конце — на все остальные партии. */
+const WIN: Case[] = [
+  [({ moves }) => moves.length < 16, "Быстрая победа! Партия короткая, но посмотреть в ней есть на что."],
+  [({ low }) => low <= 0.2, "Партия висела на волоске, но победа твоя! Посмотрим, где всё перевернулось."],
+  [({ brilliant }) => brilliant > 0, "Победа, да ещё и с блестящим ходом! Такую партию стоит пересмотреть."],
+  [({ bad, report }) => bad.player === 0 && (report.accuracy.player ?? 0) >= 90, "Чистая победа, ни одной серьёзной ошибки. Мне было трудно!"],
+  [({ report }) => poor(report.phases.opening.player), "Дебют пошёл не по плану, но дальше игра наладилась. Начало легко подтянуть."],
+  [({ report }) => (report.accuracy.player ?? 0) < (report.accuracy.coach ?? 0) - 3, "Мои ходы были точнее, но главный момент остался за тобой. Посмотрим на него!"],
+  [({ report }) => fine(report.phases.endgame.player), "Хорошая победа: перевес не потерян и в эндшпиле. А это умеют не все."],
+  [({ bad }) => bad.coach >= 2 && bad.player >= 2, "Ошибались мы оба, но мои ошибки обошлись дороже. Победа за тобой!"],
+  [({ report }) => fine(report.phases.tactics.player), "Победа! Тактика сегодня работала: посмотрим на лучшие удары."],
+  [() => true, "Победа твоя! Посмотрим, какие ходы её принесли."],
+];
+
+const LOSS: Case[] = [
+  [({ moves }) => moves.length < 16, "Партия вышла короткой. Разберём начало, и в следующий раз будет легче."],
+  [({ high }) => high >= 0.85, "Победа была совсем рядом! Найдём ход, после которого она ушла."],
+  [({ bad }) => bad.player === 0, "Грубых ошибок не было: перевес уходил понемногу. Посмотрим, на каких ходах."],
+  [({ bad }) => bad.player === 1, "Почти всё решила одна ошибка. Остальная партия была крепкой."],
+  [({ report }) => poor(report.phases.opening.player) && !poor(report.phases.strategy.player), "Дебют пошёл не по плану, но это легко исправить небольшим разбором."],
+  [({ report }) => poor(report.phases.endgame.player) && !poor(report.phases.opening.player), "Начало было неплохим, а вот в эндшпиле не хватило точности. Это дело тренировки."],
+  [({ report }) => fine(report.phases.opening.player) && poor(report.phases.tactics.player), "Дебют хороший! Дальше помешала тактика: посмотрим, какие угрозы остались незамеченными."],
+  [({ report }) => poor(report.phases.tactics.player), "Партию решила тактика. Посмотрим на угрозы, которые можно заметить заранее."],
+  [({ report }) => (report.accuracy.player ?? 0) >= (report.accuracy.coach ?? 0) - 3, "Борьба была почти равной, решили мелочи. Поищем их вместе."],
+  [() => true, "Партия непростая, но полезная. Начнём с самых важных ходов."],
+];
+
+const DRAW: Case[] = [
+  [({ reason, high }) => reason.startsWith("Пат") && high >= 0.85, "Обидный пат: перевес был твой. Посмотрим, как оставить королю соперника ход."],
+  [({ high, low }) => high >= 0.85 && low <= 0.15, "Вот это качели! Выиграть могли мы оба, а вышла ничья."],
+  [({ high }) => high >= 0.85, "Ничья, хотя до победы было рукой подать. Найдём, где её можно было взять."],
+  [({ low }) => low <= 0.15, "Ничья из очень трудной позиции. Отличная защита!"],
+  [({ high, low }) => high < 0.72 && low > 0.28, "Ровная партия: никто не получил большого перевеса."],
+  [() => true, "Боевая ничья. Посмотрим, где можно было сыграть на победу."],
+];
+
+export function headlineOf(game: SavedGame, report: Facts["report"]): string {
+  const points = chances(game);
+  const count = (side: Side) => game.moves.filter((move) => move.by === side && move.cls && isBad(move.cls)).length;
+  const facts: Facts = {
+    report, moves: game.moves, reason: game.reason ?? "",
+    high: Math.max(...points), low: Math.min(...points),
+    bad: { player: count("player"), coach: count("coach") },
+    brilliant: report.counts.player.brilliant ?? 0,
+  };
+  if (!game.outcome) return "Партия ещё не закончена, но посмотреть уже есть на что.";
+  return { win: WIN, loss: LOSS, draw: DRAW }[game.outcome].find(([when]) => when(facts))![1];
+}

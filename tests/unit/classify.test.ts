@@ -27,9 +27,15 @@ describe("значки ходов", () => {
     expect(lose(0, { isBest: true, secondBest: 0.3 })).toBe("great");
     expect(lose(0, { isBest: true, secondBest: 0.3, isRecapture: true })).toBe("best");
   });
+  it("сложный ход — почти лучший, но незаметный с первого взгляда", () => {
+    expect(lose(0.01, { isHard: true })).toBe("tricky");
+    expect(lose(0.03, { isHard: true })).toBe("good");
+  });
   it("верная жертва — блестящий ход, в выигранной позиции — нет", () => {
     expect(lose(0, { isBest: true, isSacrifice: true })).toBe("brilliant");
     expect(lose(0, { isBest: true, isSacrifice: true, before: 1, after: 1, secondBest: 0.97 })).toBe("best");
+    // Другой ход выигрывал и без жертвы.
+    expect(lose(0, { isSacrifice: true, before: 0.98, after: 0.97, secondBest: null })).toBe("excellent");
   });
   it("не наказал ошибку соперника — упущенный шанс", () => {
     expect(classifyMove({ ...base, before: 0.85, after: 0.5, opponentLoss: 0.3 })).toBe("miss");
@@ -54,6 +60,10 @@ describe("оценка", () => {
     expect(gameAccuracy([])).toBeNull();
     expect(gameAccuracy([0, 0])).toBe(100);
     expect(gameAccuracy([0, 0.3])!).toBeLessThan(70);
+    // Девять точных ходов не прячут потерянного ферзя, но и он не обнуляет партию.
+    const oneBlunder = gameAccuracy([...Array(9).fill(0), 0.6])!;
+    expect(oneBlunder).toBeGreaterThan(55);
+    expect(oneBlunder).toBeLessThan(80);
   });
   it("разбирает ответ движка", () => {
     expect(parseInfo("info depth 12 seldepth 18 multipv 2 score cp -35 nodes 1 pv e7e5 g1f3")).toEqual({

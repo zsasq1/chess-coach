@@ -20,9 +20,19 @@ export function moveAccuracy(loss: number): number {
   return Math.max(0, Math.min(100, raw));
 }
 
+/** Один грубый зевок не должен обнулять всю партию. */
+const FLOOR = 10;
+
+/**
+ * Точность партии. Обычное среднее слишком доброе: десять спокойных ходов прячут потерянного ферзя.
+ * Поэтому, как на Lichess, берём середину между ним и средним гармоническим, которое ошибок не прощает.
+ */
 export function gameAccuracy(losses: number[]): number | null {
   if (losses.length === 0) return null;
-  return Math.round((losses.reduce((sum, loss) => sum + moveAccuracy(loss), 0) / losses.length) * 10) / 10;
+  const moves = losses.map(moveAccuracy);
+  const mean = moves.reduce((sum, value) => sum + value, 0) / moves.length;
+  const harmonic = moves.length / moves.reduce((sum, value) => sum + 1 / Math.max(FLOOR, value), 0);
+  return Math.round(((mean + harmonic) / 2) * 10) / 10;
 }
 
 export function formatScore(score: Score): string {

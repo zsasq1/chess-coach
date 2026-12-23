@@ -57,7 +57,9 @@ export function classifyMove(input: ClassifyInput): MoveClass {
   if (input.legalMoves === 1) return "forced";
   if (input.inBook && loss < PAUSE_LOSS) return "book";
 
-  const alreadyWinning = input.secondBest !== null && input.secondBest >= 0.93;
+  // Другой ход тоже выигрывал легко: тогда ничего особенного в этом нет.
+  const other = input.isBest ? input.secondBest : input.before;
+  const alreadyWinning = other !== null && other >= 0.93;
   if (input.isSacrifice && loss < 0.02 && input.after >= 0.5 && !alreadyWinning) return "brilliant";
   if (
     input.isBest &&
