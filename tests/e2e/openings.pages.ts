@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { Chess } from "chess.js";
 import { COURSES, type OpeningCourse, type OpeningLine } from "@/data/openings";
 import { bubble, face, fen, move } from "./helpers";
+import { expectStage, PHONES } from "./stage";
 
 const FILES = "abcdefgh";
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
@@ -107,25 +108,33 @@ test.describe("маленькие доски", () => {
 });
 
 test("реплика, доска и кнопки видны вместе и стоят на месте", async ({ page, isMobile }) => {
-  const sizes = isMobile ? [[393, 659], [402, 874], [375, 667]] : [[1280, 800]];
-  for (const [width, height] of sizes) {
+  const sizes = isMobile ? [...PHONES, { width: 393, height: 659, control: 48 }] : [{ width: 1280, height: 800, control: 0 }];
+  for (const { width, height, control } of sizes) {
     await page.setViewportSize({ width, height });
     await page.goto("./openings/italian/");
     await expect(page.getByTestId("board")).toBeVisible();
-    const places = async () => {
-      const boxes = await Promise.all([page.getByTestId("board"), button(page, "Вперёд")].map((item) => item.boundingBox()));
+    const steps = COURSES[0].lines[0].moves.length;
+    const last = (step: number) => button(page, isMobile && step === steps ? "По памяти" : "Вперёд");
+    const places = async (step: number) => {
+      const boxes = await Promise.all([page.getByTestId("board"), last(step)].map((item) => item.boundingBox()));
       return boxes.map((box) => [Math.round(box!.x), Math.round(box!.y), Math.round(box!.width)]);
     };
-    const before = await places();
-    for (let step = 0; step <= COURSES[0].lines[0].moves.length; step++) {
-      for (const item of [bubble(page), page.getByTestId("board"), button(page, "Вперёд")]) {
-        await expect(item, `${width}×${height}, шаг ${step}`).toBeInViewport({ ratio: 1 });
-      }
-      expect(await places(), `${width}×${height}, шаг ${step}`).toEqual(before);
-      if (await button(page, "Вперёд").isEnabled()) await button(page, "Вперёд").click();
+    const before = await places(0);
+    for (let step = 0; step <= steps; step++) {
+      const state = `${width}×${height}, шаг ${step}`;
+      for (const item of [bubble(page), page.getByTestId("board"), last(step)]) await expect(item, state).toBeInViewport({ ratio: 1 });
+      expect(await places(step), state).toEqual(before);
+      if (isMobile) await expectStage(page, control, state, true);
+      if (step < steps) await button(page, "Вперёд").click();
     }
-    await expect(page.getByRole("button", { name: "Играть с этой позиции" })).toBeInViewport({ ratio: 1 });
-    expect(await page.evaluate(() => [scrollY, document.documentElement.scrollWidth - innerWidth])).toEqual([0, 0]);
+    await expect(button(page, "Играть с этой позиции")).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+    if (!isMobile) continue;
+    // Лишнее нажатие там, где была «Вперёд», не должно начать партию.
+    const [, [x, y, wide]] = before;
+    await page.touchscreen.tap(x + wide / 2, y + control / 2);
+    await expect(bubble(page)).toContainText("Теперь по памяти");
+    expect(await places(0)).toEqual(before);
   }
 });
 

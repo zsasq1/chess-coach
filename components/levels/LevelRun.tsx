@@ -67,7 +67,7 @@ export function LevelRun({ progress }: { progress: Progress }) {
         mood={inRow > 0 && inRow % 3 === 0 ? "good_move" : "calm"}
         strip={<RunStrip marks={run.marks} total={RUN_LENGTH} />}
         note={saveProblem ?? (easy ? `Уже ${inRow} подряд. Слишком легко?` : null)}
-        offer={easy ? { label: "Сразу на следующий уровень", onClick: () => { setHeld(null); change((p) => jumpUp(p, level)); } } : null}
+        offer={easy ? { label: "Сразу на следующий уровень", short: "Уровень выше", onClick: () => { setHeld(null); change((p) => jumpUp(p, level)); } } : null}
       />
     </PageBody>
   );
@@ -95,7 +95,7 @@ function Result({ progress, run }: { progress: Progress; run: Run }) {
   return (
     <TrainerLayout
       coach={
-        <CoachBubble mood={promoted ? "victory" : award ? "champion" : "calm"} name={coachName}>
+        <CoachBubble stage mood={promoted ? "victory" : award ? "champion" : "calm"} name={coachName}>
           <p className="animate-appear leading-snug tall:text-lg tall:leading-snug wide:text-lg">{text}</p>
         </CoachBubble>
       }
@@ -108,9 +108,9 @@ function Result({ progress, run }: { progress: Progress; run: Run }) {
         </Scene>
       }
     >
-      <div className="flex min-h-13 items-stretch gap-2">
-        <Link href="/puzzles" className="btn flex-1">Все уровни</Link>
-        <button type="button" className="btn btn-go flex-[1.7] px-2 min-[25rem]:text-lg" onClick={() => change((p) => goTo(p, award ? next : level))}>
+      <div className="flex items-stretch gap-2.5 wide:min-h-13 wide:gap-2">
+        <Link href="/puzzles" className="btn btn-big flex-1 px-2 wide:px-4">Все уровни</Link>
+        <button type="button" className="btn btn-go btn-big flex-[1.7] px-2 wide:text-lg" onClick={() => change((p) => goTo(p, award ? next : level))}>
           {award && next !== level ? "Следующий уровень" : "Новый подход"}
         </button>
       </div>

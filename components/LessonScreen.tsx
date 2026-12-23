@@ -72,8 +72,8 @@ function Intro({ lesson, counts, ready, suggested, placed }: { lesson: Lesson; c
       <div className="contents wide:col-start-2 wide:row-start-2 wide:flex wide:flex-col wide:gap-4">
         <div className="col-span-2"><Stairs solved={counts} selected={step} suited={placed ? suggested : null} onPick={setPicked} /></div>
         {/* На маленьком экране кнопка видна сразу, не дожидаясь прокрутки. */}
-        <div className="sticky bottom-0 col-span-2 -mx-4 -my-3 bg-linear-to-t from-ground from-70% to-transparent px-4 pt-5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] wide:static wide:m-0 wide:bg-none wide:p-0">
-          <button type="button" className="btn btn-go min-h-13 w-full text-lg" disabled={!ready} onClick={() => router.push(`/lessons/${lesson.id}?step=${step + 1}`)}>
+        <div className="sticky bottom-0 col-span-2 -mx-4 -my-3 bg-linear-to-t from-ground from-70% to-transparent px-4 pt-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] wide:static wide:m-0 wide:bg-none wide:p-0">
+          <button type="button" className="btn btn-go btn-big w-full wide:min-h-13 wide:text-lg" disabled={!ready} onClick={() => router.push(`/lessons/${lesson.id}?step=${step + 1}`)}>
             {counts[step] > 0 ? "Продолжить задачи" : "Решать задачи"}
           </button>
         </div>
@@ -132,17 +132,17 @@ function Practice({ lesson, step, puzzles, solved, onSolved }: { lesson: Lesson;
             </p>
           </CoachBubble>
           <RunStrip marks={Array(Math.min(count, LESSON_GOAL)).fill(true)} total={LESSON_GOAL} label={`Решено ${Math.min(count, LESSON_GOAL)} из ${LESSON_GOAL}`} />
-          {next && <Link href={`/lessons/${lesson.id}?step=${step + 2}`} className="btn btn-go min-h-13 text-lg">Ступень {step + 2}</Link>}
+          {next && <Link href={`/lessons/${lesson.id}?step=${step + 2}`} className="btn btn-go btn-big wide:min-h-13 wide:text-lg">Ступень {step + 2}</Link>}
           {puzzle ? (
-            <button type="button" className="btn min-h-13" onClick={() => setReached(false)}>Ещё задачи этой ступени</button>
+            <button type="button" className="btn btn-big wide:min-h-13" onClick={() => setReached(false)}>Ещё задачи этой ступени</button>
           ) : (
             skipped.length > 0 && (
-              <button type="button" className={`btn min-h-13 ${complete ? "" : "btn-go text-lg"}`} onClick={() => { setSkipped([]); setReached(false); }}>
+              <button type="button" className={`btn btn-big wide:min-h-13 ${complete ? "" : "btn-go wide:text-lg"}`} onClick={() => { setSkipped([]); setReached(false); }}>
                 Решить задачи с ошибками
               </button>
             )
           )}
-          <Link href="/lessons" className="btn min-h-13">Все уроки</Link>
+          <Link href="/lessons" className="btn btn-big wide:min-h-13">Все уроки</Link>
         </div>
       </PageBody>
     );

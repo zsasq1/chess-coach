@@ -76,9 +76,9 @@ function Welcome({ testing, onTest, onSkip }: { testing: number; onTest: () => v
             : "Подберём уровень, чтобы не решать слишком лёгкое. Восемь задач: после верного ответа они труднее, после ошибки легче."}
         </p>
       </CoachBubble>
-      <div className="mt-3 grid grid-cols-[1.7fr_1fr] gap-2">
-        <button type="button" className="btn btn-go min-h-13 text-lg" onClick={onTest}>{testing ? "Продолжить подбор" : "Подобрать уровень"}</button>
-        <button type="button" className="btn" onClick={onSkip}>Пропустить</button>
+      <div className="mt-3 grid grid-cols-[1.7fr_1fr] gap-2 max-wide:mt-4 max-wide:gap-2.5">
+        <button type="button" className="btn btn-go btn-big wide:min-h-13 wide:text-lg" onClick={onTest}>{testing ? "Продолжить подбор" : "Подобрать уровень"}</button>
+        <button type="button" className="btn btn-big max-wide:px-2" onClick={onSkip}>Пропустить</button>
       </div>
     </>
   );
@@ -109,7 +109,7 @@ function Details({ progress, level, onSolve }: { progress: Progress; level: numb
           <p className="truncate text-sm leading-snug text-muted" data-testid="level-goal">{goal}</p>
         </div>
       </div>
-      <button type="button" className="btn btn-go mt-3 min-h-13 w-full text-lg" disabled={closed} onClick={onSolve}>
+      <button type="button" className="btn btn-go btn-big mt-3 w-full max-wide:mt-4 wide:min-h-13 wide:text-lg" disabled={closed} onClick={onSolve}>
         {closed ? "Пока закрыт" : done ? "Продолжить" : isPassed(progress, level) ? "Решать ещё раз" : "Решать"}
       </button>
     </>

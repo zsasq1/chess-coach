@@ -118,7 +118,7 @@ function Review({ game }: { game: SavedGame }) {
       <p className="mb-4 text-muted wide:-mt-3">{game.reason} {game.opening}</p>
       <div className="grid grid-cols-1 gap-6 wide:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]">
         <div className="mx-auto flex w-full max-w-[min(100%,calc(var(--screen)-13rem))] flex-col gap-3 wide:max-w-[calc(var(--screen)-15rem)]">
-          <div className="flex flex-col gap-2 wide:flex-row">
+          <div className="flex flex-col max-wide:-mx-4 wide:flex-row wide:gap-2">
             {evalBar && (
               <div className="wide:w-7 wide:shrink-0">
                 <EvalBar white={move?.white ?? 0.5} score={move?.score ?? "0.0"} orientation={game.playerColor} />
@@ -137,12 +137,12 @@ function Review({ game }: { game: SavedGame }) {
             </div>
           </div>
           <div className="grid grid-cols-[auto_1fr_auto] items-center gap-2">
-            <button type="button" className="btn px-3" aria-label="Предыдущий ход" disabled={index < 0} onClick={() => go(index - 1)}><Icon name="back" /></button>
+            <button type="button" className="btn btn-big px-4 wide:px-3" aria-label="Предыдущий ход" disabled={index < 0} onClick={() => go(index - 1)}><Icon name="back" /></button>
             <p className="min-h-12 text-center text-sm">
               {move?.cls ? <b>{CLASS_LABEL[move.cls]}. </b> : null}
               {move?.notes?.[0] ?? ""} {arrows.length ? `Сильнее: ${spokenMove(best!)}.` : ""}
             </p>
-            <button type="button" className="btn px-3" aria-label="Следующий ход" disabled={index >= last} onClick={() => go(index + 1)}><Icon name="next" /></button>
+            <button type="button" className="btn btn-big px-4 wide:px-3" aria-label="Следующий ход" disabled={index >= last} onClick={() => go(index + 1)}><Icon name="next" /></button>
           </div>
           <Graph game={game} index={index} onSelect={go} />
         </div>
@@ -175,11 +175,11 @@ function Review({ game }: { game: SavedGame }) {
             <ul className="flex flex-col gap-4">
               {moments.map((moment) => (
                 <li key={moment.index}>
-                  <button type="button" className="flex w-full items-center gap-2 text-left font-semibold hover:underline" onClick={() => go(moment.index)}>
+                  <button type="button" className="flex w-full items-center gap-2 text-left font-semibold hover:underline max-wide:min-h-11" onClick={() => go(moment.index)}>
                     <MoveBadge cls={moment.move.cls!} />Ход {moment.moveNumber}: {moment.spoken}
                   </button>
                   <p className="mt-0.5 text-muted">{moment.notes.join(" ")}</p>
-                  <button type="button" className="btn mt-2 min-h-10" onClick={() => setRetry(moment)}>Попробовать ещё раз</button>
+                  <button type="button" className="btn mt-2 wide:min-h-10" onClick={() => setRetry(moment)}>Попробовать ещё раз</button>
                 </li>
               ))}
             </ul>
@@ -189,7 +189,7 @@ function Review({ game }: { game: SavedGame }) {
             <h2 className="mb-2 text-xl font-bold">Ходы</h2>
             <div className="wide:h-64"><MoveList moves={game.moves} startFen={game.startFen} current={index} onSelect={go} /></div>
           </section>
-          <Link href="/" className="btn btn-go">Сыграть ещё</Link>
+          <Link href="/" className="btn btn-go btn-big">Сыграть ещё</Link>
         </div>
       </div>
     </PageBody>
