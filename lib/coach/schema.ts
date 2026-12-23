@@ -13,7 +13,7 @@ export const factsSchema = z.object({
   player: z
     .object({
       move: z.string().max(80),
-      cls: z.enum(["brilliant", "great", "best", "excellent", "good", "book", "forced", "inaccuracy", "mistake", "miss", "blunder"]),
+      cls: z.enum(["brilliant", "great", "tricky", "best", "excellent", "good", "book", "forced", "inaccuracy", "mistake", "miss", "blunder"]),
       notes: z.array(short).max(12),
       better: z.string().max(80).nullable(),
     })

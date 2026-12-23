@@ -6,18 +6,18 @@ import { Chessboard } from "react-chessboard";
 import { PIECE } from "@/lib/chess/pieces";
 import type { SquareArrow } from "@/lib/coach/facts";
 import type { MoveClass } from "@/lib/engine/classify";
-import { MoveBadge } from "./MoveBadge";
+import { classColor, MoveBadge } from "./MoveBadge";
 import { BOARD_IMAGE, PieceImage } from "./PieceImage";
 
 export type BoardProps = {
   id: string;
   fen: string;
   orientation: Color;
-  /** Чьими фигурами сейчас можно ходить. */
-  movable: Color | null;
+  /** Чьими фигурами сейчас можно ходить. both — за обе стороны по очереди. */
+  movable: Color | "both" | null;
   onMove?: (from: string, to: string, promotion?: string) => boolean;
-  /** wrong — этот ход не подошёл и сейчас вернётся назад. */
-  lastMove?: { from: string; to: string; wrong?: boolean } | null;
+  /** wrong — этот ход не подошёл и сейчас вернётся назад. cls — поля хода красятся в цвет его оценки. */
+  lastMove?: { from: string; to: string; wrong?: boolean; cls?: MoveClass } | null;
   arrows?: SquareArrow[];
   hintSquare?: string | null;
   badge?: { square: string; cls: MoveClass } | null;
@@ -82,7 +82,7 @@ function Arrows({ arrows, orientation, chess }: { arrows: SquareArrow[]; orienta
 }
 
 export default function Board({
-  id, fen, orientation, movable, onMove, lastMove, arrows = [], hintSquare, badge,
+  id, fen, orientation, movable: side, onMove, lastMove, arrows = [], hintSquare, badge,
 }: BoardProps) {
   const [picked, setPicked] = useState<{ fen: string; square: string } | null>(null);
   const [promotion, setPromotion] = useState<{ fen: string; from: string; to: string } | null>(null);
@@ -93,6 +93,7 @@ export default function Board({
   // Выбор и превращение относятся к конкретной позиции и сами исчезают после хода.
   const selected = picked?.fen === fen ? picked.square : null;
   const promoting = promotion?.fen === fen ? promotion : null;
+  const movable = side === "both" ? chess.turn() : side;
   const canMove = movable !== null && chess.turn() === movable;
 
   const targets = useMemo(
@@ -121,7 +122,7 @@ export default function Board({
 
   const styles: Record<string, CSSProperties> = {};
   if (lastMove) {
-    const backgroundColor = lastMove.wrong ? WRONG_MOVE : LAST_MOVE;
+    const backgroundColor = lastMove.wrong ? WRONG_MOVE : lastMove.cls ? `color-mix(in srgb, ${classColor(lastMove.cls)} 58%, transparent)` : LAST_MOVE;
     styles[lastMove.from] = { backgroundColor };
     styles[lastMove.to] = { backgroundColor };
   }

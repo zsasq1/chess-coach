@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { usageCost } from "@/lib/coach/ai";
 import { reviewRequest } from "@/lib/coach/schema";
 import { classCounts, keyMoments, ownSummary, reviewInput } from "@/lib/game/review";
+import { addPoints } from "@/lib/game/skills";
 import type { MoveRecord, SavedGame } from "@/lib/game/types";
 
 function saved(sans: [string, Partial<MoveRecord>?][]): SavedGame {
@@ -47,4 +48,10 @@ it("расход считается по тарифу, для неизвестн
   const usage = { prompt_tokens: 1_000_000, prompt_cache_hit_tokens: 500_000, completion_tokens: 100_000, total_tokens: 1_100_000 };
   expect(usageCost("deepseek-flash", usage)).toBeCloseTo(0.003 + 0.15 + 0.12);
   expect(usageCost("новая-модель", usage)).toBeGreaterThan(usageCost("deepseek-flash", usage));
+});
+
+it("очки навыков за одну партию засчитываются один раз", () => {
+  const first = addPoints(null, { gameId: "a", points: { fork: 2 } });
+  expect(addPoints(first, { gameId: "a", points: { fork: 2 } })).toEqual(first);
+  expect(addPoints(first, { gameId: "b", points: { fork: 1, castle: 1 } }).points).toEqual({ fork: 3, castle: 1 });
 });

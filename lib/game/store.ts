@@ -26,6 +26,7 @@ import { chooseOpponentMove } from "../engine/opponent";
 import { expectedPoints, flipScore, formatScore, gameAccuracy } from "../engine/score";
 import type { Analysis } from "../engine/uci";
 import { speak, stopSpeaking } from "../voice";
+import { gradeMove } from "./grade";
 import { judgeMove, THINK, type Judgement } from "./judge";
 import { useSettings } from "./settings";
 import type { ChatMessage, MoveRecord, SavedGame } from "./types";
@@ -256,7 +257,18 @@ export const useGame = create<GameState>((set, get) => {
       traded: Boolean(answered && (tookOn(move, answered.to) || tookOn(lastCoachMove(judged.fenBefore), answered.to))),
       playerChecks: answered?.san.includes("+"),
     });
+    guard(signal, gradeCoachMove(signal, move.after));
     await comment(facts, [judged?.fenBefore ?? fenBefore, fenBefore, move.after], mood, signal, arrows);
+  }
+
+  /** Пока ученик думает, движок свободен: заранее оцениваем ход тренера для отчёта о партии. */
+  async function gradeCoachMove(signal: AbortSignal, fen: string): Promise<void> {
+    const state = get();
+    const index = state.moves.findLastIndex((move) => move.fen === fen);
+    const { cls, loss, best } = await gradeMove(state, index, { engine: getEngine(), book: await loadBook(), signal });
+    if (signal.aborted) return;
+    setLastMove({ cls, loss, best }, fen);
+    save();
   }
 
   async function playerTurn(signal: AbortSignal, fenBefore: string, move: Move): Promise<void> {

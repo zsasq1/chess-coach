@@ -65,6 +65,18 @@ export type Settings = {
   arrows: boolean;
   badges: boolean;
   level: number;
+  /** Ходы заранее, пока ходит тренер. */
+  premove: "off" | "one" | "many";
+  /** Не показывать уровень тренера во время партии. */
+  hideLevel: boolean;
+  confirmMoves: boolean;
+  /** Пешка сразу превращается в ферзя, без вопроса. */
+  autoQueen: boolean;
+  /** Точки на полях, куда может пойти фигура. */
+  legalMoves: boolean;
+  lastMove: boolean;
+  fastAnimation: boolean;
+  haptics: boolean;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -74,4 +86,12 @@ export const DEFAULT_SETTINGS: Settings = {
   arrows: true,
   badges: true,
   level: 700,
+  premove: "many",
+  hideLevel: false,
+  confirmMoves: false,
+  autoQueen: false,
+  legalMoves: true,
+  lastMove: true,
+  fastAnimation: false,
+  haptics: true,
 };

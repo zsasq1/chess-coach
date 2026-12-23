@@ -6,6 +6,7 @@ import {
 import { HttpError } from "../errors";
 import { nextReview } from "../game/repetition";
 import type { Progress } from "../game/levels";
+import { addPoints, type SkillProgress } from "../game/skills";
 import { DEFAULT_SETTINGS, type NewPuzzle, type Puzzle, type SavedGame } from "../game/types";
 import { erase, read, readAll, write } from "./store";
 
@@ -91,6 +92,14 @@ async function levels({ method, json }: Call): Promise<unknown> {
   return { ok: true };
 }
 
+async function skills({ method, json }: Call): Promise<unknown> {
+  const saved = (await read<SkillProgress>("values", "skills")) ?? null;
+  if (method !== "POST") return addPoints(saved);
+  const next = addPoints(saved, json);
+  await write("values", next, "skills");
+  return next;
+}
+
 async function settings({ method, json }: Call): Promise<unknown> {
   if (method === "PUT") {
     await write("values", json, "settings");
@@ -120,7 +129,7 @@ async function coach({ id, json, signal }: Call): Promise<unknown> {
   return streamChat(ai, json, signal);
 }
 
-const ROUTES: Record<string, (call: Call) => Promise<unknown>> = { games, puzzles, lessons, levels, settings, key, coach };
+const ROUTES: Record<string, (call: Call) => Promise<unknown>> = { games, puzzles, lessons, levels, skills, settings, key, coach };
 
 export async function localFetch(path: string, method: string, json: unknown, signal?: AbortSignal | null): Promise<Response> {
   const url = new URL(path, "http://local");

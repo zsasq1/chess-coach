@@ -38,9 +38,10 @@ export const useSettings = create<SettingsState>((set, get) => ({
     if (!get().loaded) await get().load();
     set(patch);
     if (patch.voice === false) stopSpeaking();
-    const { coachName, voice, evalBar, arrows, badges, level } = get();
+    const state = get();
+    const json = Object.fromEntries((Object.keys(DEFAULT_SETTINGS) as (keyof Settings)[]).map((key) => [key, state[key]]));
     try {
-      await api("/api/settings", { method: "PUT", json: { coachName, voice, evalBar, arrows, badges, level } });
+      await api("/api/settings", { method: "PUT", json });
       set({ error: null });
     } catch (error) {
       set({ error: `Настройки не сохранились. ${(error as Error).message}` });

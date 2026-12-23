@@ -1,6 +1,7 @@
 import { boolean, date, doublePrecision, integer, jsonb, pgTable, primaryKey, serial, text, timestamp } from "drizzle-orm/pg-core";
 import type { ReviewSummary } from "../coach/schema";
 import type { Progress } from "../game/levels";
+import type { SkillProgress } from "../game/skills";
 import type { ChatMessage, MoveRecord } from "../game/types";
 
 const now = (name: string) => timestamp(name, { withTimezone: true }).notNull().defaultNow();
@@ -48,6 +49,12 @@ export const lessonProgress = pgTable(
   },
   (table) => [primaryKey({ columns: [table.theme, table.puzzleId] })],
 );
+
+/** Очки навыков из отчётов о партиях: одна строка. */
+export const skillProgress = pgTable("skill_progress", {
+  id: integer("id").primaryKey(),
+  data: jsonb("data").$type<SkillProgress>().notNull(),
+});
 
 /** Разряды и уровни в «Задачах»: одна строка на весь сайт, как и настройки. */
 export const levelProgress = pgTable("level_progress", {

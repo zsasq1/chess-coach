@@ -1,6 +1,7 @@
 export type MoveClass =
   | "brilliant"
   | "great"
+  | "tricky"
   | "best"
   | "excellent"
   | "good"
@@ -14,6 +15,7 @@ export type MoveClass =
 export const CLASS_LABEL: Record<MoveClass, string> = {
   brilliant: "Блестящий ход",
   great: "Замечательный ход",
+  tricky: "Сложный ход",
   best: "Лучший ход",
   excellent: "Отличный ход",
   good: "Хороший ход",
@@ -40,6 +42,8 @@ export type ClassifyInput = {
   inBook: boolean;
   isSacrifice: boolean;
   isRecapture: boolean;
+  /** Ход трудно найти: при беглом взгляде он кажется слабым. */
+  isHard?: boolean;
   /** Сколько шансов отдал соперник предыдущим ходом. */
   opponentLoss: number;
 };
@@ -65,6 +69,7 @@ export function classifyMove(input: ClassifyInput): MoveClass {
     return "great";
   }
 
+  if (input.isHard && loss < 0.02 && !input.isRecapture && !alreadyWinning) return "tricky";
   if (input.isBest) return "best";
   if (loss < 0.02) return "excellent";
   if (loss < 0.05) return "good";

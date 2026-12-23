@@ -12,10 +12,12 @@ type Props = {
   id: string;
   /** id кнопки, на которую вернётся фокус. */
   opener: string;
+  /** Окно открывается и на компьютере, а не только на телефоне. */
+  anywhere?: boolean;
   children: ReactNode;
 };
 
-/** Окно поверх страницы на телефоне: фон размыт, закрывается по Escape и нажатием мимо. */
+/** Окно поверх страницы: фон размыт, закрывается по Escape и нажатием мимо. */
 export function Overlay(props: Props) {
   const { open } = props;
   const [shown, setShown] = useState(open);
@@ -37,7 +39,7 @@ const Still = memo(
   (_, next) => !next.open,
 );
 
-function Dialog({ open, onClose, label, id, opener, children }: Props) {
+function Dialog({ open, onClose, label, id, opener, anywhere = false, children }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const keyboard = useRef(false);
 
@@ -56,12 +58,13 @@ function Dialog({ open, onClose, label, id, opener, children }: Props) {
     [opener],
   );
 
-  // На широком экране окон нет: иначе невидимое окно не давало бы ничего нажать.
+  // Окна телефона на широком экране не видно: открытым оно не давало бы ничего нажать.
   useEffect(() => {
+    if (anywhere) return;
     const wide = matchMedia("(width >= 62rem)");
     wide.addEventListener("change", onClose);
     return () => wide.removeEventListener("change", onClose);
-  }, [onClose]);
+  }, [anywhere, onClose]);
 
   return (
     <dialog
@@ -78,7 +81,7 @@ function Dialog({ open, onClose, label, id, opener, children }: Props) {
       onClose={() => dialog.current?.open || onClose()}
       onKeyDown={() => { keyboard.current = true; }}
       onPointerDown={() => { keyboard.current = false; }}
-      className="fixed inset-0 m-0 size-full max-h-none max-w-none overflow-visible bg-transparent text-ink outline-none backdrop:bg-transparent wide:hidden"
+      className={`fixed inset-0 m-0 size-full max-h-none max-w-none overflow-visible bg-transparent text-ink outline-none backdrop:bg-transparent ${anywhere ? "" : "wide:hidden"}`}
     >
       <div className="veil" data-testid="veil" onClick={onClose} />
       <Still open={open}>{children}</Still>

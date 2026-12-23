@@ -291,7 +291,12 @@ dialog .unfold {
 }
 .sheet {
   translate: 0 100%;
-  transition: translate 220ms var(--ease-leave);
+  transition: translate 220ms var(--ease-leave), opacity 200ms ease-out;
+  /* На компьютере окно стоит посередине и проявляется почти на месте. */
+  @media (width >= 62rem) {
+    translate: 0 1.5rem;
+    opacity: 0;
+  }
 }
 dialog[data-open] {
   .veil {
@@ -316,7 +321,8 @@ dialog[data-open] {
   }
   .sheet {
     translate: none;
-    transition: translate 420ms var(--ease-glide);
+    opacity: 1;
+    transition: translate 420ms var(--ease-glide), opacity 260ms ease-out;
   }
 }
 

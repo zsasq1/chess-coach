@@ -6,7 +6,7 @@ import { moveMotifs } from "../chess/tactics";
 import { explainMistake, type Mistake } from "../coach/facts";
 import { BLUNDER_LOSS, classifyMove, isBad, moveLoss, type MoveClass } from "../engine/classify";
 import { expectedPoints, flipScore, formatScore, type Score } from "../engine/score";
-import type { Analysis, UciEngine } from "../engine/uci";
+import type { Analysis, SearchOptions, UciEngine } from "../engine/uci";
 import type { NewPuzzle } from "./types";
 
 /** Анализ позиции, в которой думает игрок. */
@@ -34,6 +34,8 @@ type JudgeInput = {
   previousPoints: number | null;
   book: OpeningBook;
   signal?: AbortSignal;
+  /** Насколько глубоко смотреть позицию после хода. */
+  reply?: SearchOptions;
 };
 
 function finalScore(chess: Chess): Score | null {
@@ -42,13 +44,13 @@ function finalScore(chess: Chess): Score | null {
 }
 
 export async function judgeMove(input: JudgeInput): Promise<Judgement> {
-  const { engine, fenBefore, move, before, previous, previousPoints, book, signal } = input;
+  const { engine, fenBefore, move, before, previous, previousPoints, book, signal, reply: limits = REPLY } = input;
   const uci = toUci(move);
   const position = new Chess(move.after);
   const final = finalScore(position);
   const reply: Analysis = final
     ? { fen: move.after, best: null, lines: [] }
-    : await engine.analyse(move.after, { ...REPLY, signal });
+    : await engine.analyse(move.after, { ...limits, signal });
 
   const top = before.lines[0];
   const known = before.lines.find((line) => line.pv[0] === uci);

@@ -14,7 +14,8 @@ export function MoveList({
   startFen: string;
   current: number;
   onSelect?: (index: number) => void;
-  badges?: boolean;
+  /** player — только у ходов ученика: во время партии оценка хода тренера была бы подсказкой. */
+  badges?: boolean | "player";
 }) {
   const active = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -52,7 +53,7 @@ export function MoveList({
       >
         <span className="flex h-8 items-center gap-1.5 rounded border-b-2 border-transparent px-1.5 font-semibold whitespace-nowrap group-aria-[current]:border-muted group-aria-[current]:bg-raised group-enabled:group-hover:bg-raised wide:flex-1">
           <San san={move.san} outline={(index + offset) % 2 === 1} />
-          {badges && move.cls && <MoveBadge cls={move.cls} size={16} />}
+          {badges && move.cls && (badges === true || move.by === badges) && <MoveBadge cls={move.cls} size={16} />}
         </span>
       </button>
     );

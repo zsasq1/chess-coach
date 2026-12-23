@@ -90,7 +90,7 @@ export function PlayScreen() {
     void game.ask(text);
   };
   const moveList = (
-    <MoveList moves={game.moves} startFen={game.startFen} current={index} badges={settings.badges} onSelect={go} />
+    <MoveList moves={game.moves} startFen={game.startFen} current={index} badges={settings.badges && "player"} onSelect={go} />
   );
 
   // Пока тренер думает, лицо не меняется: об этом говорят точки в облачке.

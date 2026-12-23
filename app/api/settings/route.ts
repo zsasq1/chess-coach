@@ -4,15 +4,23 @@ import { readJson, route } from "@/lib/api";
 import { accessMode } from "@/lib/auth";
 import { getDb, schema } from "@/lib/db";
 import { MAX_LEVEL, MIN_LEVEL } from "@/lib/engine/opponent";
-import { DEFAULT_SETTINGS } from "@/lib/game/types";
+import { DEFAULT_SETTINGS, type Settings } from "@/lib/game/types";
 
-const settingsSchema = z.object({
+const settingsSchema: z.ZodType<Settings> = z.object({
   coachName: z.string().trim().min(1).max(24),
   voice: z.boolean(),
   evalBar: z.boolean(),
   arrows: z.boolean(),
   badges: z.boolean(),
   level: z.number().int().min(MIN_LEVEL).max(MAX_LEVEL),
+  premove: z.enum(["off", "one", "many"]),
+  hideLevel: z.boolean(),
+  confirmMoves: z.boolean(),
+  autoQueen: z.boolean(),
+  legalMoves: z.boolean(),
+  lastMove: z.boolean(),
+  fastAnimation: z.boolean(),
+  haptics: z.boolean(),
 });
 
 export const GET = route(async () => {
