@@ -31,14 +31,14 @@ export async function myTurn(page: Page, color: "w" | "b" = "w"): Promise<void> 
   await expect(page.getByRole("button", { name: "Подсказка" })).toBeEnabled();
 }
 
-/** На телефоне «Сдаться» и чат спрятаны за кнопками под доской. */
-async function openSheet(page: Page, name: "Меню" | "Чат"): Promise<void> {
+/** На телефоне «Сдаться» лежит в меню разделов, а чат открывается строкой под доской. */
+async function openSheet(page: Page, name: "Разделы" | "Чат"): Promise<void> {
   const button = page.getByRole("button", { name, exact: true });
   if (await button.isVisible()) await button.click();
 }
 
 export async function resign(page: Page): Promise<void> {
-  await openSheet(page, "Меню");
+  await openSheet(page, "Разделы");
   await page.getByRole("button", { name: "Сдаться" }).click();
   await page.getByRole("button", { name: "Сдаться" }).click();
 }

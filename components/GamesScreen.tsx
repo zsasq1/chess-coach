@@ -29,7 +29,7 @@ export function GamesScreen() {
           <Link href="/" className="btn btn-go">Сыграть первую партию</Link>
         </div>
       ) : (
-        <ul className="divide-y divide-line">
+        <ul className="animate-appear divide-y divide-line">
           {list.map((game) => {
             const moves = Math.ceil(game.plies / 2);
             return (

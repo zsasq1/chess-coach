@@ -14,7 +14,7 @@ export function Conversation({ chat, name }: { chat: ChatMessage[]; name: string
   }, [chat]);
   // Короткий разговор прижат к полю ввода: на телефоне клавиатура сдвигает верх панели за экран.
   return (
-    <div className="flex h-full flex-col gap-2 overflow-y-auto pr-1" role="log" aria-label="Разговор с тренером">
+    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain" role="log" aria-label="Разговор с тренером">
       {chat.map((message) => (
         <div
           key={message.id}
@@ -54,7 +54,7 @@ export function AskForm({
       }}
     >
       <input
-        className="field min-w-0 flex-1"
+        className="field min-w-0 flex-1 rounded-full px-4"
         value={text}
         maxLength={500}
         onChange={(event) => setText(event.target.value)}
@@ -64,7 +64,7 @@ export function AskForm({
         enterKeyHint="send"
         autoComplete="off"
       />
-      <button type="submit" className="btn px-3" disabled={busy || !text.trim()} aria-label="Спросить">
+      <button type="submit" className="btn btn-go size-11 shrink-0 rounded-full p-0" disabled={busy || !text.trim()} aria-label="Спросить">
         <Icon name="send" />
       </button>
     </form>
