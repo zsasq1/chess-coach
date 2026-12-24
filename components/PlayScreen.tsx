@@ -45,17 +45,19 @@ export function PlayScreen() {
     void init();
   }, [init]);
 
+  const setup = game.phase === "setup" || game.phase === "loading";
   useEffect(() => {
-    // Сначала доска и движок, потом лица.
+    // Лица нужны только в партии: на экране новой партии не качаем их впустую.
+    if (setup) return;
+    // Сначала доска и движок, потом лица; уход из партии отменяет загрузку.
     const stop = new AbortController();
     const timer = setTimeout(() => void preloadFaces(stop.signal), 1500);
     return () => {
       clearTimeout(timer);
       stop.abort();
     };
-  }, []);
+  }, [setup]);
 
-  const setup = game.phase === "setup" || game.phase === "loading";
   const over = game.phase === "over";
   // Партия, в которой нажали «Сдаться» и ещё не подтвердили.
   const [resigning, setResigning] = useState<string | null>(null);

@@ -5,6 +5,7 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { chromium } from "@playwright/test";
+import sharp from "sharp";
 
 const OUT = "public/board";
 const PIECE_SIZE = 192;
@@ -171,7 +172,12 @@ async function icon(file: string, size: number): Promise<void> {
     <div><img src="${uri(pieceSvg("w", "N"))}"></div>`);
   await page.waitForFunction(() => [...document.images].every((image) => image.complete));
   await page.waitForTimeout(500);
-  writeFileSync(file, await page.screenshot({ clip: { x: 0, y: 0, width: size, height: size } }));
+  const png = await page.screenshot({ clip: { x: 0, y: 0, width: size, height: size } });
+  // Большой значок сжимаем палитрой: 280 КБ превращаются в 88 КБ без видимой разницы.
+  writeFileSync(
+    file,
+    size === 512 ? await sharp(png).png({ palette: true, quality: 94, dither: 0, effort: 10, compressionLevel: 9 }).toBuffer() : png,
+  );
 }
 await icon("app/icon.png", 96);
 await icon("app/apple-icon.png", 180);

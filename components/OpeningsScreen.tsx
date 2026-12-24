@@ -1,9 +1,9 @@
 "use client";
 
 import { Chess } from "chess.js";
-import Link from "next/link";
 import type { CSSProperties } from "react";
 import { COURSES, coverMoves, type OpeningCourse } from "@/data/openings";
+import { IntentLink } from "./IntentLink";
 import { MiniBoard } from "./MiniBoard";
 import { PageBody } from "./Page";
 
@@ -21,13 +21,13 @@ function Group({ title, courses, after = 0 }: { title: string; courses: OpeningC
       <ul className="cascade grid gap-x-8 gap-y-1 wide:grid-cols-2">
         {courses.map((course) => (
           <li key={course.id}>
-            <Link href={`/openings/${course.id}`} className="-mx-2 flex items-center gap-4 rounded-lg p-2 hover:bg-raised">
+            <IntentLink href={`/openings/${course.id}`} className="-mx-2 flex items-center gap-4 rounded-lg p-2 hover:bg-raised">
               <MiniBoard fen={position(course)} orientation={course.side} className="w-28 shrink-0" />
               <span>
                 <span className="block text-lg font-bold">{course.name}</span>
                 <span className="block text-muted">{course.short}</span>
               </span>
-            </Link>
+            </IntentLink>
           </li>
         ))}
       </ul>
