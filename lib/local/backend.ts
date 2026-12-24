@@ -1,8 +1,4 @@
-import OpenAI from "openai";
-import {
-  aiError, assertReady, DEEPSEEK_URL, DEFAULT_BUDGET, DEFAULT_MODEL, statusOf, streamChat, usageCost, writeMove, writeReview,
-  type Ai, type AiStatus,
-} from "../coach/ai";
+import { assertReady, DEFAULT_BUDGET, statusOf, today, type AiStatus } from "../coach/status";
 import { HttpError } from "../errors";
 import { nextReview } from "../game/repetition";
 import type { Progress } from "../game/levels";
@@ -15,25 +11,18 @@ type Call = { method: string; params: URLSearchParams; id: string; json: never; 
 type Game = SavedGame & { updatedAt: string };
 
 const KEY = "deepseek-key";
-const today = (): string => `spent-${new Date().toISOString().slice(0, 10)}`;
 const newest = (a: Game, b: Game): number => b.updatedAt.localeCompare(a.updatedAt);
 
 const status = async (): Promise<AiStatus> =>
   statusOf((await read<string>("values", KEY)) ?? null, (await read<number>("values", today())) ?? 0, DEFAULT_BUDGET);
 
-const connect = (apiKey: string): OpenAI =>
-  // Ключ вводит сам владелец, и он не покидает его браузер, кроме запросов в DeepSeek.
-  new OpenAI({ apiKey, baseURL: DEEPSEEK_URL, maxRetries: 1, dangerouslyAllowBrowser: true });
-
-async function getAi(): Promise<Ai> {
-  assertReady(await status());
-  return {
-    client: connect((await read<string>("values", KEY))!),
-    model: DEFAULT_MODEL,
-    async record(usage) {
-      if (usage) await write("values", ((await read<number>("values", today())) ?? 0) + usageCost(DEFAULT_MODEL, usage), today());
-    },
-  };
+/** Кусок с openai мог не скачаться: без сети это не отказ браузера сохранить данные. */
+async function loadAi(): Promise<typeof import("./ai")> {
+  try {
+    return await import("./ai");
+  } catch {
+    throw new HttpError(503, "Не удалось загрузить тренера. Проверь интернет или обнови страницу", "unavailable");
+  }
 }
 
 async function games({ method, params, id, json }: Call): Promise<unknown> {
@@ -113,10 +102,9 @@ async function key({ method, json, signal }: Call): Promise<unknown> {
   if (method === "DELETE") await erase("values", KEY);
   else {
     const value = String((json as { key: string }).key).trim();
-    // Сразу проверяем ключ, чтобы опечатка не всплыла посреди партии.
-    await connect(value).models.list({ signal, timeout: 15_000 }).catch((error: unknown) => {
-      throw aiError(error);
-    });
+    // openai нужен только при сохранении ключа: без него страницы не толстеют.
+    const { verifyKey } = await loadAi();
+    await verifyKey(value, signal);
     await write("values", value, KEY);
   }
   return status();
@@ -124,10 +112,13 @@ async function key({ method, json, signal }: Call): Promise<unknown> {
 
 async function coach({ id, json, signal }: Call): Promise<unknown> {
   if (id === "status") return status();
-  const ai = await getAi();
-  if (id === "move") return writeMove(ai, json, signal);
-  if (id === "review") return writeReview(ai, json, signal);
-  return streamChat(ai, json, signal);
+  // Проверка ключа и лимита — до загрузки openai: без ключа тренер отвечает шаблонами.
+  assertReady(await status());
+  const apiKey = (await read<string>("values", KEY))!;
+  const ai = await loadAi();
+  if (id === "move") return ai.move(apiKey, json, signal);
+  if (id === "review") return ai.review(apiKey, json, signal);
+  return ai.chat(apiKey, json, signal);
 }
 
 const ROUTES: Record<string, (call: Call) => Promise<unknown>> = { games, puzzles, lessons, levels, skills, settings, key, coach };

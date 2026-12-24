@@ -20,7 +20,7 @@ import {
   type TurnFacts,
 } from "../coach/facts";
 import { buildHints, type Hint } from "../coach/hints";
-import { analyseArgs, type ChatEvent, type ChatRequest } from "../coach/schema";
+import type { ChatEvent, ChatRequest } from "../coach/schema";
 import { outcomeComment, takeBackComment, templateComment, type GameOutcome } from "../coach/templates";
 import { mentions, normalizeText, possibleMentions } from "../coach/validate";
 import { getEngine, resetEngine } from "../engine/browser";
@@ -446,6 +446,8 @@ export const useGame = create<GameState>((set, get) => {
     const { fen, previousFen } = { fen: currentFen(get()), previousFen: beforeLastMove(get()) };
     let args;
     try {
+      // zod нужен только здесь, при ответе чата: отдельный кусок вместо страницы.
+      const { analyseArgs } = await import("../coach/schema");
       args = analyseArgs.parse(JSON.parse(raw));
     } catch {
       return { result: "Не удалось понять, какой ход проверить.", fens };

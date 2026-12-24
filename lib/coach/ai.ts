@@ -5,16 +5,14 @@ import type { TurnFacts } from "./facts";
 import { reviewSummary, type ChatEvent, type ChatRequest, type ReviewRequest, type ReviewSummary } from "./schema";
 import { validateComment } from "./validate";
 
+export { assertReady, DEEPSEEK_URL, DEFAULT_BUDGET, DEFAULT_MODEL, statusOf, today, type AiStatus } from "./status";
+
 /** Разговор с DeepSeek. Работает и на сервере, и прямо в браузере. */
 export type Ai = {
   client: OpenAI;
   model: string;
   record(usage: Usage | null | undefined): Promise<void>;
 };
-
-export const DEEPSEEK_URL = "https://api.deepseek.com";
-export const DEFAULT_MODEL = "deepseek-flash";
-export const DEFAULT_BUDGET = 0.5;
 
 /** Доллары за миллион токенов по «пиковому» тарифу, чтобы не занизить расход. */
 const PRICES: Record<string, { hit: number; miss: number; output: number }> = {
@@ -29,19 +27,6 @@ export function usageCost(model: string, usage: Usage): number {
   const hit = usage.prompt_cache_hit_tokens ?? 0;
   const miss = Math.max(0, usage.prompt_tokens - hit);
   return (hit * price.hit + miss * price.miss + usage.completion_tokens * price.output) / 1_000_000;
-}
-
-export type AiStatus = { status: "ready" | "no_key" | "budget"; spent: number; budget: number };
-
-export const statusOf = (key: string | null, spent: number, budget: number): AiStatus => ({
-  status: !key ? "no_key" : spent >= budget ? "budget" : "ready",
-  spent,
-  budget,
-});
-
-export function assertReady({ status }: AiStatus): void {
-  if (status === "no_key") throw new HttpError(503, "Не задан ключ DeepSeek", "no_key");
-  if (status === "budget") throw new HttpError(429, "Дневной лимит на ИИ исчерпан", "budget");
 }
 
 /** Параметр DeepSeek, которого нет в типах OpenAI. */
