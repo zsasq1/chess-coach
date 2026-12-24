@@ -113,7 +113,6 @@ for (const { width, height, control } of [...PHONES, { width: 393, height: 659, 
     await page.setViewportSize({ width, height });
     await page.goto("./openings/italian/");
     await expect(page.getByTestId("board")).toBeVisible();
-    const steps = COURSES[0].lines[0].moves.length;
     const parts = [bubble(page), page.getByTestId("board"), nextButton(page), page.getByRole("group", { name: "Кнопки варианта" })];
     const places = async () => {
       await settled(page);
@@ -121,18 +120,22 @@ for (const { width, height, control } of [...PHONES, { width: 393, height: 659, 
       return boxes.map((box) => [box!.x, box!.y, box!.width, box!.height].map(Math.round));
     };
     const before = await places();
-    for (let step = 0; step <= steps; step++) {
-      const state = `шаг ${step}`;
+    const [, [x, y, wide, high], [left, top, row]] = before;
+    // Соперник ходит и сам, поэтому нажатия не считаем: листаем, пока вариант не кончится.
+    for (;;) {
+      const state = `позиция ${await fen(page)}`;
       for (const item of parts) await expect(item, state).toBeInViewport({ ratio: 1 });
       expect(await places(), state).toEqual(before);
       if (isMobile) await expectStage(page, control, state, true);
-      if (step < steps) await nextButton(page).click();
+      if (await nextButton(page).isDisabled()) break;
+      // Касание, как у человека: click при заминке сам прокручивает страницу.
+      if (isMobile) await page.touchscreen.tap(x + wide / 2, y + high / 2);
+      else await nextButton(page).click();
     }
     await expect(button(page, "Играть с этой позиции")).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => scrollY)).toBe(0);
     if (!isMobile) return;
     // Лишние нажатия там, где были «›» и «Отменить», не должны начать партию.
-    const [, [x, y, wide, high], [left, top, row]] = before;
     await page.touchscreen.tap(x + wide / 2, y + high / 2);
     await expect(bubble(page)).toContainText("Готово");
     await page.touchscreen.tap(left + (row * 5) / 6, top + control / 2);
@@ -327,7 +330,12 @@ test("ответ на ошибку не догоняет другой вариа
 test("ловушка с превращением: ферзь вместо коня — это другой ход", async ({ page }) => {
   await page.goto("./openings/albin/");
   await page.getByRole("button", { name: "Ловушка: пешка станет конём" }).click();
-  for (let i = 0; i < 13; i++) await nextButton(page).click();
+  // Нажимаем только за себя: белые отвечают сами.
+  for (const { color, before } of played(COURSES.find(({ id }) => id === "albin")!.lines[1]).slice(0, 13)) {
+    if (color !== "b") continue;
+    await expectBoard(page, before);
+    await nextButton(page).click();
+  }
   await expect(bubble(page)).toContainText("Именно конь");
   await move(page, "f2", "g1", "opening");
   await button(page, "ферзь").click();
