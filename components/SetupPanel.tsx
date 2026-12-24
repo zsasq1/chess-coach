@@ -37,7 +37,7 @@ export function SetupPanel({
   const [side, setSide] = useState<Side>("w");
   const fill = ((level - MIN_LEVEL) / (MAX_LEVEL - MIN_LEVEL)) * 100;
   return (
-    <div className={`stage cascade grow wide:flex wide:flex-col wide:gap-6 tall:wide:gap-8${className ? ` ${className}` : ""}`}>
+    <div className={["stage cascade grow wide:flex wide:flex-col wide:gap-6 tall:wide:gap-8", className].filter(Boolean).join(" ")}>
       <CoachBubble mood="hello" name={coachName}>
         <p>{intro ?? "Привет! Сыграем? Я буду объяснять каждый ход, а если ошибёшься, ход можно вернуть."}</p>
       </CoachBubble>
