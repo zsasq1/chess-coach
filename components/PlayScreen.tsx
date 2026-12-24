@@ -2,12 +2,14 @@
 
 import { DEFAULT_POSITION } from "chess.js";
 import Link from "next/link";
-import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { parseUci } from "@/lib/chess/notation";
 import { lookAhead } from "@/lib/chess/premove";
 import { CLASS_LABEL } from "@/lib/engine/classify";
+import { syncReturning } from "@/lib/game/returning";
 import { useSettings } from "@/lib/game/settings";
 import { canMove, planFrom, useGame } from "@/lib/game/store";
+import { STATIC } from "@/lib/site";
 import { useData } from "@/lib/useData";
 import { unlockVoice } from "@/lib/voice";
 import { BIG, MoveStrip, ToolRow } from "./BottomBar";
@@ -45,7 +47,13 @@ export function PlayScreen() {
     void init();
   }, [init]);
 
-  const setup = game.phase === "setup" || game.phase === "loading";
+  // При переходе по меню встроенный скрипт в <head> не перезапускается: правило возвращающихся проверяем сами до отрисовки.
+  useLayoutEffect(() => {
+    if (STATIC) syncReturning();
+  }, []);
+
+  const loading = game.phase === "loading";
+  const setup = game.phase === "setup" || loading;
   useEffect(() => {
     // Лица нужны только в партии: на экране новой партии не качаем их впустую.
     if (setup) return;
@@ -114,7 +122,15 @@ export function PlayScreen() {
             <h2 className="text-lg font-bold">Новая партия</h2>
             <SettingsButton id="settings-side" className="-mr-2.5" onClick={tune} />
           </div>
-          {game.phase === "loading" ? (
+          {STATIC ? (
+            <>
+              {/* В статике форма уже в HTML; что показать до ответа о сохранённой партии, решает атрибут на <html>. */}
+              {loading && (
+                <div data-typing="" className="max-wide:pt-3"><CoachBubble mood="calm" name={settings.coachName} typing /></div>
+              )}
+              <SetupPanel className={loading ? "setup-loading" : undefined} onStart={({ color, level }) => game.start({ color, level })} />
+            </>
+          ) : loading ? (
             <div className="max-wide:pt-3"><CoachBubble mood="calm" name={settings.coachName} typing /></div>
           ) : (
             <SetupPanel onStart={({ color, level }) => game.start({ color, level })} />

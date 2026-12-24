@@ -30,8 +30,10 @@ import { expectedPoints, flipScore, formatScore, gameAccuracy } from "../engine/
 import type { Analysis } from "../engine/uci";
 import { buzz } from "../haptics";
 import { speak, stopSpeaking } from "../voice";
+import { STATIC } from "../site";
 import { gradeMove } from "./grade";
 import { judgeMove, THINK, type Judgement } from "./judge";
+import { markReturning, settleReturning, settingsChanged } from "./returning";
 import { useSettings } from "./settings";
 import type { ChatMessage, MoveRecord, SavedGame } from "./types";
 
@@ -163,7 +165,11 @@ export const useGame = create<GameState>((set, get) => {
     };
     saving = saving
       .then(() => api(`/api/games/${id}`, { method: "PUT", json: body }))
-      .then(() => set({ saveProblem: null }))
+      .then(() => {
+        // Партия сохранена: при следующем заходе сразу прячем форму, пока ищем её в браузере.
+        if (STATIC) markReturning();
+        set({ saveProblem: null });
+      })
       .catch((error: Error) => set({ saveProblem: `Партия пока не сохранена. ${error.message}` }));
   }
 
@@ -513,7 +519,16 @@ export const useGame = create<GameState>((set, get) => {
       try {
         const game = await api<SavedGame | null>("/api/games?active=1");
         if (get().phase !== "loading") return;
-        if (!game || game.moves.length === 0) return set({ phase: "setup" });
+        if (!game || game.moves.length === 0) {
+          if (STATIC) {
+            // Уровень и имя тренера нужны форме сразу: иначе возвращающийся увидит, как уровень прыгает со стандартного.
+            await useSettings.getState().load();
+            if (get().phase !== "loading") return;
+            settleReturning(settingsChanged(useSettings.getState()));
+          }
+          return set({ phase: "setup" });
+        }
+        if (STATIC) markReturning();
         set({
           id: game.id, playerColor: game.playerColor, level: game.level, startFen: game.startFen,
           moves: game.moves, chat: game.chat, opening: game.opening, outcome: null, reason: null,

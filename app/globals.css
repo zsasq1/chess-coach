@@ -523,6 +523,12 @@ html:has(#game-settings[data-open]) .gear {
   animation: badge 180ms cubic-bezier(0.2, 1.4, 0.4, 1);
 }
 
+/* Статика: форма новой партии уже в HTML. Возвращающимся до чтения сохранённой партии показываем облачко. */
+html[data-returning] .setup-loading,
+html:not([data-returning]) [data-typing] {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

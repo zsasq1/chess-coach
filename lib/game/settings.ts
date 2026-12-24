@@ -1,7 +1,9 @@
 import { create } from "zustand";
 import { api } from "../client";
 import { stopSpeaking } from "../voice";
+import { markReturning } from "./returning";
 import { DEFAULT_SETTINGS, type Settings } from "./types";
+import { STATIC } from "../site";
 
 type SettingsState = Settings & {
   loaded: boolean;
@@ -43,6 +45,7 @@ export const useSettings = create<SettingsState>((set, get) => ({
     try {
       await api("/api/settings", { method: "PUT", json });
       set({ error: null });
+      if (STATIC) markReturning();
     } catch (error) {
       set({ error: `Настройки не сохранились. ${(error as Error).message}` });
     }
