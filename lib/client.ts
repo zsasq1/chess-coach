@@ -1,3 +1,4 @@
+import { localFetch } from "./local/entry";
 import { STATIC } from "./site";
 
 export class ApiError extends Error {
@@ -15,7 +16,6 @@ export async function apiFetch(path: string, init: RequestInit & { json?: unknow
   let response: Response;
   try {
     if (STATIC) {
-      const { localFetch } = await import("./local/backend");
       response = await localFetch(path, rest.method ?? (json === undefined ? "GET" : "POST"), json, rest.signal);
     } else {
       response = await fetch(path, {

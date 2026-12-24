@@ -20,6 +20,7 @@ const pagesPath = process.env.PAGES_PATH;
 
 const withServer: NextConfig = {
   ...shared,
+  turbopack: { ...shared.turbopack, resolveAlias: { "./local/entry": "./lib/local/stub.ts" } },
   serverExternalPackages: ["@electric-sql/pglite"],
   async headers() {
     return [
@@ -45,6 +46,7 @@ const withServer: NextConfig = {
 
 const withoutServer: NextConfig = {
   ...shared,
+  turbopack: { ...shared.turbopack, resolveAlias: { "./local/entry": "./lib/local/backend.ts" } },
   output: "export",
   basePath: pagesPath,
   trailingSlash: true,
