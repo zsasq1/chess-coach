@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { Chess, DEFAULT_POSITION } from "chess.js";
+import { READY_SOURCE } from "../../lib/look-source";
 import { askCoach, backButton, bubble, face, fen, move, myTurn, resign, undoButton } from "./helpers";
 import { solve } from "./puzzles";
 import { expectStage, PHONES } from "./stage";
@@ -168,6 +169,7 @@ test("доска и фигуры по ссылке на репозиторий",
     page.getByTestId("look-preview").evaluate((node) => [node, node.children[7]].map((n) => getComputedStyle(n).backgroundImage).join(" "));
 
   await page.goto("./settings/");
+  await page.getByText("Взять из другого репозитория").click();
   const link = page.getByLabel("Ссылка на репозиторий с картинками");
   const find = page.getByRole("button", { name: "Найти доски и фигуры" });
   await link.fill("https://example.com/a/b");
@@ -198,8 +200,50 @@ test("доска и фигуры по ссылке на репозиторий",
 
   await page.goto("./settings/");
   await page.getByRole("button", { name: "Вернуть стандартный вид" }).click();
-  await expect(link).toBeVisible();
-  expect(await images()).not.toContain("blob:");
+  await expect.poll(images).not.toContain("blob:");
+  // Сбрасывается только вид: ссылку заново вводить не нужно.
+  await expect(page.getByLabel("Доска", { exact: true }).locator("option")).toHaveText(["Стандартная", "stone"]);
+  await page.getByRole("button", { name: "Вернуть готовый список" }).click();
+  await expect(page.getByLabel("Доска", { exact: true }).locator("option")).toHaveCount(READY_SOURCE.boards.length + 1);
+});
+
+test("готовые доски и фигуры: выбираются без ссылки и остаются после перезагрузки", async ({ page }) => {
+  const picture = await (await page.request.get("./board/icon-512.png")).body();
+  const asked: string[] = [];
+  await page.route("https://api.github.com/**", (route) => {
+    asked.push(route.request().url());
+    return route.abort();
+  });
+  await page.route("https://raw.githubusercontent.com/**", (route) => {
+    asked.push(route.request().url());
+    return route.fulfill({ headers: { "Access-Control-Allow-Origin": "*" }, contentType: "image/png", body: picture });
+  });
+  const board = () => page.getByTestId("look-preview").evaluate((node) => getComputedStyle(node).backgroundImage);
+  const select = page.getByLabel("Доска", { exact: true });
+
+  await page.goto("./settings/");
+  await expect(select.locator("option")).toHaveCount(READY_SOURCE.boards.length + 1);
+  await page.waitForTimeout(500);
+  expect(asked, "пока ничего не выбрали, с GitHub ничего не качаем").toEqual([]);
+
+  await select.selectOption("dark_wood.png");
+  await expect.poll(board).toContain("blob:");
+  expect(asked).toEqual([`https://raw.githubusercontent.com/${READY_SOURCE.repo}/${READY_SOURCE.ref}/boards/dark_wood.png`]);
+  await page.getByText("Фигуры: стандартные").click();
+  await page.getByRole("button", { name: "neo wood" }).click();
+  await expect(page.getByText("Фигуры: neo wood")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Загружаю" })).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.getByText("Фигуры: neo wood")).toBeVisible();
+  await expect(select).toHaveValue("dark_wood.png");
+  await expect.poll(board).toContain("blob:");
+
+  await page.getByRole("button", { name: "Вернуть стандартный вид" }).click();
+  await expect(page.getByText("Фигуры: стандартные")).toBeVisible();
+  await expect(select.locator("option")).toHaveCount(READY_SOURCE.boards.length + 1);
+  await page.reload();
+  await expect(select).toHaveValue("");
 });
 
 test("живой голос: подменённый файл не принимается, игра идёт дальше с голосом браузера", async ({ page, browserName }) => {
@@ -311,6 +355,8 @@ async function seedGame(page: Page, sans = ["e4", "g6"]): Promise<void> {
     return { uci: move.from + move.to, san, fen: move.after, by: mine ? "player" : "coach", white: 0.5, score: "0.0", ...(mine && { cls: "book", loss: 0 }) };
   });
   await page.evaluate(async (game) => {
+    // Базу создаёт сам сайт: открытая раньше него, она осталась бы пустой.
+    while (!(await indexedDB.databases()).some(({ name }) => name === "chess-coach")) await new Promise((done) => setTimeout(done, 50));
     const opening = indexedDB.open("chess-coach", 1);
     await new Promise((done) => (opening.onsuccess = done));
     const saving = opening.result.transaction("games", "readwrite");

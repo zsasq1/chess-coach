@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { erase, read, write } from "./local/store";
+import { READY_SOURCE } from "./look-source";
 
 /**
  * Доска и фигуры из чужого репозитория на GitHub.
@@ -9,7 +10,9 @@ const KEY = "look";
 export const PIECES = ["w", "b"].flatMap((color) => ["P", "N", "B", "R", "Q", "K"].map((type) => color + type));
 const BOARD_SIZE = 1200;
 
-export type Source = { repo: string; boards: string[]; sets: string[] };
+/** ref — версия репозитория; не указана — берём последнюю. */
+export type Source = { repo: string; ref?: string; boards: string[]; sets: string[] };
+type Place = Pick<Source, "repo" | "ref">;
 /** Байты, а не Blob: Blob Safari хранит не всегда. */
 type Picture = { type: string; data: ArrayBuffer };
 type Saved = {
@@ -35,9 +38,9 @@ export function readTree(paths: string[]): Pick<Source, "boards" | "sets"> {
 }
 
 const pieceFile = (set: string, piece: string) => `pieces/${set}/${piece.toLowerCase()}.png`;
-const rawUrl = (repo: string, path: string) =>
-  `https://raw.githubusercontent.com/${repo}/HEAD/${path.split("/").map(encodeURIComponent).join("/")}`;
-export const pieceUrl = (repo: string, set: string, piece: string) => rawUrl(repo, pieceFile(set, piece));
+const rawUrl = ({ repo, ref = "HEAD" }: Place, path: string) =>
+  `https://raw.githubusercontent.com/${repo}/${ref}/${path.split("/").map(encodeURIComponent).join("/")}`;
+export const pieceUrl = (place: Place, set: string, piece: string) => rawUrl(place, pieceFile(set, piece));
 
 async function get(url: string): Promise<Response> {
   const response = await fetch(url).catch(() => null);
@@ -48,8 +51,8 @@ async function get(url: string): Promise<Response> {
   return response;
 }
 
-async function image(repo: string, path: string, limit = Infinity): Promise<Picture> {
-  const blob = await (await get(rawUrl(repo, path))).blob();
+async function image(place: Place, path: string, limit = Infinity): Promise<Picture> {
+  const blob = await (await get(rawUrl(place, path))).blob();
   const bitmap = await createImageBitmap(blob).catch(() => null);
   if (!bitmap) throw new Error("Картинка повреждена. Выбери другую");
   if (bitmap.width <= limit) return picture(blob);
@@ -84,7 +87,7 @@ const showBoard = (saved: Saved | null) => show("--board-image", saved?.board?.i
 const showSet = (saved: Saved | null) => PIECES.forEach((piece) => show(`--piece-${piece}`, saved?.set?.images[piece]));
 
 type LookState = {
-  source: Source | null;
+  source: Source;
   board: string | null;
   set: string | null;
   busy: boolean;
@@ -94,6 +97,9 @@ type LookState = {
   /** null — стандартные. */
   pickBoard(name: string | null): Promise<void>;
   pickSet(name: string | null): Promise<void>;
+  /** Стандартные доска и фигуры. Список, из которого выбирали, остаётся. */
+  reset(): Promise<void>;
+  /** Забыть свою ссылку и вернуться к готовому списку. */
   disconnect(): Promise<void>;
 };
 
@@ -101,7 +107,7 @@ export const useLook = create<LookState>((set) => {
   let saved: Saved | null = null;
   let loading: Promise<void> | null = null;
 
-  const publish = () => set({ source: saved?.source ?? null, board: saved?.board?.name ?? null, set: saved?.set?.name ?? null });
+  const publish = () => set({ source: saved?.source ?? READY_SOURCE, board: saved?.board?.name ?? null, set: saved?.set?.name ?? null });
 
   /** Действия идут по очереди, чтобы быстрые нажатия не перемешали картинки. */
   let queue = Promise.resolve();
@@ -124,8 +130,18 @@ export const useLook = create<LookState>((set) => {
     });
   }
 
+  const current = (): Saved => saved ?? { source: READY_SOURCE, board: null, set: null };
+
+  async function forget(): Promise<void> {
+    saved = null;
+    showBoard(null);
+    showSet(null);
+    publish();
+    await erase("values", KEY);
+  }
+
   return {
-    source: null,
+    source: READY_SOURCE,
     board: null,
     set: null,
     busy: false,
@@ -135,6 +151,8 @@ export const useLook = create<LookState>((set) => {
         // Нет доступа к хранилищу — остаётся стандартный вид.
         saved = (await read<Saved>("values", KEY).catch(() => undefined)) ?? null;
         if (!saved) return;
+        // Раньше эту же ссылку вводили руками: берём готовый список, выбранный вид остаётся.
+        if (saved.source.repo === READY_SOURCE.repo) saved = { ...saved, source: READY_SOURCE };
         showBoard(saved);
         showSet(saved);
         publish();
@@ -152,28 +170,29 @@ export const useLook = create<LookState>((set) => {
       }),
     pickBoard: (name) =>
       run(async () => {
-        if (!saved) return;
-        const board = name && { name, image: await image(saved.source.repo, `boards/${name}`, BOARD_SIZE) };
-        const next = { ...saved, board: board || null };
+        const now = current();
+        const board = name && { name, image: await image(now.source, `boards/${name}`, BOARD_SIZE) };
+        const next = { ...now, board: board || null };
         showBoard(next);
         await keep(next);
       }),
     pickSet: (name) =>
       run(async () => {
-        if (!saved) return;
-        const { repo } = saved.source;
-        const images = name && Object.fromEntries(await Promise.all(PIECES.map(async (piece) => [piece, await image(repo, pieceFile(name, piece))])));
-        const next = { ...saved, set: name ? { name, images } : null };
+        const now = current();
+        const images = name && Object.fromEntries(await Promise.all(PIECES.map(async (piece) => [piece, await image(now.source, pieceFile(name, piece))])));
+        const next = { ...now, set: name ? { name, images } : null };
         showSet(next);
         await keep(next);
       }),
-    disconnect: () =>
+    reset: () =>
       run(async () => {
-        saved = null;
-        showBoard(null);
-        showSet(null);
-        publish();
-        await erase("values", KEY);
+        const { source } = current();
+        if (source.repo === READY_SOURCE.repo) return forget();
+        const next = { source, board: null, set: null };
+        showBoard(next);
+        showSet(next);
+        await keep(next);
       }),
+    disconnect: () => run(forget),
   };
 });
