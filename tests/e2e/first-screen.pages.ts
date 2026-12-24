@@ -219,6 +219,18 @@ test("переход из уроков в игру по меню с сохран
   expect((await watchState(page)).form, "форма новой партии не показывалась").toBe(false);
 });
 
+test("на компьютере блоки формы разделены 32px и во время загрузки, и после", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Проверяем компьютерную раскладку");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await holdInit(page);
+  await page.goto("./");
+  const gap = () => page.locator(".stage.cascade").evaluate((node) => getComputedStyle(node).rowGap);
+  await expect(page.locator(".setup-loading")).toHaveCount(1);
+  expect(await gap()).toBe("32px");
+  await expect(page.locator(".setup-loading")).toHaveCount(0);
+  expect(await gap()).toBe("32px");
+});
+
 test("нет ошибок в консоли и предупреждений о гидратации", async ({ page }) => {
   const problems: string[] = [];
   page.on("console", (message) => {
