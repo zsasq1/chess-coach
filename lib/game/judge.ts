@@ -4,7 +4,7 @@ import type { OpeningBook } from "../chess/openings";
 import { VALUE } from "../chess/pieces";
 import { hangingPieces, moveMotifs } from "../chess/tactics";
 import { explainMistake, type Mistake } from "../coach/facts";
-import { BLUNDER_LOSS, classifyMove, isBad, moveLoss, type MoveClass } from "../engine/classify";
+import { BLUNDER_LOSS, classifyMove, isBad, moveLoss, PAUSE_LOSS, type MoveClass } from "../engine/classify";
 import { expectedPoints, flipScore, formatScore, type Score } from "../engine/score";
 import type { Analysis, SearchOptions, UciEngine } from "../engine/uci";
 import type { MoveRecord, NewPuzzle } from "./types";
@@ -86,8 +86,11 @@ export async function judgeMove(input: JudgeInput): Promise<Judgement> {
   const known = before.lines.find((line) => line.pv[0] === uci);
   // Ход уже посчитан вместе с лучшими — второй раз движок не ждём.
   const answer = final || known ? null : (await look()).lines[0];
-  const score: Score = final ?? known ?? (answer ? flipScore(answer) : { cp: 0, mate: null });
+  const seen: Score = final ?? known ?? (answer ? flipScore(answer) : { cp: 0, mate: null });
   const beforePoints = top ? expectedPoints(top) : 0.5;
+  // Жертву, которой учит сам тренер, быстрый поиск иногда принимает за зевок. Такие ходы проверены глубже, верим им.
+  const mistaken = top && beforePoints - expectedPoints(seen) >= PAUSE_LOSS && book.taught?.(positionKey(move.after));
+  const score = mistaken ? { cp: top.cp, mate: top.mate } : seen;
   const isMate = position.isCheckmate();
   const after = isMate ? 1 : expectedPoints(score);
   const isBest = isMate || top?.pv[0] === uci;

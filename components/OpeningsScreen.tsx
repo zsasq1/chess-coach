@@ -3,13 +3,13 @@
 import { Chess } from "chess.js";
 import Link from "next/link";
 import type { CSSProperties } from "react";
-import { COURSES, type OpeningCourse } from "@/data/openings";
+import { COURSES, coverMoves, type OpeningCourse } from "@/data/openings";
 import { MiniBoard } from "./MiniBoard";
 import { PageBody } from "./Page";
 
 function position(course: OpeningCourse): string {
   const chess = new Chess();
-  for (const move of course.lines[0].moves.slice(0, course.side === "w" ? 5 : 6)) chess.move(move.san);
+  for (const san of coverMoves(course)) chess.move(san);
   return chess.fen();
 }
 
@@ -35,11 +35,17 @@ function Group({ title, courses, after = 0 }: { title: string; courses: OpeningC
   );
 }
 
+const GROUPS = [
+  { title: "Играем белыми", courses: COURSES.filter((c) => c.side === "w" && !c.gambit) },
+  { title: "Играем чёрными", courses: COURSES.filter((c) => c.side === "b" && !c.gambit) },
+  { title: "Гамбиты белыми", courses: COURSES.filter((c) => c.side === "w" && c.gambit) },
+  { title: "Гамбиты чёрными", courses: COURSES.filter((c) => c.side === "b" && c.gambit) },
+];
+
 export function OpeningsScreen() {
   return (
     <PageBody title="Дебюты">
-      <Group title="Играем белыми" courses={COURSES.filter((c) => c.side === "w")} />
-      <Group title="Играем чёрными" courses={COURSES.filter((c) => c.side === "b")} after={3} />
+      {GROUPS.map((group, i) => <Group key={group.title} {...group} after={i * 3} />)}
     </PageBody>
   );
 }

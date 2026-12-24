@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import { Chess } from "chess.js";
-import { COURSES, type OpeningCourse, type OpeningLine } from "@/data/openings";
+import { COURSES, coverMoves, type OpeningCourse, type OpeningLine } from "@/data/openings";
 import { backButton, bubble, face, fen, move, nextButton, settled } from "./helpers";
 import { expectStage, PHONES } from "./stage";
 
@@ -73,7 +73,7 @@ const square = (i: number, { side }: OpeningCourse) => {
 test.describe("маленькие доски", () => {
   test.use({ deviceScaleFactor: 3 });
 
-  const boards = COURSES.map((course) => ({ course, pieces: placement(played(course.lines[0])[course.side === "w" ? 4 : 5].after) }));
+  const boards = COURSES.map((course) => ({ course, pieces: placement(played(course.lines[0])[coverMoves(course).length - 1].after) }));
   const boardOf = (page: Page, course: OpeningCourse) => page.getByRole("link", { name: course.name }).locator("[aria-hidden=true]").first();
 
   test("каждая фигура целиком в своей клетке, и фигур столько же, сколько в позиции", async ({ page }) => {
@@ -324,6 +324,21 @@ test("ответ на ошибку не догоняет другой вариа
   }
 });
 
+test("ловушка с превращением: ферзь вместо коня — это другой ход", async ({ page }) => {
+  await page.goto("./openings/albin/");
+  await page.getByRole("button", { name: "Ловушка: пешка станет конём" }).click();
+  for (let i = 0; i < 13; i++) await nextButton(page).click();
+  await expect(bubble(page)).toContainText("Именно конь");
+  await move(page, "f2", "g1", "opening");
+  await button(page, "ферзь").click();
+  await expect(bubble(page)).toContainText("Превращать пешку стоило в другую фигуру.");
+  await button(page, "Отменить").click();
+  await expect(bubble(page)).toContainText("пешка бьёт на g1 с превращением в коня");
+  await move(page, "f2", "g1", "opening");
+  await button(page, "конь").click();
+  await expect(page.getByTestId("board")).toHaveAttribute("data-fen", /^rnbqk1nr\/ppp2ppp\/8\/4P3\/1BP5\/8\/PP2K1PP\/RN1Q1BnR w/);
+});
+
 test("смена варианта посреди хода не оставляет чужих фигур", async ({ page }) => {
   await page.goto("./openings/italian/");
   await expect(page.getByTestId("board")).toBeVisible();
@@ -346,9 +361,12 @@ for (const course of COURSES) {
     await page.goto(`./openings/${course.id}/`);
     for (const line of course.lines) {
       await page.getByRole("button", { name: line.name, exact: true }).click();
-      for (const { from, to, color, after } of played(line)) {
-        if (color === course.side) await move(page, from, to, "opening");
-        else {
+      for (const { from, to, color, after, promotion } of played(line)) {
+        if (color === course.side) {
+          await move(page, from, to, "opening");
+          // Автоферзь включён, но вариант учит превращать в коня: выбор остаётся за учеником.
+          if (promotion) await button(page, "конь").click();
+        } else {
           await page.clock.fastForward(1000);
           await expectBoard(page, after);
         }

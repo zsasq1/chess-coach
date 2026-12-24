@@ -130,7 +130,7 @@ export function OpeningScreen({ course }: { course: OpeningCourse }) {
   }, [wrong]);
 
   function play(from: string, to: string, promotion?: string): boolean {
-    if (next.from === from && next.to === to) {
+    if (next.from === from && next.to === to && next.promotion === promotion) {
       buzz(next);
       go(step + 1);
       return true;
@@ -217,6 +217,7 @@ export function OpeningScreen({ course }: { course: OpeningCourse }) {
               orientation={course.side}
               movable={mine && !wrong ? course.side : null}
               onMove={play}
+              askPromotion={Boolean(next?.promotion && next.promotion !== "q")}
               lastMove={answer ? answer.reply : wrong ? { from: wrong.from, to: wrong.to, wrong: true } : (moves[step - 1] ?? null)}
               arrows={answer ? (arrows ? answer.arrows : []) : showNext && !wrong ? [{ from: next.from, to: next.to, kind: "hint" }] : []}
             />

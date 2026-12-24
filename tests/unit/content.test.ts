@@ -60,10 +60,13 @@ describe("дебюты", () => {
           expect(falseClaims(move.note!, played), `${move.san}: ${move.note}`).toEqual([]);
           const possible = possibleMentions([before, chess.fen()]);
           for (const m of mentions(move.note!)) expect(possible, move.note).toContain(m.piece + m.square);
-          const [best] = (await engine.analyse(before, { depth: 12 })).lines;
-          const [reply] = (await engine.analyse(chess.fen(), { depth: 12 })).lines;
-          const loss = expectedPoints(best) - (1 - expectedPoints(reply));
-          expect(loss, `${move.san} слишком слабый ход`).toBeLessThan(0.1);
+          const loss = async (depth: number) => {
+            const [best] = (await engine.analyse(before, { depth })).lines;
+            const [reply] = (await engine.analyse(chess.fen(), { depth })).lines;
+            return expectedPoints(best) - (1 - expectedPoints(reply));
+          };
+          // Быстрый поиск не всегда видит, что жертва вернётся: спорный ход смотрим глубже.
+          if ((await loss(12)) >= 0.1) expect(await loss(18), `${move.san} слишком слабый ход`).toBeLessThan(0.1);
         }
         expect(chess.history().length % 2 === (course.side === "w" ? 1 : 0), "линия кончается ходом ученика").toBe(true);
       });

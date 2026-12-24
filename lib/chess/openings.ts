@@ -1,3 +1,5 @@
+import { Chess } from "chess.js";
+import type { OpeningCourse } from "@/data/openings";
 import { bookHash } from "./hash";
 import { positionKey } from "./notation";
 
@@ -90,20 +92,50 @@ const RUSSIAN: Record<string, string> = {
   "Saragossa Opening": "Дебют Сарагоса",
 };
 
+/** Гамбиты внутри больших дебютов: «Итальянская партия» вместо «Гамбит Эванса» сбивала бы с толку. */
+const GAMBITS: Record<string, string> = {
+  "Evans Gambit": "Гамбит Эванса",
+  "Scotch Gambit": "Шотландский гамбит",
+  "Haxo Gambit": "Шотландский гамбит",
+  "Vienna Gambit": "Венский гамбит",
+  "Smith-Morra Gambit": "Гамбит Морра",
+  "Icelandic-Palme Gambit": "Исландский гамбит",
+  "Budapest Gambit": "Будапештский гамбит",
+  "Albin Countergambit": "Контргамбит Альбина",
+};
+
 export type OpeningBook = {
   has(key: string): boolean;
   /** Русское название позиции или null. */
   name(key: string): string | null;
+  /** К этой позиции ведёт ход, которому учит сам тренер в разделе «Дебюты». */
+  taught?(key: string): boolean;
 };
 
 export function russianOpening(name: string): string {
+  const gambit = Object.keys(GAMBITS).find((part) => name.includes(part));
+  if (gambit) return GAMBITS[gambit];
   const family = name.split(":")[0].split(", with")[0].trim();
   return RUSSIAN[family] ?? family;
 }
 
-export function createBook(data: { names: Record<string, string>; unnamed: string[] }): OpeningBook {
+/** Позиции после ходов ученика. Ходы соперника не берём: среди них есть и нарочные ошибки. */
+function taughtPositions(courses: OpeningCourse[]): Set<string> {
+  const keys = new Set<string>();
+  for (const { side, lines } of courses) {
+    for (const { moves } of lines) {
+      const chess = new Chess();
+      for (const { san } of moves) if (chess.move(san).color === side) keys.add(positionKey(chess.fen()));
+    }
+  }
+  return keys;
+}
+
+export function createBook(data: { names: Record<string, string>; unnamed: string[] }, courses: OpeningCourse[] = []): OpeningBook {
   const unnamed = new Set(data.unnamed);
+  let taught: Set<string> | null = null;
   return {
+    taught: (key) => (taught ??= taughtPositions(courses)).has(key),
     has: (key) => {
       const hash = bookHash(key);
       return hash in data.names || unnamed.has(hash);
@@ -119,7 +151,7 @@ let book: Promise<OpeningBook> | null = null;
 
 /** База подгружается отдельно, чтобы не утяжелять первую загрузку страницы. */
 export function loadBook(): Promise<OpeningBook> {
-  book ??= import("@/data/openings-book.json").then((module) => createBook(module.default as never));
+  book ??= Promise.all([import("@/data/openings-book.json"), import("@/data/openings")]).then(([names, { COURSES }]) => createBook(names.default as never, COURSES));
   return book;
 }
 

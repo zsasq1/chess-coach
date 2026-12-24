@@ -239,6 +239,8 @@ export function explainMistake(fenBefore: string, uci: string, before: Analysis,
     if (best.mate !== null && best.mate > 0) {
       const mate = mateWords(best.mate);
       chances.push(say(`В этой позиции был ${mate}.`, `У меня был ${mate}, но я его не увидел.`));
+    } else if (move.promotion && move.from === bestMotifs.move.from && move.to === bestMotifs.move.to) {
+      chances.push(say("Превращать пешку стоило в другую фигуру.", "Превращать пешку мне стоило в другую фигуру."));
     } else if (takes && move.captured && move.to === bestMotifs.move.to) {
       chances.push(say("Забрать здесь стоило по-другому.", "Забрать здесь мне стоило по-другому."));
     } else if (takes && move.captured) {
@@ -253,7 +255,7 @@ export function explainMistake(fenBefore: string, uci: string, before: Analysis,
       ));
     } else if (bestMotifs.fork.length && chance.swing >= 1 && extra >= 1) {
       chances.push(say("Здесь был ход с вилкой: сразу на две мои фигуры.", "Здесь у меня была вилка, но я её не увидел."));
-    } else if (chance.promotes) {
+    } else if (chance.promotes && !move.promotion) {
       chances.push(say("Здесь твоя пешка могла пройти в ферзи.", "Здесь моя пешка могла пройти в ферзи."));
     } else if (chance.swing >= 2 && extra >= 2) {
       chances.push(say(`Здесь можно было выиграть ${gainWords(chance)}.`, `Здесь я мог выиграть ${gainWords(chance)}.`));

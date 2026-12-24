@@ -1,5 +1,6 @@
 import { Chess } from "chess.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { COURSES } from "@/data/openings";
 import data from "@/data/openings-book.json";
 import { positionKey } from "@/lib/chess/notation";
 import { createBook, openingOf } from "@/lib/chess/openings";
@@ -9,8 +10,9 @@ import { writeMove, type Ai } from "@/lib/coach/ai";
 import { PRAISE, templateComment } from "@/lib/coach/templates";
 import { mentions, normalizeText, validateComment } from "@/lib/coach/validate";
 import { moveMotifs } from "@/lib/chess/tactics";
-import { CLASS_LABEL, type MoveClass } from "@/lib/engine/classify";
+import { CLASS_LABEL, isBad, type MoveClass } from "@/lib/engine/classify";
 import type { UciEngine } from "@/lib/engine/uci";
+import { judgeMove } from "@/lib/game/judge";
 import { nodeEngine } from "@/scripts/node-engine";
 
 let engine: UciEngine;
@@ -168,6 +170,39 @@ describe("дебюты", () => {
     for (const san of ["e4", "e5", "Nf3", "Nc6", "Bc4", "a6", "a3", "a5"]) { chess.move(san); fens.push(chess.fen()); }
     expect(book.has(positionKey(fens[4]))).toBe(true);
     expect(openingOf(book, fens)).toBe("Итальянская партия");
+  });
+  it("гамбит внутри большого дебюта называет по имени", () => {
+    const after = (moves: string) => {
+      const chess = new Chess();
+      return moves.split(" ").map((san) => { chess.move(san); return chess.fen(); });
+    };
+    expect(openingOf(book, after("e4 e5 Nf3 Nc6 Bc4 Bc5 b4 Bxb4"))).toBe("Гамбит Эванса");
+    expect(openingOf(book, after("e4 e5 Nc3 Nf6 f4"))).toBe("Венский гамбит");
+    expect(openingOf(book, after("d4 d5 c4 e5"))).toBe("Контргамбит Альбина");
+    expect(openingOf(book, after("e4 e5 Nc3 Nf6"))).toBe("Венская партия");
+  });
+  it("тренер не ругает за ход, которому учит сам, даже если движок его недооценил", async () => {
+    const chess = new Chess();
+    for (const san of "e4 e5 d4 exd4 c3 dxc3 Bc4 cxb2 Bxb2 d5 Bxd5 Nf6".split(" ")) chess.move(san);
+    const fenBefore = chess.fen();
+    const move = chess.move("Bxf7+");
+    // Так видит эту жертву быстрый поиск: будто слон просто потерян.
+    const line = (cp: number, pv: string) => ({ multipv: 1, depth: 14, cp, mate: null, pv: [pv] });
+    const hasty = { analyse: async (fen: string) => ({ fen, best: "e8f7", lines: [line(434, "e8f7")] }) } as unknown as UciEngine;
+    const judge = (known: typeof book) =>
+      judgeMove({ engine: hasty, fenBefore, move, before: { fen: fenBefore, best: "b1c3", lines: [line(-51, "b1c3")] }, previous: null, previousPoints: null, book: known });
+    expect((await judge(book)).cls).toBe("blunder");
+    const taught = await judge(createBook(data as never, COURSES));
+    expect(taught).toMatchObject({ loss: 0, mistake: null, puzzle: null, score: "0.5" });
+    expect(isBad(taught.cls)).toBe(false);
+  });
+  it("ошибки соперника в вариантах остаются ошибками", () => {
+    const taught = createBook(data as never, COURSES).taught!;
+    const chess = new Chess();
+    for (const san of "d4 d5 c4 e5 dxe5 d4 e3 Bb4+ Bd2 dxe3".split(" ")) chess.move(san);
+    expect(taught(positionKey(chess.fen()))).toBe(true);
+    chess.move("Bxb4");
+    expect(taught(positionKey(chess.fen()))).toBe(false);
   });
   it("незнакомая позиция не книжная", () => {
     expect(book.has(positionKey("4k3/8/8/8/8/8/8/4K3 w - - 0 1"))).toBe(false);

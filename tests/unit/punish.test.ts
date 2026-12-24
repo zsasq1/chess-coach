@@ -45,6 +45,14 @@ describe("тренер сразу отвечает на ошибку", () => {
     for (const { to } of seen!.arrows) expect(board.get(to as Square)).toBeDefined();
   });
 
+  it("превращение не в ту фигуру: тренер не говорит, что пешка могла пройти в ферзи", async () => {
+    // Ловушка Ласкера: новый конь даёт шах, а новый ферзь нет.
+    const seen = await answer("rnbqk1nr/ppp2ppp/8/4P3/1BP5/8/PP2KpPP/RN1Q1BNR b kq - 1 7", "fxg1=Q");
+    expect(seen!.bad).toBe(true);
+    expect(seen!.notes).toContain("Превращать пешку стоило в другую фигуру.");
+    expect(seen!.notes.join(" ")).not.toContain("в ферзи");
+  });
+
   it("обычный ход ошибкой не считается", async () => {
     expect((await answer(undefined, "e4"))!.bad).toBe(false);
   });
