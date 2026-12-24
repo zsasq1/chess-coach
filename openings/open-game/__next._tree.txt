@@ -1,7 +1,7 @@
-:HL["/chess-coach/_next/static/chunks/3c9zfqfnlz9ca.css","style"]
+:HL["/chess-coach/_next/static/chunks/373kemgx342al.css","style"]
 :HL["/chess-coach/_next/static/media/e0d4ce99e5a5209f-s.p.1jwcpm6w583_v.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/chess-coach/_next/static/media/e93dad723b20f1c1-s.p.3psl0_mnhzy2y.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 3:[["children",{"s":"__PAGE__","h":160}]]
 2:[["children",{"s":{"n":"id","t":"d","k":"open-game","s":[]},"h":96,"c":"$Q3"}]]
 1:[["children",{"s":"openings","h":96,"c":"$Q2"}]]
-0:{"b":"k3jxCWD0qnjVcvyVleEhx","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"zbv9dZ7B9StMsIqQbkZP_","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
