@@ -2,7 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { Golos_Text } from "next/font/google";
 import "./globals.css";
 import { AppShell } from "@/components/AppShell";
-import { asset } from "@/lib/site";
+import { returningScript } from "@/lib/game/returning";
+import { asset, STATIC } from "@/lib/site";
 
 const golos = Golos_Text({ variable: "--font-golos", subsets: ["cyrillic", "latin"] });
 
@@ -19,7 +20,13 @@ export const viewport: Viewport = { themeColor: "#282725", viewportFit: "cover" 
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="ru" className={golos.variable}>
+    <html lang="ru" className={golos.variable} suppressHydrationWarning={STATIC}>
+      {STATIC && (
+        <head>
+          {/* До первого кадра: возвращающимся прячем форму, чтобы не мигал экран новой партии. */}
+          <script dangerouslySetInnerHTML={{ __html: returningScript() }} />
+        </head>
+      )}
       <body>
         <AppShell>{children}</AppShell>
       </body>
