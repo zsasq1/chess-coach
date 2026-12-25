@@ -443,6 +443,7 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
       previousPoints: mine ? (playerColor === "w" ? mine.white : 1 - mine.white) : null,
       book,
       signal,
+      bot: withBot,
     });
     if (signal.aborted) return;
     setLastMove(

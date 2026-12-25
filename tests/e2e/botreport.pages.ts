@@ -141,6 +141,9 @@ test("партия с ботом до конца: зевок стал задач
 
   await page.goto("./puzzles/?view=mistakes");
   await expect(bubble(page)).toContainText("Эта позиция из твоей партии");
+  // Соперником был бот: тренер не говорит «я могу забрать».
+  await expect(bubble(page)).toContainText(/оперник/);
+  await expect(bubble(page)).not.toContainText(/я могу/i);
   await expect(board(page)).toHaveAttribute("data-fen", /4p1q1\/4P3/);
 });
 
