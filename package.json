@@ -11,6 +11,7 @@
     "lint": "eslint",
     "calibrate": "tsx scripts/calibrate.mts",
     "calibrate:styles": "tsx scripts/calibrate-styles.mts",
+    "calibrate:bots": "tsx scripts/calibrate-bots.mts",
     "prebuild:pages": "node scripts/copy-voice.mjs",
     "build:pages": "NEXT_DIST_DIR=.next-pages PAGES_PATH=/chess-coach next build && rm -rf .next-pages/login && touch .next-pages/.nojekyll",
     "publish:pages": "scripts/publish-pages.sh",
