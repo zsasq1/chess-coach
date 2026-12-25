@@ -16,6 +16,7 @@ export function Conversation({ chat, name }: { chat: ChatMessage[]; name: string
   // Короткий разговор прижат к полю ввода: на телефоне клавиатура сдвигает верх панели за экран.
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-x-hidden overflow-y-auto overscroll-contain [--i:0] [&>:nth-last-child(n+11)]:[animation:none]" role="log" aria-label="Разговор с тренером">
+      {chat.length === 0 && <p className="m-auto max-w-64 text-center text-muted">Спроси о своём ходе или о позиции на доске.</p>}
       {chat.map((message) => (
         <div
           key={message.id}

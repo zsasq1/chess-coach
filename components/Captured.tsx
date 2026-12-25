@@ -24,7 +24,13 @@ const SHAPES = {
 };
 
 /** Съеденные фигуры под доской: слева то, что взял ученик, справа то, что взял тренер. */
-export function Captured({ fens, player, className = "" }: { fens: string[]; player: Color; className?: string }) {
+export function Captured({ fens, player, from, className = "" }: {
+  fens: string[];
+  player: Color;
+  /** У кого взято, в родительном падеже. */
+  from: string;
+  className?: string;
+}) {
   const { lost, ahead } = useMemo(() => capturedPieces(fens), [fens]);
   const side = (taken: Color) => {
     const edge = taken === "b" ? ahead : -ahead;
@@ -34,7 +40,7 @@ export function Captured({ fens, player, className = "" }: { fens: string[]; pla
     return (
       // Когда фигур много, они сдвигаются плотнее. Сильнее сжимается та сторона, где их больше.
       <p className="flex min-w-0 items-center" style={{ flexShrink: Math.max(0, lost[taken].length - 1) }} data-testid={taken === player ? "lost" : "won"}>
-        <span className="sr-only">{taken === player ? "Потеряно" : "Взято у тренера"}: {names || "ничего"}</span>
+        <span className="sr-only">{taken === player ? "Потеряно" : `Взято у ${from}`}: {names || "ничего"}</span>
         {lost[taken].map((piece, i, all) => {
           const next = all[i + 1];
           return (
