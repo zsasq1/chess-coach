@@ -159,6 +159,9 @@ async function examine({ id, rating }: Pick<Threat, "id" | "rating">, last: Move
 
   const written: string[] = [];
   for (const { uci } of answers.sort((a, b) => a.loss - b.loss)) {
+    // Назвать верным проигрывающий ход хуже всего. Если движок передумал, позиция слишком запутанная.
+    const after = new Chess(moveFromUci(fen, uci)!.after);
+    if (!after.isCheckmate() && expectedPoints(best) + expectedPoints((await look(after.fen(), 19))[0]) - 1 > SOSO) return null;
     // Чем ученик ответит, если угроза всё-таки последует.
     const carried = moveFromUci(moveFromUci(fen, uci)!.after, main.pv[0]);
     written.push([uci, carried && (await look(carried.after, 13))[0]?.pv[0]].filter(Boolean).join(" "));

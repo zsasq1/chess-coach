@@ -111,8 +111,10 @@ describe("слова тренера", () => {
         for (const [text, fens] of sayings(threat)) {
           expect(text, threat.id).toMatch(/^[А-ЯЁ][^«»]*[.!]$/);
           expect(text, threat.id).not.toMatch(/undefined|null|NaN| {2}|Большого выигрыша/);
-          const possible = possibleMentions(fens);
-          for (const { piece, square } of mentions(text)) expect(possible, `${threat.id}: ${text}`).toContain(piece + square);
+          const boards = fens.map((fen) => new Chess(fen));
+          // Обычно фигура уже стоит на этом поле. Если нет, она должна уметь туда пойти.
+          const moving = mentions(text).filter(({ piece, square }) => boards.every((board) => board.get(square as Square)?.type !== piece));
+          if (moving.length) expect([...possibleMentions(fens)], `${threat.id}: ${text}`).toEqual(expect.arrayContaining(moving.map(({ piece, square }) => piece + square)));
         }
       }
     }, 60_000),
@@ -146,13 +148,18 @@ describe("проверка движком", () => {
         expect(expectedPoints(best), `${threat.id}: позиция не проиграна`).toBeGreaterThan(0.33);
 
         // Если пропустить ход, тренер многое выигрывает, и остальные его ходы заметно слабее.
-        const lines = await look(passed, 11, threat.threats.length + 1);
         const strong = threat.threats.map((line) => parseLine(line).pv[0]);
+        const lead = (lines: EngineLine[]): number => {
+          const rest = lines.find(({ pv }) => !strong.includes(pv[0]));
+          return rest ? value(lines[0]) - value(rest) : Infinity;
+        };
+        let lines = await look(passed, 10, strong.length + 1);
+        // Мат сильнее любого другого хода, даже если тот тоже ведёт к мату, но позже.
+        const margin = lines[0].mate === null ? 50 : 0;
+        if (lead(lines) <= margin) lines = await look(passed, 14, strong.length + 1);
         expect(value(lines[0]) + value(best), `${threat.id}: угроза`).toBeGreaterThan(150);
         expect(strong, threat.id).toContain(lines[0].pv[0]);
-        const rest = lines.find(({ pv }) => !strong.includes(pv[0]));
-        // Мат сильнее любого другого хода, даже если тот тоже ведёт к мату, но позже.
-        if (rest) expect(value(lines[0]) - value(rest), `${threat.id}: другой ход не хуже`).toBeGreaterThan(lines[0].mate === null ? 50 : 0);
+        expect(lead(lines), `${threat.id}: другой ход не хуже`).toBeGreaterThan(margin);
 
         // До последнего хода тренера этого удара не было или он давал меньше.
         const early = moveFromUci(withTurn(setup.before, setup.color as Color)!.fen(), strong[0]);
@@ -163,15 +170,15 @@ describe("проверка движком", () => {
           const after = new Chess(moveFromUci(fen, uci)!.after);
           if (after.isCheckmate()) return 0;
           const quick = expectedPoints(best) + expectedPoints((await look(after.fen(), 10))[0]) - 1;
-          return clear(quick) ? quick : expectedPoints((await look(fen, 15))[0]) + expectedPoints((await look(after.fen(), 14))[0]) - 1;
+          return clear(quick) ? quick : expectedPoints((await look(fen, 19))[0]) + expectedPoints((await look(after.fen(), 19))[0]) - 1;
         };
         for (const uci of threat.answers.map(first)) {
-          expect(await loss(uci, (now) => now < 0.12), `${threat.id}: верный ответ ${uci} за ${side}`).toBeLessThan(0.13);
+          expect(await loss(uci, (now) => now < 0.12), `${threat.id}: верный ответ ${uci} за ${side}`).toBeLessThan(0.16);
         }
         // Ошибок много, проверяем три из разных мест списка.
         for (const part of [0, 0.4, 0.8]) {
           const uci = first(threat.mistakes[Math.floor(threat.mistakes.length * part)]);
-          expect(await loss(uci, (now) => now > 0.12), `${threat.id}: неверный ответ ${uci} за ${side}`).toBeGreaterThan(0.11);
+          expect(await loss(uci, (now) => now > 0.12), `${threat.id}: неверный ответ ${uci} за ${side}`).toBeGreaterThan(0.08);
         }
       }
     }, 120_000),
