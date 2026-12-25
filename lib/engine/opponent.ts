@@ -15,6 +15,9 @@ export const LEVEL_STEP = 100;
 /** Ниже этого уровня собственная настройка Stockfish не работает (минимум 1320). */
 const NATIVE_FROM = 1400;
 
+/** С этого уровня движок играет без ограничения силы. Такой соперник есть только среди ботов. */
+const FULL_FROM = 3000;
+
 type Weakness = {
   depth?: number;
   /** Чем больше, тем чаще выбирается ход слабее лучшего. */
@@ -32,11 +35,11 @@ const SLIP: Record<Style, number> = { normal: 0, attack: 0.06, greedy: 0.04, gam
 /** За любимый ход не отдают больше двух с половиной пешек. В проигранной позиции шансы почти не меняются, и одного потолка в шансах мало. */
 const MAX_DROP = 250;
 
-/** Подобрано игрой уровней между собой: npm run calibrate. */
+/** Подобрано игрой уровней между собой: npm run calibrate. Ниже MIN_LEVEL играют только боты. */
 export function weaknessFor(level: number): Weakness {
-  const t = Math.max(0, Math.min(1, (level - MIN_LEVEL) / (NATIVE_FROM - MIN_LEVEL)));
+  const t = Math.min(1, (level - MIN_LEVEL) / (NATIVE_FROM - MIN_LEVEL));
   return {
-    depth: Math.round(3 + 3 * t),
+    depth: Math.max(1, Math.round(3 + 3 * t)),
     temperature: 0.28 * (0.13 ** t),
     oversight: 0.45 * (1 - t) + 0.12,
   };
@@ -46,7 +49,7 @@ export function weaknessFor(level: number): Weakness {
  * Ценность хода для слабого соперника. Одних шансов на победу мало: при лишнем ферзе
  * они у всех ходов около 1, и соперник ходил бы наугад. Поэтому учитываем и запас материала.
  */
-function appeal(line: EngineLine): number {
+export function appeal(line: EngineLine): number {
   if (line.mate !== null) return line.mate > 0 ? 1 : 0;
   return (expectedPoints(line) + 1 / (1 + Math.exp(-(line.cp ?? 0) / 800))) / 2;
 }
@@ -104,7 +107,8 @@ export async function chooseOpponentMove(
     const lines = (await engine.analyse(fen, { multiPv: 8, depth: 9, movetime: 400, signal })).lines;
     const top = expectedPoints(lines[0]);
     const known = lines.filter((line) => {
-      if (top - expectedPoints(line) > 0.05) return false;
+      // В полную силу и дебют играют точнее.
+      if (top - expectedPoints(line) > (level >= FULL_FROM ? 0.015 : 0.05)) return false;
       const next = new Chess(fen);
       next.move({ from: line.pv[0].slice(0, 2), to: line.pv[0].slice(2, 4), promotion: line.pv[0][4] });
       return isBook(positionKey(next.fen()));
@@ -113,7 +117,7 @@ export async function chooseOpponentMove(
   }
 
   if (level >= NATIVE_FROM) {
-    const result = await engine.analyse(fen, { elo: level, movetime: 350, depth: 12, signal });
+    const result = await engine.analyse(fen, level >= FULL_FROM ? { movetime: 800, signal } : { elo: level, movetime: 350, depth: 12, signal });
     return result.best ?? toUci(legal[0]);
   }
   const weakness = weaknessFor(level);
