@@ -27,7 +27,7 @@ type Weakness = {
 const OPENING: Weakness = { temperature: 0.03, oversight: 0 };
 
 /** Насколько любимый ход может быть лучше хода, который выбрал бы уровень. Больше — тренер с характером играл бы сильнее обычного. */
-const SLIP = 0.04;
+const SLIP: Record<Style, number> = { normal: 0, attack: 0.06, greedy: 0.04, gambit: 0.06 };
 
 /** За любимый ход не отдают больше двух с половиной пешек. В проигранной позиции шансы почти не меняются, и одного потолка в шансах мало. */
 const MAX_DROP = 250;
@@ -187,11 +187,12 @@ async function chooseStyledMove(
   });
   // Ход не из лучших двенадцати: он хуже любого из них.
   const own = rated.find(({ uci }) => uci === usual) ?? { loss: Math.max(...rated.map(({ loss }) => loss)), joy: taste(usual, 0, temperature) };
-  const bar = own.joy === -2 ? -2 : Math.max(0, own.joy);
+  const repeats = own.joy === -2;
+  const bar = repeats ? -2 : Math.max(0, own.joy);
   const worth = ({ joy, loss }: { joy: number; loss: number }) => joy - loss / temperature;
-  // Характер не исправляет ошибок уровня: иначе с ним тренер играл бы сильнее, чем обещает число.
+  // Характер не исправляет ошибок уровня: иначе с ним тренер играл бы сильнее, чем обещает число. Но повтору годится любая замена.
   const favourite = rated
-    .filter(({ joy, loss, drop }) => joy > bar && loss >= own.loss - SLIP && drop <= MAX_DROP)
+    .filter(({ joy, loss, drop }) => joy > bar && (repeats || loss >= own.loss - SLIP[style]) && drop <= MAX_DROP)
     .sort((a, b) => worth(b) - worth(a))[0];
   return favourite && worth(favourite) > bar - own.loss / temperature ? favourite.uci : usual;
 }

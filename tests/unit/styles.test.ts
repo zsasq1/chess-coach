@@ -153,6 +153,9 @@ describe("выбор хода", () => {
     };
     expect(await times([])).toBeGreaterThan(60);
     expect(await times(played)).toBeLessThan(30);
+    // И когда замена намного лучше повтора, она тоже годится.
+    const better = fakeEngine([["g1f2", 200], ["a4d7", 0]], "a4d7").engine;
+    if (level === 1600) expect(await chooseOpponentMove(better, fen, level, { style: "attack", played })).toBe("g1f2");
   });
 });
 
