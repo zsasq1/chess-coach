@@ -58,7 +58,7 @@ function Intro({ progress }: { progress: ThreatsProgress | null }) {
       <div className="col-span-2 wide:col-span-1 wide:col-start-2">
         <CoachBubble mood="calm" name={coachName}>
           <div className="flex flex-col gap-2 text-[0.9375rem] leading-snug wide:text-base">
-            <p>Партии проигрывают из-за незамеченных угроз. Перед ходом спроси себя: что сделает соперник, если ему не мешать?</p>
+            <p>Партию часто решает угроза, которую не заметили. Перед ходом спроси себя: что сделает соперник, если ему не мешать?</p>
             <p>Покажи мою угрозу, а потом ответь на неё.</p>
           </div>
         </CoachBubble>

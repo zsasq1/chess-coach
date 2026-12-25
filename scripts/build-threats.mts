@@ -6,7 +6,8 @@
  * База задач и партии Lichess открыты (CC0). Имена игроков никуда не записываются.
  *
  * Уже выбранные позиции остаются на месте, добираются только недостающие: на них ссылается сохранённый прогресс.
- * Чтобы выбрать заново, удали файлы data/threats/step-*.json.
+ * Чтобы выбрать заново, удали файлы data/threats/step-*.json. Если изменились правила отбора, запусти с --check:
+ * выбранные позиции проверятся ещё раз, негодные заменятся.
  */
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
@@ -51,7 +52,7 @@ const WEAKER = 150;
 const GOOD = 0.09;
 const SOSO = 0.15;
 /** Насколько беглая оценка может промахнуться. Ходы, которые она не считает явной ошибкой, смотрим глубже. */
-const NOISE = 0.06;
+const NOISE = 0.15;
 
 const engine = await nodeEngine();
 const look = async (fen: string, depth: number, multiPv = 1): Promise<EngineLine[]> => (await engine.analyse(fen, { depth, multiPv })).lines;
@@ -61,7 +62,7 @@ const value = ({ cp, mate }: EngineLine): number => (mate === null ? cp! : mate 
 const write = ({ cp, mate, pv }: EngineLine): string => [mate === null ? cp : `#${mate}`, ...pv.slice(0, 9)].join(" ");
 const legal = (fen: string): Move[] => new Chess(fen).moves({ verbose: true });
 
-type Candidate = { row: PuzzleRow; side: Color; passed: string };
+type Candidate = { row: PuzzleRow; side: Color };
 
 /** Быстрый взгляд: похоже ли, что решение задачи грозило ещё до ошибки. */
 async function preview(row: PuzzleRow): Promise<Candidate | null> {
@@ -78,7 +79,7 @@ async function preview(row: PuzzleRow): Promise<Candidate | null> {
   if (!lacking(row.rating, chess.turn()).some((step) => STEPS[step].kinds.some((kind) => kinds.includes(kind)))) return null;
   const answers = await look(row.fen, 9, 2);
   if (answers.length < 2 || !playable(answers[0]) || expectedPoints(answers[0]) - expectedPoints(answers[1]) > GOOD) return null;
-  return value(threats[0]) + value(answers[0]) >= GAIN ? { row, side: chess.turn(), passed } : null;
+  return value(threats[0]) + value(answers[0]) >= GAIN ? { row, side: chess.turn() } : null;
 }
 
 /** Ученик не проигрывает и не выигрывает легко. */
@@ -95,9 +96,13 @@ function lastMove(game: LichessGame, fen: string): Move | null {
   return null;
 }
 
+/** Позиция после хода тренера, если бы ученик пропустил свой. */
+const passedFen = ({ after, color }: Move): string => withTurn(after, color)!.fen();
+
 /** Полная проверка. null — позиция не годится. */
-async function examine({ row, passed }: Candidate, last: Move, need: number): Promise<Threat | null> {
+async function examine({ id, rating }: Pick<Threat, "id" | "rating">, last: Move, need: number): Promise<Threat | null> {
   const fen = last.after;
+  const passed = passedFen(last);
   const replies = legal(fen);
   // С превращениями слишком много похожих ходов.
   if ([...replies, ...legal(passed)].some(({ promotion }) => promotion)) return null;
@@ -159,12 +164,31 @@ async function examine({ row, passed }: Candidate, last: Move, need: number): Pr
     written.push([uci, carried && (await look(carried.after, 13))[0]?.pv[0]].filter(Boolean).join(" "));
   }
   const weaker = others.filter((line) => value(line) - calm >= WEAKER).map(({ pv }) => pv[0]);
-  return { id: row.id, rating: row.rating, fen: last.before, move: toUci(last), threats: threats.map(write), weaker, answers: written, passable, mistakes };
+  return { id, rating, fen: last.before, move: toUci(last), threats: threats.map(write), weaker, answers: written, passable, mistakes };
+}
+
+/** Угроза того вида, что обещает ступень, и верных ответов хватает. */
+function suits({ fen, move, threats, answers }: Threat, step: number): boolean {
+  const passed = passedFen(moveFromUci(fen, move)!);
+  return answers.length >= STEPS[step].answers && threats.every((line) => STEPS[step].kinds.includes(threatKind(passed, line)!));
 }
 
 const file = (step: number): string => `data/threats/step-${step + 1}.json`;
+const store = (step: number): Promise<void> => writeFile(file(step), `[\n${steps[step].map((threat) => JSON.stringify(threat)).join(",\n")}\n]\n`);
 const steps: Threat[][] = await Promise.all(STEPS.map(async (_, step) => (existsSync(file(step)) ? JSON.parse(await readFile(file(step), "utf8")) : [])));
 const used = new Set(steps.flat().map(({ id }) => id));
+
+if (process.argv.includes("--check")) {
+  for (const [step, list] of steps.entries()) {
+    steps[step] = [];
+    for (const old of list) {
+      const threat = await examine(old, moveFromUci(old.fen, old.move)!, STEPS[step].answers);
+      if (threat && suits(threat, step)) steps[step].push(threat);
+    }
+    await store(step);
+    console.log(`Ступень ${step + 1}: из ${list.length} осталось ${steps[step].length}`);
+  }
+}
 
 const partOf = (step: number, rating: number): number => Math.floor(((rating - STEPS[step].from) / (STEPS[step].to - STEPS[step].from)) * PARTS);
 /** На каких ступенях ещё не хватает позиции такого рейтинга за эту сторону. */
@@ -177,8 +201,7 @@ const lacking = (rating: number, side: Color): number[] =>
 
 /** Чем позиция похожа на другие. */
 function traits({ fen, move, threats }: Threat): { piece: string; phase: string; kind: string } {
-  const after = moveFromUci(fen, move)!.after;
-  const passed = withTurn(after, fen.split(" ")[1] as Color)!;
+  const passed = new Chess(passedFen(moveFromUci(fen, move)!));
   const uci = threats[0].split(" ")[1];
   return { piece: passed.get(uci.slice(0, 2) as Square)!.type, phase: gamePhase(passed), kind: threatKind(passed.fen(), threats[0])! };
 }
@@ -205,13 +228,11 @@ async function choose(batch: Candidate[]): Promise<void> {
     const wanted = lacking(row.rating, side);
     if (!game || !wanted.length || game.rating >= PLAYERS) continue;
     const last = lastMove(game, row.fen);
-    const threat = last && (await examine(candidate, last, Math.min(...wanted.map((step) => STEPS[step].answers))));
-    if (!threat) continue;
-    const kinds = threat.threats.map((line) => threatKind(candidate.passed, line)!);
-    const step = wanted.find((i) => kinds.every((kind) => STEPS[i].kinds.includes(kind)) && threat.answers.length >= STEPS[i].answers && varied(threat, i));
+    const threat = last && (await examine(row, last, Math.min(...wanted.map((step) => STEPS[step].answers))));
+    const step = threat ? wanted.find((i) => suits(threat, i) && varied(threat, i)) : undefined;
     if (step === undefined) continue;
-    steps[step] = [...steps[step], threat].sort((a, b) => a.rating - b.rating || a.id.localeCompare(b.id));
-    await writeFile(file(step), `[\n${steps[step].map((item) => JSON.stringify(item)).join(",\n")}\n]\n`);
+    steps[step] = [...steps[step], threat!].sort((a, b) => a.rating - b.rating || a.id.localeCompare(b.id));
+    await store(step);
   }
   console.log(`Выбрано ${steps.flat().length} из ${total}: ${steps.map((list) => list.length).join(", ")}`);
 }
