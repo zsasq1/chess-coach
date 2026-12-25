@@ -162,7 +162,7 @@ export function PlayScreen() {
               ? "Ходит тренер"
               : "Смотрим ход";
   // На телефоне рядом с именем тренера длинная надпись не поместится.
-  const shortStatus = !live ? "Просмотр" : over ? "Конец партии" : status;
+  const shortStatus = !live ? "Просмотр" : over ? "Конец партии" : pending && game.style !== "normal" ? "Подтверди" : status;
 
   /** Телефон: большие кнопки, когда нужно выбрать. Иначе null, и под доской стоят обычные три. */
   const choice = game.problem ? (
@@ -228,8 +228,8 @@ export function PlayScreen() {
                   <span className="truncate font-bold">{settings.coachName}</span>
                   {(over || !settings.hideLevel) && <span className="text-muted tabular-nums max-wide:text-sm">({game.level})</span>}
                   {game.style !== "normal" && (
-                    <span className="flex shrink-0 items-center gap-1 text-sm text-muted" title={`Характер: ${STYLE_WORDS[game.style].label.toLowerCase()}`}>
-                      <Icon name={game.style} className="size-4 wide:size-4.5" />
+                    <span className="flex shrink-0 items-center gap-1 text-sm text-muted max-wide:-mx-1" title={`Характер: ${STYLE_WORDS[game.style].label.toLowerCase()}`}>
+                      <Icon name={game.style} className="size-3.5 tall:size-4 wide:size-4.5!" />
                       <span className="max-wide:sr-only">{STYLE_WORDS[game.style].label}</span>
                     </span>
                   )}

@@ -35,6 +35,17 @@ async function seedOld(page: Page): Promise<void> {
   }, { id: "old-game", playerColor: "w", level: 900, startFen: DEFAULT_POSITION, moves, chat: [], outcome: null, reason: null, opening: null, accuracy: null, summary: null });
 }
 
+/** Что лежит в базе браузера: уходить со страницы можно, только когда партия туда записалась. */
+const stored = (page: Page) =>
+  page.evaluate(async () => {
+    const opening = indexedDB.open("chess-coach", 1);
+    await new Promise((done) => (opening.onsuccess = done));
+    const reading = opening.result.transaction("games").objectStore("games").getAll();
+    await new Promise((done) => (reading.onsuccess = done));
+    opening.result.close();
+    return (reading.result as { style: string; outcome: string | null; moves: unknown[] }[]).map(({ style, outcome, moves }) => `${style} ${moves.length} ${outcome}`);
+  });
+
 test("выбор, первая реплика, перезагрузка и список партий", async ({ page }) => {
   await page.goto("./");
   await expect(style(page, "Обычный")).toBeChecked();
@@ -51,6 +62,7 @@ test("выбор, первая реплика, перезагрузка и сп�
   await myTurn(page);
   await expect(bubble(page)).toContainText("Мой ответ");
   const position = await fen(page);
+  await expect.poll(() => stored(page)).toEqual(["greedy 2 null"]);
 
   await page.reload();
   await myTurn(page);
@@ -58,6 +70,7 @@ test("выбор, первая реплика, перезагрузка и сп�
   await expect(badge(page)).toHaveText("Жадный");
   await resign(page);
   await expect(badge(page)).toHaveText("Жадный");
+  await expect.poll(() => stored(page)).toEqual(["greedy 2 loss"]);
 
   await page.goto("./games/");
   await expect(page.getByRole("listitem").filter({ hasText: "белыми против уровня 700 (жадный), 1 ход" })).toHaveCount(1);
@@ -203,8 +216,12 @@ for (const { width, height, control } of PHONES) {
     await page.setViewportSize({ width, height });
     await page.goto("./");
     await choose(page, "Атакующий");
+    // Самый длинный уровень: четыре цифры.
+    await page.locator("#level").focus();
+    await page.keyboard.press("End");
     await newGame(page);
     await myTurn(page);
+    await expect(page.getByText("(2000)")).toBeVisible();
     const fits = async (status: string) => {
       const row = badge(page).locator("..");
       await expect(row).toContainText(status);
@@ -215,16 +232,16 @@ for (const { width, height, control } of PHONES) {
     };
     await fits("Твой ход");
     await expectStage(page, control, "первая реплика");
-    // Самая длинная надпись справа.
     await page.getByRole("button", { name: "Настройки партии" }).filter({ visible: true }).click();
     await page.getByRole("switch", { name: "Подтверждать каждый ход" }).click();
     await page.getByRole("button", { name: "Закрыть" }).filter({ visible: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await move(page, "e2", "e4");
-    await fits("Подтверди ход");
+    await fits("Подтверди");
     await expectStage(page, control, "подтверждение");
-    await page.getByRole("button", { name: "Отменить", exact: true }).click();
+    await page.getByRole("button", { name: "Подтвердить", exact: true }).click();
+    await myTurn(page);
     await resign(page);
-    await expect(start(page).or(badge(page))).toBeVisible();
+    await fits("Конец партии");
   });
 }

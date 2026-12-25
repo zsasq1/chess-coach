@@ -179,10 +179,11 @@ test("сразу выбран случайный цвет, и выпадают �
       return top("e1") > top("e8") ? "w" : "b";
     });
     expect(near, "свои фигуры снизу").toBe(color);
-    await resign(page);
-    await page.getByRole("button", { name: "Новая партия" }).filter({ visible: true }).click();
-    await expect(page.getByRole("radio", { name: "Случайно" }), "и в следующей партии тоже").toBeChecked();
+    // Партия белыми без ходов не сохраняется: на следующем круге снова экран новой партии.
   }
+  await resign(page);
+  await page.getByRole("button", { name: "Новая партия" }).filter({ visible: true }).click();
+  await expect(page.getByRole("radio", { name: "Случайно" }), "и в следующей партии тоже").toBeChecked();
 });
 
 test("«Начать партию» во время загрузки запускает партию, и загрузка её не перетирает", async ({ page }) => {

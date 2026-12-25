@@ -58,7 +58,12 @@ export function SetupPanel({
           step={LEVEL_STEP}
           value={level}
           style={{ "--fill": `${fill}%` } as React.CSSProperties}
-          onChange={(event) => useSettings.setState({ level: Number(event.target.value) })}
+          onChange={(event) => {
+            const level = Number(event.target.value);
+            useSettings.setState({ level });
+            // Настройки ещё читаются: без этого прочитанный уровень затёр бы только что выбранный.
+            if (!useSettings.getState().loaded) void change({ level });
+          }}
           onPointerUp={() => void change({ level: useSettings.getState().level })}
           onKeyUp={() => void change({ level: useSettings.getState().level })}
         />
