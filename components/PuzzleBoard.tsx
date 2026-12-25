@@ -15,11 +15,9 @@ import { lookAt, refute, type Refutation } from "@/lib/game/refute";
 import { useSettings } from "@/lib/game/settings";
 import { buzz } from "@/lib/haptics";
 import { BIG, MoveStrip, ToolRow } from "./BottomBar";
-import { CoachBubble } from "./CoachBubble";
 import { LazyBoard } from "./LazyBoard";
-import { classColor } from "./MoveBadge";
-import { PieceImage } from "./PieceImage";
 import { Tool } from "./review/Stage";
+import { RemarkBubble, SideRow, type Remark } from "./TaskParts";
 import { TrainerLayout } from "./TrainerLayout";
 
 export type PuzzleTask = {
@@ -43,7 +41,6 @@ export function puzzleTask({ id, fen, moves, theme }: LessonPuzzle & { theme?: s
 
 /** Неверный ход и ответ тренера на него: стоят на доске, пока ход не отменят. */
 type Slip = { move: Move; answer: Refutation | null };
-type Remark = { verdict?: string; good?: boolean; text: string };
 
 type Props = {
   task: PuzzleTask;
@@ -66,10 +63,6 @@ type Props = {
   /** Второе действие, когда задача решена. short — подпись для телефона. */
   offer?: { label: string; short: string; onClick: () => void } | null;
 };
-
-const TEXT = "animate-appear text-[0.9375rem] leading-snug tall:text-lg tall:leading-snug wide:text-lg";
-/** Ответ на ошибку и вопрос «Слишком легко?» длиннее, поэтому на телефоне они мельче: иначе конец не виден. */
-const TEXT_SMALL = "animate-appear text-lg/snug max-wide:text-sm/snug max-wide:tall:text-base/snug";
 
 const SETUP_MS = 700;
 const REPLY_MS = 600;
@@ -267,24 +260,11 @@ function Trainer({
   const arrows: SquareArrow[] = hint === 2 && best ? [{ from: best.from, to: best.to, kind: "hint" }] : settings.arrows && answer ? answer.arrows : [];
   // Значок стоит у хода ученика. После ответа тренера он остаётся, если тренер не побил эту фигуру.
   const marked = shown?.color === side ? shown : answer && shown === answer.reply && shown.to !== slip.move.to ? slip.move : null;
-  const text = (done && offer) || answer ? TEXT_SMALL : TEXT;
 
   return (
     <TrainerLayout
-      coach={
-        // На компьютере место под реплику занято сразу: список ходов и кнопки под ней не прыгают от её длины.
-        <div className="max-wide:h-full wide:flex wide:min-h-40 wide:flex-col wide:justify-end">
-          <CoachBubble stage mood={mood} name={settings.coachName}>
-            <p key={`${remark.verdict}${remark.text}`} className={text}>
-              {remark.verdict && (
-                <strong style={{ color: `color-mix(in srgb, ${classColor(remark.good ? "best" : "mistake")} 72%, black)` }}>{remark.verdict} </strong>
-              )}
-              {remark.text}
-            </p>
-            {done && note && <p key={note} role="status" className={`mt-1 ${text}`}>{note}</p>}
-          </CoachBubble>
-        </div>
-      }
+      // Ответ на ошибку и вопрос «Слишком легко?» длиннее остальных реплик.
+      coach={<RemarkBubble remark={remark} mood={mood} small={Boolean((done && offer) || answer)} note={done ? note : null} />}
       board={
         <>
           <LazyBoard
@@ -299,11 +279,7 @@ function Trainer({
             hintSquare={live && hint === 1 && best ? best.from : null}
             badge={settings.badges && marked ? { square: marked.to, cls: marked === slip?.move ? "mistake" : "best" } : null}
           />
-          <div className="flex h-7 items-center gap-2 px-4 pt-2 text-sm/5 text-muted wide:px-0">
-            <PieceImage piece={`${side}K`} className="size-5 shrink-0" />
-            <p className="whitespace-nowrap">Ты играешь {side === "w" ? "белыми" : "чёрными"}</p>
-            {strip && <div className="min-w-0 flex-1 pl-2">{strip}</div>}
-          </div>
+          <SideRow side={side} strip={strip} />
         </>
       }
       moves={
