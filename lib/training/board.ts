@@ -4,9 +4,9 @@ import { figurine, PIECE, plural } from "../chess/pieces";
 export type Exercise = "find" | "knight" | "read";
 export type Score = { misses: number; seconds: number };
 
-/** Прогресс «Тренажёра доски»: лучшие результаты и выбранные условия. */
-export type BoardProgress = { best: Record<string, Score>; side: Color; labels: boolean };
-export const NO_BOARD: BoardProgress = { best: {}, side: "w", labels: true };
+/** Прогресс «Тренажёра доски»: лучшие результаты и выбранные условия. random — в каждом подходе сторона выпадает заново. */
+export type BoardProgress = { best: Record<string, Score>; side: Color | "random"; labels: boolean };
+export const NO_BOARD: BoardProgress = { best: {}, side: "random", labels: true };
 
 export const EXERCISES: { id: Exercise; name: string; short: string; fen: string }[] = [
   { id: "find", name: "Найди поле", short: "20 полей: найди их на доске", fen: "8/8/8/8/8/8/8/8" },

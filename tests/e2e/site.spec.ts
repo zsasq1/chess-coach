@@ -8,7 +8,7 @@ test("без пароля закрыты страницы и API", async ({ page
     await page.goto(path);
     await expect(page).toHaveURL(/\/login/);
   }
-  for (const path of ["/api/games", "/api/games?active=1", "/api/puzzles", "/api/settings", "/api/lessons", "/api/levels", "/api/skills", "/api/training/board", "/api/coach/status"]) {
+  for (const path of ["/api/games", "/api/games?active=1", "/api/puzzles", "/api/settings", "/api/lessons", "/api/levels", "/api/skills", "/api/training/threats", "/api/training/board", "/api/coach/status"]) {
     expect((await request.get(path)).status(), path).toBe(401);
   }
   for (const path of ["/api/coach/move", "/api/coach/chat", "/api/coach/review"]) {
@@ -69,6 +69,16 @@ test.describe("после входа", () => {
     await expect(page.getByText("Задача скоро вернётся")).toBeVisible();
   });
 
+  test("тренажёр угроз: прогресс лежит на сервере, неверный не принимается", async ({ page }) => {
+    const progress = () => page.request.get("/api/training/threats").then((answer) => answer.json());
+    const put = (data: object) => page.request.put("/api/training/threats", { data }).then((answer) => answer.status());
+    expect(await put({ solved: [["abc12"], [], ["xyz34"]] })).toBe(200);
+    expect(await put({ solved: ["abc12"] })).toBe(400);
+    expect(await progress()).toEqual({ solved: [["abc12"], [], ["xyz34"]] });
+    await page.goto("/lessons");
+    await expect(page.getByRole("link", { name: /Что задумал соперник/ })).toContainText("Решено: 2");
+  });
+
   test("уровни: прогресс лежит на сервере, неверный не принимается", async ({ page }) => {
     await page.goto("/puzzles");
     await page.getByRole("button", { name: "Пропустить" }).click();
@@ -100,6 +110,7 @@ test.describe("после входа", () => {
     await expect.poll(progress).toEqual({ best: {}, side: "b", labels: true });
 
     const saved = { best: { "knight-b": { misses: 1, seconds: 70 } }, side: "b", labels: true };
+    expect(await put({ ...saved, side: "random" })).toBe(200);
     expect(await put(saved)).toBe(200);
     expect(await put({ ...saved, side: "x" })).toBe(400);
     expect(await put({ ...saved, best: { "knight-b": { misses: -1, seconds: 70 } } })).toBe(400);

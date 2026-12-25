@@ -1,5 +1,6 @@
 "use client";
 
+import type { Color } from "chess.js";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useId, useState } from "react";
 import { useSettings } from "@/lib/game/settings";
@@ -38,19 +39,19 @@ function Screen() {
 
 function Intro({ progress, save, problem }: { progress: BoardProgress | null; save: Save; problem: string | null }) {
   const coachName = useSettings((state) => state.coachName);
-  const side = progress?.side ?? "w";
+  const side = progress?.side === "b" ? "b" : "w";
   return (
     <div className="grid gap-4 wide:grid-cols-[minmax(20rem,28rem)_minmax(0,1fr)] wide:items-start wide:gap-x-10">
       <div className="cascade flex flex-col gap-4">
         {problem && <Problem text={problem} />}
         <CoachBubble mood="calm" name={coachName}>
           <p className="text-[0.9375rem] leading-snug wide:text-base">
-            Когда поля и ходы коня видно сразу, партия читается легче. За чёрных и без подписей труднее, поэтому лучший результат там свой.
+            Когда поля и ходы коня видно сразу, партия читается легче. За чёрных и без подписей труднее, поэтому у каждого выбора свой лучший результат.
           </p>
         </CoachBubble>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="flex flex-col gap-3">
           <Choice
-            label="Сторона" value={progress?.side} options={[["w", "Белые"], ["b", "Чёрные"]]}
+            label="Сторона" value={progress?.side} options={[["w", "Белые"], ["random", "Случайно"], ["b", "Чёрные"]]}
             onChange={(side) => void save((now) => ({ ...now, side }))}
           />
           <Choice
@@ -86,7 +87,7 @@ function Choice<T extends string | boolean>({ label, value, options, onChange }:
   return (
     <fieldset>
       <legend className="mb-1.5 font-semibold">{label}</legend>
-      <div className="grid grid-cols-2 gap-1 rounded-xl bg-panel p-1">
+      <div className="grid auto-cols-fr grid-flow-col gap-1 rounded-xl bg-panel p-1">
         {options.map(([option, name]) => (
           <label
             key={name}
@@ -101,12 +102,13 @@ function Choice<T extends string | boolean>({ label, value, options, onChange }:
   );
 }
 
+const toss = (side: BoardProgress["side"]): Color => (side === "random" ? (Math.random() < 0.5 ? "w" : "b") : side);
+
 /** Подходы один за другим, после каждого итог. */
 function Attempts({ exercise, progress, save, problem }: { exercise: Exercise; progress: BoardProgress; save: Save; problem: string | null }) {
-  const [attempt, setAttempt] = useState(0);
+  const [{ attempt, side }, setRun] = useState(() => ({ attempt: 0, side: toss(progress.side) }));
   /** before — лучший результат до этого подхода. */
   const [result, setResult] = useState<{ score: Score; marks: boolean[]; before?: Score } | null>(null);
-  const { side, labels } = progress;
 
   function finish(score: Score, marks: boolean[]) {
     const key = bestKey(exercise, progress);
@@ -116,10 +118,10 @@ function Attempts({ exercise, progress, save, problem }: { exercise: Exercise; p
   }
   function restart() {
     setResult(null);
-    setAttempt(attempt + 1);
+    setRun({ attempt: attempt + 1, side: toss(progress.side) });
   }
 
   if (result) return <Result exercise={exercise} {...result} problem={problem} onRestart={restart} />;
   const Exercise = SCREENS[exercise];
-  return <Exercise key={attempt} side={side} labels={labels} onFinish={finish} onRestart={restart} />;
+  return <Exercise key={attempt} side={side} labels={progress.labels} onFinish={finish} onRestart={restart} />;
 }

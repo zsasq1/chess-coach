@@ -71,13 +71,15 @@ npm run check:coach                     # настоящий DeepSeek, нуже�
 | Что | Откуда | Лицензия |
 |---|---|---|
 | Stockfish 19 (`public/engine`) | [stockfish.js](https://github.com/nmrugg/stockfish.js) | GPL-3.0, текст в `COPYING.txt` |
-| Задачи (`data/lessons`, `data/puzzles`) | [Lichess](https://database.lichess.org/) | CC0 |
+| Задачи и позиции (`data/lessons`, `data/puzzles`, `data/threats`) | [Lichess](https://database.lichess.org/) | CC0 |
 | Живой голос (скачивается игроком, в проект не входит) | [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), сжатая версия из [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | OpenRAIL-M |
 | Ударения для голоса (скачиваются игроком) | [RUAccent](https://github.com/Den4ikAI/ruaccent) | MIT |
 | ONNX Runtime (`public/voice`, копируется при сборке) | [onnxruntime](https://github.com/microsoft/onnxruntime) | MIT |
 | Названия дебютов (`data/openings-book.json`) | [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) | CC0 |
 
 Обновить данные: `npx tsx scripts/build-puzzles.mts` и `npx tsx scripts/build-openings.mts`. Ходы для «Тренажёра доски» (`data/board-moves.json`) собирает из них `npx tsx scripts/build-board-moves.mts`.
+
+Тренажёр «Что задумал соперник?» берёт позиции из живых партий: там человек не заметил угрозу. Их отбирает и долго проверяет движком `npx tsx scripts/build-threats.mts`; с `--check` он перепроверяет уже выбранные. Реплики к ним собирает `lib/training/threatWords.ts`.
 
 Отчёт о партии (`lib/game/report.ts`) считается движком в браузере. «Рейтинг партии» приблизительный: таблицу подбирает `npx tsx scripts/calibrate-rating.mts` по партиям движка, а не людей. Образцы партий для тестов создаёт `npx tsx scripts/build-report-game.mts`.
 
