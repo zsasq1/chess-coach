@@ -36,6 +36,7 @@ export const HABITS: Record<string, Habit> = {
   },
   // Сама фигур не подставляет, но что напали на неё, часто не видит.
   lida: {
+    level: 320,
     taste: (before) => {
       const attacked = new Set(hangingPieces(before.fen(), before.turn()).map(({ square }) => square));
       return (move) => {
