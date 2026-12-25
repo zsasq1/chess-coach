@@ -90,6 +90,12 @@ async function skills({ method, json }: Call): Promise<unknown> {
   return next;
 }
 
+async function training({ method, id, json }: Call): Promise<unknown> {
+  if (method !== "PUT") return (await read<object>("values", `training-${id}`)) ?? {};
+  await write("values", json, `training-${id}`);
+  return { ok: true };
+}
+
 async function settings({ method, json }: Call): Promise<unknown> {
   if (method === "PUT") {
     await write("values", json, "settings");
@@ -121,7 +127,7 @@ async function coach({ id, json, signal }: Call): Promise<unknown> {
   return ai.chat(apiKey, json, signal);
 }
 
-const ROUTES: Record<string, (call: Call) => Promise<unknown>> = { games, puzzles, lessons, levels, skills, settings, key, coach };
+const ROUTES: Record<string, (call: Call) => Promise<unknown>> = { games, puzzles, lessons, levels, skills, training, settings, key, coach };
 
 export async function localFetch(path: string, method: string, json: unknown, signal?: AbortSignal | null): Promise<Response> {
   const url = new URL(path, "http://local");

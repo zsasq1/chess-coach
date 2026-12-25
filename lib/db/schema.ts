@@ -63,6 +63,12 @@ export const levelProgress = pgTable("level_progress", {
   updatedAt: now("updated_at"),
 });
 
+/** Тренажёры: у каждого своя строка со всем его прогрессом. */
+export const trainingProgress = pgTable("training_progress", {
+  id: text("id").primaryKey(),
+  data: jsonb("data").$type<object>().notNull(),
+});
+
 export const settings = pgTable("settings", {
   id: integer("id").primaryKey(),
   data: jsonb("data").$type<Record<string, unknown>>().notNull(),

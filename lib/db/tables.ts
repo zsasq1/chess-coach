@@ -44,6 +44,7 @@ export const TABLES = [
     updated_at timestamptz not null default now()
   )`,
   `create table if not exists skill_progress (id integer primary key, data jsonb not null)`,
+  `create table if not exists training_progress (id text primary key, data jsonb not null)`,
   `create table if not exists settings (id integer primary key, data jsonb not null)`,
   `create table if not exists llm_usage (
     day date primary key,
