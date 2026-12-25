@@ -598,7 +598,7 @@ test("с домашнего экрана iPhone: низ экрана не отд
   await myTurn(page);
   // Не дали: прокручивать нечего, полоска «домой» ниже страницы, и место под неё не нужно.
   await expect(page.locator("html")).toHaveAttribute("data-cut", "");
-  await expectStage(page, 56, "без низа экрана");
+  await expectStage(page, 56, "без низа экрана", false, undefined, 9);
   const cut = await bottomEdge(page);
   expect(cut).toMatchObject({ height: 812, scroll: 0 });
   expect(cut.free).toBeLessThan(34);

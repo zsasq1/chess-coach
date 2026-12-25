@@ -8,9 +8,10 @@ export const PHONES = [
 
 /**
  * Партия или тренировка на телефоне: блоки с равными промежутками, крупные кнопки с подписью в одну строку, ничего не прокручивается.
- * below — под экраном есть ещё текст. strip — лента, у кнопок которой своя высота, не меньше 44. Возвращает место доски, чтобы проверить, что она не сдвинулась.
+ * below — под экраном есть ещё текст. strip — лента, у кнопок которой своя высота, не меньше 44.
+ * least — наименьший промежуток: на обрезанном экране он чуть уже, чтобы реплика вошла целиком. Возвращает место доски, чтобы проверить, что она не сдвинулась.
  */
-export async function expectStage(page: Page, control: number, state: string, below = false, strip = "[data-testid=moves]"): Promise<number[]> {
+export async function expectStage(page: Page, control: number, state: string, below = false, strip = "[data-testid=moves]", least = 10): Promise<number[]> {
   const seen = await page.locator(".stage").evaluate((stage, strip) => {
     const box = stage.getBoundingClientRect();
     const { paddingBottom, rowGap } = getComputedStyle(stage);
@@ -41,7 +42,7 @@ export async function expectStage(page: Page, control: number, state: string, be
       overflow: [Math.round(box.bottom) - innerHeight, document.documentElement.scrollHeight - innerHeight, document.documentElement.scrollWidth - innerWidth],
     };
   }, strip);
-  expect(Math.min(...seen.gaps), `${state}: промежутки ${seen.gaps}`).toBeGreaterThanOrEqual(10);
+  expect(Math.min(...seen.gaps), `${state}: промежутки ${seen.gaps}`).toBeGreaterThanOrEqual(least);
   expect(Math.max(...seen.gaps) - Math.min(...seen.gaps), `${state}: промежутки ${seen.gaps}`).toBeLessThanOrEqual(2);
   expect(seen.low, `${state}: ниже 44`).toEqual([]);
   expect(seen.controls.length, state).toBeGreaterThan(0);

@@ -79,10 +79,15 @@ for (const screen of SCREENS) {
       const blocks = [...stage.children].map((block) => block.getBoundingClientRect()).filter(({ height }) => height > 0);
       const board = stage.querySelector("[data-testid=board]")!.getBoundingClientRect();
       const end = stage.getBoundingClientRect().bottom;
+      // --safe-bottom — формула: число узнаём у пробного элемента.
+      const home = stage.appendChild(document.createElement("i"));
+      home.style.cssText = "position: absolute; height: var(--safe-bottom)";
+      const under = end - home.offsetHeight - blocks.at(-1)!.bottom;
+      home.remove();
       return {
         face: { width: face.width, height: face.height, top: face.top - coach.getBoundingClientRect().top, score: score.top - face.bottom },
         gaps: blocks.slice(1).map(({ top }, i) => top - blocks[i].bottom),
-        under: end - parseFloat(getComputedStyle(stage).getPropertyValue("--safe-bottom")) - blocks.at(-1)!.bottom,
+        under,
         board: [board.left, board.width],
         scroll: [end - innerHeight, document.documentElement.scrollHeight - innerHeight],
       };
