@@ -18,7 +18,7 @@ export async function expectStage(page: Page, control: number, state: string, be
     const home = parseFloat(paddingBottom) - parseFloat(rowGap);
     const blocks = [...stage.children].filter((block) => block.getBoundingClientRect().height > 0);
     const edges = blocks.map((block) => block.getBoundingClientRect());
-    const scene = stage.querySelector("[data-testid=board], [data-testid=level-scene]")!;
+    const scene = stage.querySelector("[data-testid=board], [data-testid=level-scene], [data-testid=run-result]")!;
     const board = scene.getBoundingClientRect();
     const rows = blocks.slice(blocks.findIndex((block) => block.contains(scene)) + 1);
     const buttons = (root: Element) =>

@@ -8,7 +8,7 @@ test("без пароля закрыты страницы и API", async ({ page
     await page.goto(path);
     await expect(page).toHaveURL(/\/login/);
   }
-  for (const path of ["/api/games", "/api/games?active=1", "/api/puzzles", "/api/settings", "/api/lessons", "/api/levels", "/api/skills", "/api/coach/status"]) {
+  for (const path of ["/api/games", "/api/games?active=1", "/api/puzzles", "/api/settings", "/api/lessons", "/api/levels", "/api/skills", "/api/training/board", "/api/coach/status"]) {
     expect((await request.get(path)).status(), path).toBe(401);
   }
   for (const path of ["/api/coach/move", "/api/coach/chat", "/api/coach/review"]) {
@@ -89,6 +89,23 @@ test.describe("после входа", () => {
     await expect(page.getByText("Подход не закончен: сделано 1 из 10")).toBeVisible();
     await page.getByRole("button", { name: "Продолжить", exact: true }).click();
     await expect(bubble(page)).toContainText("Продолжаем: задача 2 из 10");
+  });
+
+  test("тренажёр доски: выбор и рекорд лежат на сервере, неверный прогресс не принимается", async ({ page }) => {
+    const progress = () => page.request.get("/api/training/board").then((answer) => answer.json());
+    const put = (data: object) => page.request.put("/api/training/board", { data }).then((answer) => answer.status());
+    expect(await progress()).toEqual({});
+    await page.goto("/lessons/board");
+    await page.getByText("Чёрные", { exact: true }).click();
+    await expect.poll(progress).toEqual({ best: {}, side: "b", labels: true });
+
+    const saved = { best: { "knight-b": { misses: 1, seconds: 70 } }, side: "b", labels: true };
+    expect(await put(saved)).toBe(200);
+    expect(await put({ ...saved, side: "x" })).toBe(400);
+    expect(await put({ ...saved, best: { "knight-b": { misses: -1, seconds: 70 } } })).toBe(400);
+    expect(await put({})).toBe(400);
+    await page.reload();
+    await expect(page.getByRole("button", { name: /Путь коня/ })).toContainText("Лучший результат: 1 ошибка, 1 мин 10 с");
   });
 
   test("урок: задача с ходом соперника и сохранение прогресса", async ({ page }) => {

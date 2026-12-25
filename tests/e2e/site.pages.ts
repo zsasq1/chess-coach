@@ -273,7 +273,7 @@ test("живой голос: подменённый файл не принима
 });
 
 test("каскад: строки вылетают по очереди, а страница вбок не дёргается", async ({ page }) => {
-  for (const path of ["./", "./puzzles/", "./lessons/", "./lessons/fork/", "./openings/", "./openings/italian/", "./settings/"]) {
+  for (const path of ["./", "./puzzles/", "./lessons/", "./lessons/fork/", "./lessons/board/", "./openings/", "./openings/italian/", "./settings/"]) {
     await page.goto(path);
     await page.locator("main .cascade").first().waitFor({ state: "attached" });
     // Запускаем движение заново и смотрим каждый кадр.
@@ -534,7 +534,7 @@ test("с домашнего экрана iPhone: часы и вырез каме
     await page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
   };
-  for (const path of ["", "puzzles/", "lessons/", "lessons/fork/", "openings/", "openings/italian/", "games/", "settings/"]) {
+  for (const path of ["", "puzzles/", "lessons/", "lessons/fork/", "lessons/board/", "openings/", "openings/italian/", "games/", "settings/"]) {
     await page.goto(`./${path}`);
     await expect(button).toBeVisible();
     expect((await button.boundingBox())!.y, path).toBeGreaterThanOrEqual(59);
