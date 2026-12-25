@@ -42,6 +42,8 @@ type JudgeInput = {
   reply?: SearchOptions;
   /** Чей это ход: от этого зависит, кто в объяснении «я», а кто «ты». */
   by?: MoveRecord["by"];
+  /** Соперник — бот, а не тренер. */
+  bot?: boolean;
 };
 
 function finalScore(chess: Chess): Score | null {
@@ -75,7 +77,7 @@ export function isHardToFind(fen: string, uci: string, lines: Analysis["lines"])
 }
 
 export async function judgeMove(input: JudgeInput): Promise<Judgement> {
-  const { engine, fenBefore, move, before, previous, previousPoints, book, signal, reply: limits = REPLY, by } = input;
+  const { engine, fenBefore, move, before, previous, previousPoints, book, signal, reply: limits = REPLY, by, bot } = input;
   const uci = toUci(move);
   const position = new Chess(move.after);
   const final = finalScore(position);
@@ -113,7 +115,7 @@ export async function judgeMove(input: JudgeInput): Promise<Judgement> {
       ? classifyMove({ ...rated, isHard: true })
       : plain;
   const loss = moveLoss(summary);
-  const mistake = isBad(cls) ? explainMistake(fenBefore, uci, before, await look(), { by, missed: cls === "miss" }) : null;
+  const mistake = isBad(cls) ? explainMistake(fenBefore, uci, before, await look(), { by, bot, missed: cls === "miss" }) : null;
   return {
     cls,
     loss,

@@ -164,11 +164,16 @@ function ownNotes(m: MoveMotifs, style?: Style): string[] {
   return m.move.captured ? [`Не удержался, хотя ${PIECE[m.move.piece].nom} теперь под боем.`, ...rest] : rest;
 }
 
+type Me = (coach: string, rival: string) => string;
+type Say = (aboutPlayer: string, aboutCoach: string, aboutBot: string) => string;
+
 export type Mistake = { notes: string[]; refutation: SquareArrow | null };
 
 type MistakeOptions = {
   /** Чей это ход. Тренер — тоже соперник, и о своих ошибках говорит «я». */
   by?: "player" | "coach";
+  /** Соперник — бот: тренер только разбирает партию и «я» о сопернике не говорит. */
+  bot?: boolean;
   /** Главное здесь — упущенный шанс: сначала говорим о нём. */
   missed?: boolean;
   /** Тренер уже ответил на доске: «забираю», а не «могу забрать». Только для ошибок ученика. */
@@ -181,10 +186,12 @@ type MistakeOptions = {
 
 /** Почему ход плохой. Лучший ход здесь не называем. */
 export function explainMistake(fenBefore: string, uci: string, before: Analysis, after: Analysis, options: MistakeOptions = {}): Mistake {
-  const { by = "player", missed = false, acted = false, secret = false, defence = false } = options;
-  const take = acted ? "забираю" : "я могу забрать";
-  /** Одна и та же мысль с двух сторон: ошибся ученик или тренер. */
-  const say = (aboutPlayer: string, aboutCoach: string): string => (by === "player" ? aboutPlayer : aboutCoach);
+  const { by = "player", bot = false, missed = false, acted = false, secret = false, defence = false } = options;
+  /** Слово для тренера и для бота. О боте говорим «соперник»: имя пришлось бы склонять, а род — угадывать. */
+  const me: Me = (coach, rival) => (bot ? rival : coach);
+  const take = acted ? "забираю" : me("я могу забрать", "соперник может забрать");
+  /** Одна и та же мысль с разных сторон: ошибся ученик, тренер или бот. */
+  const say: Say = (aboutPlayer, aboutCoach, aboutBot) => (by === "player" ? aboutPlayer : me(aboutCoach, aboutBot));
   const move = moveFromUci(fenBefore, uci)!;
   const us = move.color;
   const them = other(us);
@@ -201,11 +208,16 @@ export function explainMistake(fenBefore: string, uci: string, before: Analysis,
     const outcome = lineOutcome(fenAfter, reply.pv, them);
     const { swing } = outcome;
     const spoken = `${spokenMove(replyMove)}${motifs.check ? " с шахом" : ""}`;
-    const answer = say(`${acted ? "Мой ответ" : "Я отвечу"}: ${spoken}`, `Ты можешь ответить: ${spoken}`);
+    const yours = `Ты можешь ответить: ${spoken}`;
+    const answer = say(`${acted ? "Мой ответ" : me("Я отвечу", "Соперник может ответить")}: ${spoken}`, yours, yours);
     if (reply.mate !== null && reply.mate > 0) {
       const mate = mateWords(reply.mate);
       const done = reply.mate === 1 ? `Мой ответ: ${spokenMove(replyMove)}. Это мат.` : `${answer}. Дальше ${mateWords(reply.mate - 1)}.`;
-      danger.push(say(acted ? done : `Теперь у меня есть ${mate}.`, `Тут я зевнул: теперь у тебя есть ${mate}.`));
+      danger.push(say(
+        acted ? done : `Теперь у ${me("меня", "соперника")} есть ${mate}.`,
+        `Тут я зевнул: теперь у тебя есть ${mate}.`,
+        `Соперник зевает: теперь у тебя есть ${mate}.`,
+      ));
     } else if (replyMove.captured && motifs.captureGain >= 1 && swing >= 1) {
       const victim = PIECE[replyMove.captured];
       const name = `${victim.nom} ${replyMove.to}`;
@@ -217,47 +229,59 @@ export function explainMistake(fenBefore: string, uci: string, before: Analysis,
         danger.push(say(
           `${cap(name)} попадает под бой: ${take} ${it} ${byWhom}.`,
           `Я подставил ${victim.acc} ${replyMove.to}: ${it} можно забрать ${byWhom}.`,
+          `Соперник подставляет ${victim.acc} ${replyMove.to}: ${it} можно забрать ${byWhom}.`,
         ));
       } else if (wasHanging) {
         danger.push(say(
-          `${cap(name)} под боем, и этот ход ${it} не спасает: ${acted ? take : "я могу взять"} ${it} ${byWhom}.`,
+          `${cap(name)} под боем, и этот ход ${it} не спасает: ${acted ? take : me("я могу взять", "соперник может взять")} ${it} ${byWhom}.`,
           `Я не заметил, что ${name} под боем: ${it} можно забрать ${byWhom}.`,
+          `Соперник не замечает, что ${name} под боем: ${it} можно забрать ${byWhom}.`,
         ));
       } else if (undefended) {
         danger.push(say(
           `После этого хода ${name} остаётся без защиты: ${take} ${it} ${byWhom}.`,
           `Тут я ошибся: ${name} остаётся без защиты, и ${it} можно забрать ${byWhom}.`,
+          `Соперник ошибается: ${name} остаётся без защиты, и ${it} можно забрать ${byWhom}.`,
         ));
       } else {
         danger.push(say(
-          `После этого хода я выигрываю материал: забираю ${victim.acc} ${replyMove.to} ${byWhom}.`,
+          `После этого хода ${me("я выигрываю материал: забираю", "соперник выигрывает материал: забирает")} ${victim.acc} ${replyMove.to} ${byWhom}.`,
           `Тут я теряю материал: ${victim.acc} ${replyMove.to} можно забрать ${byWhom}.`,
+          `Соперник теряет материал: ${victim.acc} ${replyMove.to} можно забрать ${byWhom}.`,
         ));
       }
     } else if (motifs.fork.length && swing >= 1) {
       const piece = PIECE[replyMove.piece];
       const where = `${piece.nom} на ${replyMove.to} ${acted ? "нападает" : "нападёт"} сразу на ${listPieces(motifs.fork)}`;
-      danger.push(say(`${acted ? "Это вилка" : "У меня появляется вилка"}: ${where}.`, `Я пропустил вилку: ${piece.fem ? "твоя" : "твой"} ${where}.`));
+      const fork = `вилку: ${piece.fem ? "твоя" : "твой"} ${where}.`;
+      danger.push(say(`${acted ? "Это вилка" : `У ${me("меня", "соперника")} появляется вилка`}: ${where}.`, `Я пропустил ${fork}`, `Соперник пропускает ${fork}`));
     } else if (motifs.skewer && swing >= 2) {
       const line = `${at(motifs.skewer.front)} и ${at(motifs.skewer.behind)} стоят на одной линии`;
-      danger.push(say(`Твои ${line}, и ${acted ? "я бью" : "я могу ударить"} сквозь них.`, `Мои ${line}, и ты можешь ударить сквозь них.`));
+      const strike = "и ты можешь ударить сквозь них.";
+      danger.push(say(
+        `Твои ${line}, и ${acted ? "я бью" : me("я могу ударить", "соперник может ударить")} сквозь них.`,
+        `Мои ${line}, ${strike}`,
+        `У соперника ${line}, ${strike}`,
+      ));
     } else if (motifs.pin && swing >= 2) {
       const pinned = at(motifs.pin.front, "acc");
-      danger.push(say(`${acted ? `Я связываю ${pinned} и потом выиграю` : `Я могу связать ${pinned} и потом выиграть`} материал.`, `Ты можешь связать ${pinned} и потом выиграть материал.`));
+      const pinning = `Ты можешь связать ${pinned} и потом выиграть материал.`;
+      danger.push(say(`${acted ? `Я связываю ${pinned} и потом выиграю` : `${me("Я могу", "Соперник может")} связать ${pinned} и потом выиграть`} материал.`, pinning, pinning));
     } else if (outcome.promotes) {
-      danger.push(`${answer}, и ${say("моя", "твоя")} пешка пройдёт в ферзи.`);
+      danger.push(`${answer}, и ${say(me("моя пешка пройдёт", "потом провести пешку"), "твоя пешка пройдёт", "твоя пешка пройдёт")} в ферзи.`);
     } else if (motifs.discovered.some((p) => p.type === "k") && swing >= 2) {
       const reward = gainWords(outcome);
+      const open = `Ты можешь ответить: ${spokenMove(replyMove)}. Это вскрытый шах, а дальше можно выиграть ${reward}.`;
       danger.push(say(
-        `${acted ? "Мой ответ" : "Я отвечу"}: ${spokenMove(replyMove)}. Это вскрытый шах, а дальше я выиграю ${reward}.`,
-        `Ты можешь ответить: ${spokenMove(replyMove)}. Это вскрытый шах, а дальше можно выиграть ${reward}.`,
+        `${acted ? "Мой ответ" : me("Я отвечу", "Соперник может ответить")}: ${spokenMove(replyMove)}. Это вскрытый шах, а дальше ${me("я выиграю", "соперник выиграет")} ${reward}.`,
+        open, open,
       ));
     } else if (motifs.discovered.length && swing >= 2) {
       danger.push(`${answer}. Откроется линия, и под боем ${motifs.discovered.length > 1 ? "окажутся" : "окажется"} ${listPieces(motifs.discovered, "nom")}.`);
     } else if (weakSpots(fenAfter, replyMove).length > 1 && swing >= 1) {
       danger.push(`${answer}, и под боем сразу ${listPieces(weakSpots(fenAfter, replyMove), "nom")}.`);
     } else if (swing >= 2) {
-      danger.push(`${answer}, и потом ${say("выиграю", "выиграть")} ${gainWords(outcome)}.`);
+      danger.push(`${answer}, и потом ${say(me("выиграю", "выиграть"), "выиграть", "выиграть")} ${gainWords(outcome)}.`);
     }
     if (danger.length) refutation = arrow;
   }
@@ -272,36 +296,48 @@ export function explainMistake(fenBefore: string, uci: string, before: Analysis,
     const pawn = bestMotifs.move.captured === "p";
     if (best.mate !== null && best.mate > 0) {
       const mate = mateWords(best.mate);
-      chances.push(say(`В этой позиции был ${mate}.`, `У меня был ${mate}, но я его не увидел.`));
+      chances.push(say(`В этой позиции был ${mate}.`, `У меня был ${mate}, но я его не увидел.`, `У соперника был ${mate}, но этот ход его упускает.`));
     } else if (move.promotion && move.from === bestMotifs.move.from && move.to === bestMotifs.move.to) {
-      chances.push(say("Превращать пешку стоило в другую фигуру.", "Превращать пешку мне стоило в другую фигуру."));
+      chances.push(say("Превращать пешку стоило в другую фигуру.", "Превращать пешку мне стоило в другую фигуру.", "Превращать пешку сопернику стоило в другую фигуру."));
     } else if (takes && move.captured && move.to === bestMotifs.move.to) {
-      chances.push(say("Забрать здесь стоило по-другому.", "Забрать здесь мне стоило по-другому."));
+      chances.push(say("Забрать здесь стоило по-другому.", "Забрать здесь мне стоило по-другому.", "Забрать здесь сопернику стоило по-другому."));
     } else if (takes && move.captured) {
+      const prey = pawn ? "пешку" : "другую фигуру";
       chances.push(say(
-        pawn ? "Выгоднее было забрать мою пешку." : "Выгоднее было забрать другую мою фигуру.",
-        pawn ? "Мне выгоднее было забрать пешку." : "Мне выгоднее было забрать другую фигуру.",
+        `Выгоднее было забрать ${me(pawn ? "мою пешку" : "другую мою фигуру", `${prey} соперника`)}.`,
+        `Мне выгоднее было забрать ${prey}.`,
+        `Сопернику выгоднее было забрать ${prey}.`,
       ));
     } else if (takes) {
+      const [many, prey] = pawn ? ["пешек", "пешку"] : ["фигур", "фигуру"];
       chances.push(say(
-        `Одну из моих ${pawn ? "пешек" : "фигур"} можно было выгодно забрать.`,
-        `Я не заметил, что могу выгодно забрать твою ${pawn ? "пешку" : "фигуру"}.`,
+        `Одну из ${me(`моих ${many}`, `${many} соперника`)} можно было выгодно забрать.`,
+        `Я не заметил, что могу выгодно забрать твою ${prey}.`,
+        `Твою ${prey} можно было выгодно забрать.`,
       ));
     } else if (bestMotifs.fork.length && chance.swing >= 1 && extra >= 1) {
-      chances.push(say("Здесь был ход с вилкой: сразу на две мои фигуры.", "Здесь у меня была вилка, но я её не увидел."));
+      chances.push(say(
+        `Здесь был ход с вилкой: сразу на две ${me("мои фигуры", "фигуры соперника")}.`,
+        "Здесь у меня была вилка, но я её не увидел.",
+        "Здесь у соперника была вилка, но этот ход её упускает.",
+      ));
     } else if (chance.promotes && !move.promotion) {
-      chances.push(say("Здесь твоя пешка могла пройти в ферзи.", "Здесь моя пешка могла пройти в ферзи."));
+      chances.push(say("Здесь твоя пешка могла пройти в ферзи.", "Здесь моя пешка могла пройти в ферзи.", "Здесь пешка соперника могла пройти в ферзи."));
     } else if (chance.swing >= 2 && extra >= 2) {
-      chances.push(say(`Здесь можно было выиграть ${gainWords(chance)}.`, `Здесь я мог выиграть ${gainWords(chance)}.`));
+      chances.push(say(`Здесь можно было выиграть ${gainWords(chance)}.`, `Здесь я мог выиграть ${gainWords(chance)}.`, `Здесь соперник мог выиграть ${gainWords(chance)}.`));
     } else if (danger.length === 0 && leftHanging(fenBefore, move)) {
-      chances.push(say("Одна из твоих фигур была под боем, и ей нужна помощь.", "Одна из моих фигур была под боем, а я ей не помог."));
+      chances.push(say(
+        "Одна из твоих фигур была под боем, и ей нужна помощь.",
+        "Одна из моих фигур была под боем, а я ей не помог.",
+        "Одна из фигур соперника была под боем и осталась без помощи.",
+      ));
     }
   }
 
   const notes = missed ? [...chances, ...danger] : [...danger, ...chances];
   const spokenReply = acted && !danger.length && reply?.pv.length ? `Мой ответ: ${spokenMove(moveFromUci(fenAfter, reply.pv[0])!)}.` : null;
-  if (secret && spokenReply) notes.push(`${spokenReply} ${defence ? `После него ${standing(reply!)[0]}.` : "Большого выигрыша не получилось."}`);
-  else if (notes.length === 0) notes.push(quietMistake(fenBefore, uci, after, say));
+  if (secret && spokenReply) notes.push(`${spokenReply} ${defence ? `После него ${standing(reply!, me)[0]}.` : "Большого выигрыша не получилось."}`);
+  else if (notes.length === 0) notes.push(quietMistake(fenBefore, uci, after, say, me));
   // Ход тренера уже на доске, и о нём нужно сказать.
   if (spokenReply && !notes.some((note) => note.includes("ответ: "))) notes.splice(1, 0, spokenReply);
   return { notes, refutation };
@@ -349,7 +385,7 @@ function weakSpots(fen: string, move: Move): Placed[] {
 }
 
 /** Материал никто не выигрывает: говорим о развитии, короле или о том, у кого теперь лучше. */
-function quietMistake(fenBefore: string, uci: string, after: Analysis, say: (player: string, coach: string) => string): string {
+function quietMistake(fenBefore: string, uci: string, after: Analysis, say: Say, me: Me): string {
   const chess = new Chess(fenBefore);
   const { move, develops, castles } = moveMotifs(fenBefore, uci)!;
   const waiting = undevelopedMinors(chess, move.color).length;
@@ -361,23 +397,29 @@ function quietMistake(fenBefore: string, uci: string, after: Analysis, say: (pla
   const forced = Boolean(answered && (answered.captured || answered.san.includes("+")));
   if (!forced && gamePhase(chess) === "opening" && waiting >= 2 && !develops && !castles) {
     const pieces = `${waiting} ${plural(waiting, "фигура", "фигуры", "фигур")} ещё не вышли в игру`;
-    return say(`Ход теряет время: ${pieces}.`, `Тут я теряю время: ${pieces}.`);
+    return say(`Ход теряет время: ${pieces}.`, `Тут я теряю время: ${pieces}.`, `Соперник теряет время: ${pieces}.`);
   }
   if (!forced && !develops && (rights.k || rights.q) && queens && !castles && gamePhase(chess) !== "endgame") {
-    return say("Король всё ещё в центре. Пора подумать о рокировке.", "Мой король застрял в центре, а я не спешу его спрятать.");
+    return say(
+      "Король всё ещё в центре. Пора подумать о рокировке.",
+      "Мой король застрял в центре, а я не спешу его спрятать.",
+      "Король соперника застрял в центре, а рокировки всё нет.",
+    );
   }
-  if (!answered) return say("Этот ход упускает часть твоих шансов.", "Этот ход упускает часть моих шансов.");
-  const [mine, yours] = standing(reply);
+  if (!answered) return say("Этот ход упускает часть твоих шансов.", "Этот ход упускает часть моих шансов.", "Этот ход упускает часть шансов соперника.");
+  const [mine, yours] = standing(reply, me);
   const answer = spokenMove(answered);
-  return say(`Мой сильный ответ: ${answer}. После него ${mine}.`, `Твой сильный ответ: ${answer}. После него ${yours}.`);
+  const strong = `Твой сильный ответ: ${answer}. После него ${yours}.`;
+  return say(`${me("Мой сильный ответ", "Сильный ответ")}: ${answer}. После него ${mine}.`, strong, strong);
 }
 
-/** У кого теперь лучше: словами тренера, если ответ его, и если ответ ученика. */
-function standing(reply: EngineLine): [string, string] {
+/** У кого теперь лучше: если отвечает соперник и если ученик. */
+function standing(reply: EngineLine, me: Me): [string, string] {
   const points = expectedPoints(reply);
   const level = points >= 0.93 ? 0 : points >= 0.72 ? 1 : points >= 0.57 ? 2 : 3;
-  const mine = ["у меня выигранная позиция", "у меня заметное преимущество", "мне играть легче", "твоё преимущество уменьшится"];
-  const yours = ["у тебя выигранная позиция", "у тебя заметное преимущество", "тебе играть легче", "моё преимущество уменьшится"];
+  const of = me("у меня", "у соперника");
+  const mine = [`${of} выигранная позиция`, `${of} заметное преимущество`, `${me("мне", "сопернику")} играть легче`, "твоё преимущество уменьшится"];
+  const yours = ["у тебя выигранная позиция", "у тебя заметное преимущество", "тебе играть легче", me("моё преимущество уменьшится", "преимущество соперника уменьшится")];
   return [mine[level], yours[level]];
 }
 

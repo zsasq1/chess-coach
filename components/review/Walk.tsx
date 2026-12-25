@@ -164,7 +164,7 @@ export function Walk({
       const verdict = repeat
         ? { good: false, cls: record.cls!, white: record.white, score: step.score, title: "Так и было в партии", text: "Поищи другой ход." }
         : await judgeRetry({
-            engine: getEngine(), fen: fenBefore(game, index), move, before: await current.before, best: step.best, was: step.score, signal,
+            engine: getEngine(), fen: fenBefore(game, index), move, before: await current.before, best: step.best, was: step.score, bot: Boolean(game.bot), signal,
           });
       if (signal.aborted) return;
       const { good, cls, title, text, score } = verdict;

@@ -6,14 +6,14 @@ import type { Mood } from "@/lib/coach/emotions";
 import type { ReviewSummary } from "@/lib/coach/schema";
 import { CLASS_LABEL, type MoveClass } from "@/lib/engine/classify";
 import { REPORT_PHASE, type Report as ReportData, type ReportPhase, type Side } from "@/lib/game/report";
-import { OUTCOME_LABEL } from "@/lib/game/review";
+import { OUTCOME_LABEL, rivalName } from "@/lib/game/review";
 import { useSettings } from "@/lib/game/settings";
 import type { SavedGame } from "@/lib/game/types";
-import { asset } from "@/lib/site";
 import { CoachBubble } from "../CoachBubble";
 import { Icon } from "../icons";
 import { CLASS_ORDER, classColor, MoveBadge } from "../MoveBadge";
 import { PieceImage } from "../PieceImage";
+import { RivalFace } from "../RivalFace";
 import { ReviewGraph } from "./ReviewGraph";
 import { SkillStar } from "./SkillsSheet";
 
@@ -21,7 +21,7 @@ import { SkillStar } from "./SkillsSheet";
 const QUIET: MoveClass[] = ["excellent", "good", "book", "forced", "inaccuracy"];
 const className = (cls: MoveClass) => CLASS_LABEL[cls].replace(" ход", "");
 
-/** Общая сетка всех строк: подпись, ученик, значок, тренер. */
+/** Общая сетка всех строк: подпись, ученик, значок, соперник. */
 const ROW = "grid grid-cols-[minmax(0,1fr)_5.25rem_2.25rem_5.25rem] items-center";
 
 /** Строка, где у каждой стороны своя клетка. */
@@ -57,7 +57,7 @@ export function Report({
   onNew: () => void;
 }) {
   const { coachName } = useSettings();
-  const names: Record<Side, string> = { player: "Ты", coach: coachName };
+  const names: Record<Side, string> = { player: "Ты", coach: game.bot ? rivalName(game.bot) : coachName };
   const winner: Side | null = game.outcome === "win" ? "player" : game.outcome === "loss" ? "coach" : null;
 
   const plate = (values: Record<Side, number | null>, digits: number) =>
@@ -102,16 +102,14 @@ export function Report({
       <div className="cascade divide-y divide-line/60 [--after:2] *:py-3 wide:col-start-3 wide:row-span-4 wide:row-start-1 wide:ml-4 wide:self-start wide:rounded-xl wide:bg-panel wide:px-5 wide:py-1.5 wide:*:py-2">
         <div className="flex flex-col gap-3 pt-0! wide:gap-2 wide:pt-2!">
           <Pair
-            label={<span className="block pt-6">Игроки</span>}
+            // Имя бота бывает в две строки: портреты и подпись всё равно стоят на одной линии.
+            tall="*:self-end"
+            label={<span className="grid h-18 items-center wide:h-15">Игроки</span>}
             cell={(side) => (
               <span key={side} className="flex min-w-0 flex-col items-center gap-1.5 wide:gap-1">
-                <span className="max-w-full truncate leading-tight font-semibold">{names[side]}</span>
+                <span className="line-clamp-2 w-26 text-center leading-tight font-semibold wrap-anywhere">{names[side]}</span>
                 <span className={`size-18 overflow-hidden rounded-xl border-3 bg-[#d8d6ce] wide:size-15 ${side === winner ? "border-go" : "border-panel wide:border-raised"}`}>
-                  {side === "player" ? (
-                    <PieceImage piece={`${game.playerColor}P`} />
-                  ) : (
-                    <span className="block size-full bg-cover" style={{ backgroundImage: `url(${asset("/coach/calm.webp")})` }} />
-                  )}
+                  {side === "player" ? <PieceImage piece={`${game.playerColor}P`} /> : <RivalFace game={game} />}
                 </span>
                 {side === winner && <span className="sr-only">Победа</span>}
               </span>

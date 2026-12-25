@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { OUTCOME_LABEL } from "@/lib/game/review";
+import { OUTCOME_LABEL, rivalName } from "@/lib/game/review";
 import { STYLE_WORDS } from "@/lib/game/styles";
 import { plural } from "@/lib/chess/pieces";
 import type { SavedGame } from "@/lib/game/types";
 import { useData } from "@/lib/useData";
 import { GamesStats } from "./GamesStats";
 import { Loading, PageBody, Problem } from "./Page";
+import { RivalFace } from "./RivalFace";
 
 type Row = Omit<SavedGame, "moves" | "chat" | "startFen" | "summary"> & { plies: number; updatedAt: string };
 
@@ -16,9 +17,9 @@ const TONE = { win: "text-go", loss: "text-alarm", draw: "text-brass" } as const
 
 export function GamesScreen() {
   const { data, error, reload } = useData<Row[]>("/api/games");
-  // Продолжить можно только последнюю незаконченную партию.
-  const active = data?.find((game) => !game.outcome)?.id;
-  const list = data?.filter((game) => game.outcome || game.id === active);
+  // Продолжить можно только последнюю незаконченную партию: одну с тренером и одну с ботом.
+  const active = [false, true].map((bot) => data?.find((game) => !game.outcome && Boolean(game.bot) === bot)?.id);
+  const list = data?.filter((game) => game.outcome || active.includes(game.id));
   return (
     <PageBody title="Партии">
       {error ? (
@@ -39,18 +40,20 @@ export function GamesScreen() {
               return (
                 <li key={game.id}>
                   <Link
-                    href={game.outcome ? `/review?id=${game.id}` : "/"}
-                    className="-mx-2 grid grid-cols-[1fr_auto] items-center gap-x-4 rounded-lg px-2 py-3 hover:bg-raised"
+                    href={game.outcome ? `/review?id=${game.id}` : game.bot ? "/bots" : "/"}
+                    className="-mx-2 grid grid-cols-[auto_1fr_auto] items-center gap-x-3 rounded-lg px-2 py-3 hover:bg-raised wide:gap-x-4"
                   >
+                    <span className="size-12 overflow-hidden rounded-lg bg-[#d8d6ce]"><RivalFace game={game} /></span>
                     <span className="min-w-0">
                       <span className={`font-bold ${game.outcome ? TONE[game.outcome] : "text-ink"}`}>
-                        {game.outcome ? OUTCOME_LABEL[game.outcome] : "Партия не закончена"}
+                        {game.outcome ? OUTCOME_LABEL[game.outcome] : "Не закончена"}
                       </span>
                       <span className="block truncate">{game.opening ?? "Без названия дебюта"}</span>
                       <span className="block text-sm text-muted">
-                        {day.format(new Date(game.updatedAt))}, {game.playerColor === "w" ? "белыми" : "чёрными"} против уровня {game.level}
-                        {game.style && game.style !== "normal" && ` (${STYLE_WORDS[game.style].label.toLowerCase()})`},{" "}
-                        {moves} {plural(moves, "ход", "хода", "ходов")}
+                        {day.format(new Date(game.updatedAt))}, {game.playerColor === "w" ? "белыми" : "чёрными"}
+                        {game.bot ? <>, соперник <span className="text-ink">{rivalName(game.bot)}</span> ({game.level})</> : ` против уровня ${game.level}`}
+                        {!game.bot && game.style && game.style !== "normal" && ` (${STYLE_WORDS[game.style].label.toLowerCase()})`},{" "}
+                        {moves}&nbsp;{plural(moves, "ход", "хода", "ходов")}
                       </span>
                     </span>
                     <span className="text-right">

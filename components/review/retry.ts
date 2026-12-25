@@ -24,7 +24,7 @@ export type Verdict = {
 
 /** Оценивает новую попытку ученика. was — оценка после хода, который был в партии. */
 export async function judgeRetry({
-  engine, fen, move, before, best, was, signal,
+  engine, fen, move, before, best, was, bot, signal,
 }: {
   engine: UciEngine;
   fen: string;
@@ -32,11 +32,13 @@ export async function judgeRetry({
   before: Analysis;
   best: string | null;
   was: string;
+  /** Соперник — бот. */
+  bot: boolean;
   signal: AbortSignal;
 }): Promise<Verdict> {
   const uci = toUci(move);
   const { cls: judged, loss, after, score: plain, mistake } = await judgeMove({
-    engine, fenBefore: fen, move, before, previous: null, previousPoints: null, book: NO_BOOK, signal,
+    engine, fenBefore: fen, move, before, previous: null, previousPoints: null, book: NO_BOOK, bot, signal,
   });
   const good = uci === best || loss < ENOUGH;
   const cls = uci === best && loss >= ENOUGH ? "best" : judged;

@@ -1,6 +1,6 @@
 import OpenAI from "openai";
 import { HttpError } from "../errors";
-import { ANALYSE_TOOL, CHAT_SYSTEM, chatPrompt, MOVE_SYSTEM, movePrompt, REVIEW_SYSTEM, reviewPrompt } from "./prompt";
+import { ANALYSE_TOOL, CHAT_SYSTEM, chatPrompt, MOVE_SYSTEM, movePrompt, reviewPrompt, reviewSystem } from "./prompt";
 import type { TurnFacts } from "./facts";
 import { reviewSummary, type ChatEvent, type ChatRequest, type ReviewRequest, type ReviewSummary } from "./schema";
 import { validateComment } from "./validate";
@@ -90,7 +90,7 @@ export async function writeReview(ai: Ai, input: ReviewRequest, signal?: AbortSi
       {
         model: ai.model,
         messages: [
-          { role: "system", content: REVIEW_SYSTEM },
+          { role: "system", content: reviewSystem(input.bot) },
           { role: "user", content: reviewPrompt(input) },
         ],
         response_format: { type: "json_object" },

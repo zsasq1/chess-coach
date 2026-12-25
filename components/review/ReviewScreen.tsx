@@ -10,7 +10,7 @@ import { gradeGame, ungraded } from "@/lib/game/grade";
 import { buildReport } from "@/lib/game/report";
 import { ownSummary, reviewInput } from "@/lib/game/review";
 import type { SkillProgress } from "@/lib/game/skills";
-import { useGame } from "@/lib/game/store";
+import { useBotGame, useGame } from "@/lib/game/store";
 import type { SavedGame } from "@/lib/game/types";
 import { useData } from "@/lib/useData";
 import { openView, useViewTop } from "@/lib/view";
@@ -175,9 +175,10 @@ function Review({ game }: { game: SavedGame }) {
   );
   const startNew = useCallback(() => {
     // Законченная партия ещё в памяти: без этого вместо новой открылась бы она.
-    if (useGame.getState().phase === "over") useGame.getState().leave();
-    router.push("/");
-  }, [router]);
+    const { phase, leave } = (game.bot ? useBotGame : useGame).getState();
+    if (phase === "over") leave();
+    router.push(game.bot ? "/bots" : "/");
+  }, [router, game.bot]);
   const showSkills = useCallback((focus: string | null) => setSkills({ open: true, focus }), []);
 
   return (

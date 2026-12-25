@@ -7,7 +7,7 @@ import { judgeMove } from "./judge";
 import { fenBefore } from "./review";
 import type { MoveRecord, SavedGame } from "./types";
 
-type Moves = Pick<SavedGame, "moves" | "startFen">;
+type Moves = Pick<SavedGame, "moves" | "startFen" | "bot">;
 type Options = { engine: UciEngine; book: OpeningBook; signal?: AbortSignal };
 
 /** Для отчёта нужны и ходы тренера. Ходов много, поэтому смотрим быстрее, чем в партии. */
@@ -28,7 +28,7 @@ export async function gradeMove(game: Moves, index: number, { engine, book, sign
   const played = (i: number): Move | null => (i < 0 ? null : moveFromUci(fenBefore(game, i), game.moves[i].uci));
   const own = game.moves[index - 2];
   const judgement = await judgeMove({
-    engine, book, signal, reply: REPLY, by: record.by,
+    engine, book, signal, reply: REPLY, by: record.by, bot: Boolean(game.bot),
     fenBefore: fen,
     move: played(index)!,
     before: await engine.analyse(fen, { ...LOOK, signal }),

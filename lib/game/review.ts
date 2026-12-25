@@ -1,3 +1,4 @@
+import { botOf } from "../bots";
 import { moveFromUci, spokenMove } from "../chess/notation";
 import { moveMotifs } from "../chess/tactics";
 import { moveNotes } from "../coach/facts";
@@ -61,14 +62,14 @@ export function ownSummary(game: SavedGame): ReviewSummary {
   const worst = [...moments].sort((a, b) => (b.move.loss ?? 0) - (a.move.loss ?? 0))[0];
   const notes = moments.flatMap((moment) => moment.notes).join(" ");
   const practice = /мат в/.test(notes)
-    ? "Проверяй шахи: свои и мои. В уроках тебе помогут темы «Мат в 1 ход» и «Слабая последняя горизонталь»."
+    ? `Проверяй шахи: свои и ${game.bot ? "соперника" : "мои"}. В уроках тебе помогут темы «Мат в 1 ход» и «Слабая последняя горизонталь».`
     : /вилк/.test(notes)
       ? "Потренируй вилки: это поможет и ставить их, и замечать заранее."
       : /Откроется линия/.test(notes)
         ? "Следи за линиями, которые открываются после хода. Поможет урок «Вскрытое нападение»."
       : /в ферзи/.test(notes)
         ? "Потренируй проходные пешки в уроке «Пешечный эндшпиль»."
-      : /под бо|без защиты|забрать|забираю|выигра/.test(notes)
+      : /под бо|без защиты|забрать|забира[ею]|выигра/.test(notes)
         ? "Перед каждым ходом проверяй, что останется без защиты. Начни с урока «Висящие фигуры»."
         : /не вышл|в центре/.test(notes)
           ? "В начале партии выводи новую фигуру каждым ходом и раньше делай рокировку. Загляни в раздел «Дебюты»."
@@ -93,6 +94,7 @@ export function reviewInput(game: SavedGame): ReviewRequest {
     outcome: game.outcome ?? "draw",
     reason: game.reason ?? "",
     playerColor: game.playerColor,
+    ...(game.bot && { bot: true }),
     opening: game.opening,
     accuracy: game.accuracy,
     counts,
@@ -105,5 +107,8 @@ export function reviewInput(game: SavedGame): ReviewRequest {
     fens: moments.flatMap((moment) => [moment.fen, moment.move.fen]).slice(0, 16).concat(moments.length ? [] : [game.startFen]),
   };
 }
+
+/** Имя соперника-бота. Партия могла остаться от бота, которого больше нет. */
+export const rivalName = (bot: string): string => botOf(bot)?.name ?? "Бот";
 
 export const OUTCOME_LABEL = { win: "Победа", loss: "Поражение", draw: "Ничья" } as const;

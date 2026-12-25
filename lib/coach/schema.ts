@@ -72,6 +72,8 @@ export const reviewRequest = z.object({
   outcome: z.enum(["win", "loss", "draw"]),
   reason: short,
   playerColor: z.enum(["w", "b"]),
+  /** Соперником был бот, а не тренер. */
+  bot: z.boolean().optional(),
   opening: z.string().max(80).nullable(),
   accuracy: z.number().nullable(),
   counts: z.record(z.string(), z.number()),
