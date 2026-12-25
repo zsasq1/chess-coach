@@ -67,7 +67,7 @@ it("после возврата хода тренер не говорит о т�
   game().play("f1", "a6");
   await vi.waitFor(() => expect(game().chat.at(-1)!.cls).toBe("blunder"), { timeout: 15_000, interval: 20 });
   game().takeBack();
-  expect(game().chat.at(-1)!.text).toMatch(/^Ход вернули, .*«слон a6»\. Слон a6 попадает под бой/);
+  expect(game().chat.at(-1)!.text).toMatch(/^Ход вернули, .*«слон a6»\? Слон a6 попадает под бой/);
   expect(game().chat.at(-1)!.cls).toBeUndefined();
 
   // Подсказка вместо возврата: говорит только подсказка.

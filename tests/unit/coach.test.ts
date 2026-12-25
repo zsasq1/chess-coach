@@ -4,10 +4,11 @@ import { COURSES } from "@/data/openings";
 import data from "@/data/openings-book.json";
 import { positionKey } from "@/lib/chess/notation";
 import { createBook, openingOf } from "@/lib/chess/openings";
-import { buildFacts, describeThreat, explainMistake, moveNotes, punish, threatPosition } from "@/lib/coach/facts";
+import { buildFacts, describeThreat, explainMistake, moveNotes, punish, threatPosition, turnedHard, type TurnFacts } from "@/lib/coach/facts";
 import { buildHints } from "@/lib/coach/hints";
 import { writeMove, type Ai } from "@/lib/coach/ai";
-import { PRAISE, templateComment } from "@/lib/coach/templates";
+import { movePrompt } from "@/lib/coach/prompt";
+import { HARD_WORDS, PRAISE, ROOM, templateComment } from "@/lib/coach/templates";
 import { mentions, normalizeText, validateComment } from "@/lib/coach/validate";
 import { moveMotifs } from "@/lib/chess/tactics";
 import { CLASS_LABEL, isBad, type MoveClass } from "@/lib/engine/classify";
@@ -78,6 +79,7 @@ describe("угрозы и подсказки", () => {
 });
 
 describe("факты и шаблоны", () => {
+  const EMPTY = { phase: "opening", moveNumber: 2, playerColor: "w", opening: null, evaluation: "", board: "доска", paused: false, secret: null } as const;
   it("комментарий без ИИ складывается из проверенных фактов", async () => {
     const start = new Chess().fen();
     const before = await engine.analyse(start, { multiPv: 3, depth: 10 });
@@ -98,9 +100,49 @@ describe("факты и шаблоны", () => {
   });
   it("фраза не повторяет название значка, которое стоит перед ней", () => {
     for (const [cls, phrases] of Object.entries(PRAISE)) {
-      const label = CLASS_LABEL[cls as MoveClass].toLowerCase();
-      for (const phrase of phrases) expect(phrase.toLowerCase()).not.toContain(label);
+      // «Хороший ход.» — и в фразе не должно быть ни «хорош…», ни «ход».
+      const roots = CLASS_LABEL[cls as MoveClass].toLowerCase().split(" ").map((word) => word.slice(0, 5));
+      for (const phrase of [...phrases, ...(isBad(cls as MoveClass) ? [] : HARD_WORDS)])
+        for (const root of roots) expect(` ${phrase.toLowerCase()}`, `${CLASS_LABEL[cls as MoveClass]}. ${phrase}`).not.toContain(` ${root}`);
     }
+  });
+  it("реплика помещается в облачко: сначала уходит похвала, а ответ и угроза остаются", () => {
+    const facts: TurnFacts = {
+      ...EMPTY,
+      player: { move: "конь f3", cls: "excellent", notes: ["Конь f3 нападает на пешку e5."], better: null },
+      coach: { move: "конь c6", notes: ["Конь c6 защищает пешку e5."], threat: null },
+    };
+    const praised = (text: string) => PRAISE.excellent.some((phrase) => text.includes(phrase));
+    const short = templateComment(facts);
+    expect(praised(short), short).toBe(true);
+    expect(short).toMatch(/Конь f3 нападает на пешку e5\. Мой ответ: конь c6\. Конь c6 защищает пешку e5\.$/);
+    const threat = "Я угрожаю поставить мат в 2 хода.";
+    const long = templateComment({ ...facts, player: { ...facts.player!, notes: ["Конь f3 нападает сразу на e5 и d4."] }, coach: { ...facts.coach!, threat } });
+    expect(long).toBe(`Конь f3 нападает сразу на e5 и d4. Мой ответ: конь c6. ${threat}`);
+    for (const text of [short, long]) expect(text.length + CLASS_LABEL.excellent.length, text).toBeLessThanOrEqual(ROOM);
+  });
+  it("в тяжёлой позиции вместо похвалы честное слово, и ИИ просят о том же", () => {
+    const facts: TurnFacts = {
+      ...EMPTY, hard: true,
+      player: { move: "пешка h6", cls: "good", notes: [], better: null },
+      coach: { move: "пешка e4", notes: ["Пешка борется за центр."], threat: null },
+    };
+    const text = templateComment(facts);
+    expect(HARD_WORDS.some((words) => text.startsWith(words)), text).toBe(true);
+    expect(PRAISE.good.some((phrase) => text.includes(phrase)), text).toBe(false);
+    expect(text).toContain("Мой ответ: пешка e4. Пешка борется за центр.");
+    expect(movePrompt(facts, [])).toContain('"сказать_что_трудно":true');
+    expect(movePrompt({ ...facts, hard: false }, [])).not.toContain("сказать_что_трудно");
+  });
+  it("о тяжёлой позиции говорится один раз, пока она не выправится", () => {
+    const told = { white: 0.75, hard: true };
+    expect(turnedHard(0.31, "b", [])).toBe(false);
+    expect(turnedHard(0.25, "b", [{ white: 0.5 }])).toBe(true);
+    expect(turnedHard(0.2, "b", [told, { white: 0.8 }])).toBe(false);
+    // 0.35 — ещё не выправилась, 0.45 — уже да.
+    expect(turnedHard(0.2, "b", [told, { white: 0.65 }, { white: 0.8 }])).toBe(false);
+    expect(turnedHard(0.2, "b", [told, { white: 0.55 }, { white: 0.8 }])).toBe(true);
+    expect(turnedHard(0.2, "w", [{ white: 0.25, hard: true }, { white: 0.45 }])).toBe(true);
   });
   it("вилка описана с правильными падежами", () => {
     const notes = moveNotes(moveMotifs("r3k3/8/8/1N6/8/8/8/4K3 w - - 0 1", "b5c7")!);

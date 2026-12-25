@@ -58,8 +58,8 @@ function Placed({ progress, answers }: { progress: Progress; answers: boolean[] 
   return (
     <TrainerLayout
       coach={
-        <CoachBubble stage mood={rank > 0 ? "victory" : "calm"} name={coachName}>
-          <p className="animate-appear leading-snug tall:text-lg tall:leading-snug wide:text-lg">Начнём отсюда.{level > 0 && " Всё, что ниже, тоже открыто."} Станет легко — предложу подняться выше.</p>
+        <CoachBubble stage mood={rank > 0 ? "victory" : "calm"} name={coachName} text="text-lg/snug max-wide:text-base/snug coach-lg:text-lg/snug">
+          <p className="animate-appear">Начнём отсюда.{level > 0 && " Всё, что ниже, тоже открыто."} Станет легко — предложу подняться выше.</p>
         </CoachBubble>
       }
       board={

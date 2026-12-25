@@ -112,7 +112,7 @@ it("«Отменить» убирает ответ вместе с ошибко�
     expect(played(), time).toBe("");
     expect(currentFen(game())).toBe(QUEEN);
     expect(game().phase).toBe("player");
-    expect(says().at(-1)).toContain("Напомню, что не так с ходом «ферзь h5».");
+    expect(says().at(-1)).toContain("Почему не «ферзь h5»? Ферзь h5 попадает под бой");
   }
 });
 

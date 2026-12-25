@@ -235,7 +235,7 @@ export function Walk({
     <Stage
       bar={settings.evalBar && <EvalBar review white={scene.white} score={scene.score} orientation={game.playerColor} />}
       coach={
-        <CoachBubble stage mood={scene.mood} name={settings.coachName}>
+        <CoachBubble stage mood={scene.mood} name={settings.coachName} text="text-[0.8125rem]/[1.27] tall:text-sm/[1.25] coach-lg:text-[0.9375rem]/[1.27] wide:tall:text-[0.9375rem]/[1.27]">
           <Say {...scene.say} name={settings.coachName} />
         </CoachBubble>
       }
@@ -300,17 +300,18 @@ function Say({ cls, title, score, text, name }: Speech & { name: string }) {
     box.current?.parentElement?.scrollTo(0, 0);
   }, [title, text]);
   return (
-    <div ref={box} key={title} className="flex animate-appear flex-col gap-0.5 text-[0.8125rem]/[1.27] [--from-blur:4px] [--from-y:0.25rem] [animation-duration:220ms] tall:text-[0.9375rem]/[1.27]">
+    <div ref={box} key={title} className="flex animate-appear flex-col [--from-blur:4px] [--from-y:0.25rem] [animation-duration:220ms] wide:gap-0.5">
       <div className="flex gap-1.5">
-        {cls && <span className="shrink-0"><MoveBadge cls={cls} size="1.375em" /></span>}
+        {/* На телефоне значок и заголовок ростом ровно со строку: иначе целые строки не сошлись бы. */}
+        {cls && <span className="shrink-0 max-wide:[&>svg]:size-[1lh]"><MoveBadge cls={cls} size="1.375em" /></span>}
         <div className="min-w-0 flex-1">
           {score && <span className="float-right ml-1.5 rounded-md bg-paper-ink/10 px-1.5 py-0.5 text-[0.875em] leading-none font-bold tabular-nums" data-testid="move-score">{score}</span>}
           {/* Тире не должно начинать строку. */}
-          <h2 className="font-extrabold">{title.replaceAll(" —", "\u00a0—")}</h2>
+          <h2 className="font-extrabold max-wide:leading-[inherit]!">{title.replaceAll(" —", "\u00a0—")}</h2>
         </div>
       </div>
       {text === null ? (
-        <span className="flex h-[1.27em] items-center gap-1.5" role="status" aria-label={`${name} думает`}>
+        <span className="flex h-[1lh] items-center gap-1.5" role="status" aria-label={`${name} думает`}>
           {[0, 1, 2].map((i) => <span key={i} className="typing-dot size-1.5 rounded-full bg-paper-ink" style={{ animationDelay: `${i * 0.18}s` }} />)}
         </span>
       ) : (

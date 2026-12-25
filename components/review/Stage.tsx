@@ -7,12 +7,12 @@ import type { ReactNode } from "react";
  */
 export function Stage({ bar, coach, board, moves, children }: { bar: ReactNode; coach: ReactNode; board: ReactNode; moves: ReactNode; children: ReactNode }) {
   return (
-    <div className="stage h-[max(calc(var(--screen)-var(--topbar)),34rem)] [--coach:5.25rem] [--gap:0.625rem] tall:[--coach:10.5rem] tall:[--gap:0.6875rem] wide:mx-auto wide:grid wide:h-auto wide:max-w-6xl wide:grid-cols-[auto_minmax(0,calc(100dvh-5.75rem))_minmax(20rem,36%)] wide:grid-rows-[auto_minmax(0,1fr)_auto] wide:justify-center wide:px-6">
+    <div className="stage h-[max(calc(var(--screen)-var(--topbar)),34rem)] [--coach:5.25rem] tall:[--coach:10.5rem] not-tall:[--gap:0.625rem] wide:mx-auto wide:grid wide:h-auto wide:max-w-6xl wide:grid-cols-[auto_minmax(0,calc(100dvh-5.75rem))_minmax(20rem,36%)] wide:grid-rows-[auto_minmax(0,1fr)_auto] wide:justify-center wide:px-6">
       <div aria-hidden="true" className="hidden rounded-xl bg-panel wide:col-start-3 wide:row-span-3 wide:row-start-1 wide:ml-5 wide:block" />
       {bar && <div className="px-4 wide:col-start-1 wide:row-span-3 wide:row-start-1 wide:pr-2 wide:pl-0">{bar}</div>}
       <div className="stage-coach px-4 wide:col-start-3 wide:row-start-1 wide:ml-5 wide:flex wide:h-40 wide:flex-col wide:justify-end wide:pt-4">{coach}</div>
       {/* На совсем низком экране доска чуть уже: тренеру нужны хотя бы четыре строки. */}
-      <div className="mx-auto w-full max-w-[max(18rem,calc(var(--screen)-var(--topbar)-15.5rem))] tall:max-w-[calc(var(--screen)-var(--topbar)-19rem)] wide:col-start-2 wide:row-span-3 wide:row-start-1 wide:max-w-none!">
+      <div className="mx-auto w-full max-w-[max(18rem,calc(var(--screen)-var(--topbar)-15.5rem))] tall:max-w-[calc(var(--screen)-var(--topbar)-var(--safe-bottom)-16.25rem)] wide:col-start-2 wide:row-span-3 wide:row-start-1 wide:max-w-none!">
         {board}
       </div>
       <div className="animate-appear [--from-y:0] wide:col-start-3 wide:row-start-2 wide:ml-5 wide:min-h-0 wide:px-4 wide:py-3">{moves}</div>

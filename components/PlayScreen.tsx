@@ -32,6 +32,10 @@ import { SetupPanel } from "./SetupPanel";
 
 const POINTS = { win: 1, draw: 0.5, loss: 0 } as const;
 
+/** Облачко в партии на телефоне. Пока в него входит пять обычных строк, шрифт крупнее; над облачком стоит строка с именем. */
+const SPEECH =
+  "speech max-wide:h-(--fits) max-wide:shrink-0 max-wide:text-sm/[1.09rem] max-wide:[--above:1.25rem] max-wide:[--edge:0.375rem] coach-md:text-[0.9375rem]/[1.21875rem] coach-md:[--edge:0.5rem]";
+
 export function PlayScreen() {
   const game = useGame();
   const settings = useSettings();
@@ -208,8 +212,8 @@ export function PlayScreen() {
           <SettingsButton id="settings-top" className="-ml-1" onClick={tune} />
         </TopBar>
         {/* На телефоне блоки делят свободное место поровну, на компьютере идут подряд. */}
-        <div className="stage min-h-0 flex-1 [--gap:0.625rem] wide:contents">
-          {/* Высота постоянная: обычные пять строк видны сразу, длинная реплика прокручивается внутри облачка. */}
+        <div className="stage min-h-0 flex-1 wide:contents">
+          {/* Высота постоянная: обычная реплика видна целиком, длинная прокручивается внутри облачка. */}
           <div className="stage-coach flex flex-col justify-end wide:h-32 wide:shrink-0">
             <div className="flex min-h-0 gap-3.5 max-wide:flex-1 max-wide:px-4 wide:pt-1 wide:pb-1.5 tall:wide:pb-2.5">
               <Avatar
@@ -219,12 +223,13 @@ export function PlayScreen() {
                     <span className="hidden wide:inline">{score?.coach.toFixed(1) ?? "\u00a0"}</span>
                   </>
                 }
-                className="max-wide:w-19 max-wide:rounded-xl max-wide:tall:w-24 wide:w-[5.5rem] wide:self-end tall:wide:w-[4.5rem]"
+                className="max-wide:w-[clamp(4.5rem,100cqh-1.5rem,6rem)] max-wide:rounded-xl wide:w-[5.5rem] wide:self-end tall:wide:w-[4.5rem]"
               >
-                <CoachFace mood={mood} className="w-full max-wide:tall:-ml-1.5 max-wide:tall:w-27" />
+                <CoachFace mood={mood} className="w-full max-wide:h-full max-wide:bg-top max-wide:[&>canvas]:object-cover max-wide:[&>canvas]:object-top" />
               </Avatar>
               <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                <div className="flex h-5 shrink-0 items-center gap-1.5 tall:h-6 wide:h-7!">
+                {/* На телефоне строке с именем достаётся то, что осталось от целых строк облачка. */}
+                <div className="flex min-h-0 flex-1 items-center gap-1.5 wide:h-7 wide:flex-none">
                   <span className="truncate font-bold">{settings.coachName}</span>
                   {(over || !settings.hideLevel) && <span className="text-muted tabular-nums max-wide:text-sm">({game.level})</span>}
                   {game.style !== "normal" && (
@@ -248,18 +253,18 @@ export function PlayScreen() {
                   </button>
                 </div>
                 {game.problem ? (
-                  <div role="alert" className="flex items-center gap-2 rounded-lg bg-alarm/25 px-3 py-2 text-[0.9375rem] leading-tight max-wide:mt-0.5 max-wide:min-h-0 max-wide:flex-1 max-wide:overflow-y-auto max-wide:rounded-xl max-wide:py-0.5 max-wide:text-[0.8125rem] max-wide:leading-tight max-wide:tall:text-[0.9375rem]">
+                  <div role="alert" className={`flex items-center gap-2 rounded-lg bg-alarm/25 px-3 py-2 text-[0.9375rem] leading-tight max-wide:overflow-y-auto max-wide:rounded-xl max-wide:py-[calc(var(--edge)/2)] ${SPEECH}`}>
                     <p className="flex-1 max-wide:my-auto">{game.problem}</p>
                     {/* На телефоне эта кнопка стоит под доской. */}
                     <button type="button" className="btn px-3 max-wide:hidden" onClick={game.recover}>Продолжить</button>
                   </div>
                 ) : (
-                  <div className="relative mt-0.5 flex min-h-0 flex-1 flex-col rounded-xl rounded-bl-none bg-paper text-sm leading-[1.28] tall:text-[0.9375rem] tall:leading-[1.3] text-paper-ink wide:text-base! wide:leading-snug!">
+                  <div className={`relative flex flex-col rounded-xl rounded-bl-none bg-paper text-paper-ink wide:mt-0.5 wide:min-h-0 wide:flex-1 wide:text-base/snug ${SPEECH}`}>
                     <svg viewBox="0 0 12 14" className="absolute bottom-0 -left-[0.6875rem] w-3 text-paper" aria-hidden="true">
                       <path d="M12 14V0C10 7 6 12 0 14z" fill="currentColor" />
                     </svg>
                     {/* Короткая реплика стоит в облачке посередине. */}
-                    <div aria-live="polite" data-testid="coach-bubble" className="scroll-cue min-h-0 flex-1 overflow-y-auto rounded-[inherit] px-3 py-1 wide:py-1.5 tall:wide:py-2 max-wide:flex max-wide:flex-col max-wide:*:my-auto max-wide:*:shrink-0">
+                    <div aria-live="polite" data-testid="coach-bubble" className="scroll-cue min-h-0 flex-1 overflow-y-auto rounded-[inherit] px-3 wide:py-1.5 tall:wide:py-2 max-wide:flex max-wide:flex-col max-wide:*:my-auto max-wide:*:shrink-0">
                       {waiting ? (
                         <span className="flex h-5 items-center gap-1.5" role="status" aria-label={`${settings.coachName} думает`}>
                           {[0, 1, 2].map((i) => (
@@ -269,7 +274,7 @@ export function PlayScreen() {
                       ) : (
                         // Новая реплика проявляется, растущий ответ не мигает.
                         <div key={lastCoach?.id} className="animate-appear [--from-blur:4px] [--from-y:0.25rem] [animation-duration:220ms]">
-                          {questionIsFresh && <p className="mb-1 line-clamp-1 text-sm opacity-65">Ты: {question.text}</p>}
+                          {questionIsFresh && <p className="line-clamp-1 text-[0.875em] opacity-65 wide:mb-1 wide:text-sm">Ты: {question.text}</p>}
                           <p>
                             {lastCoach?.cls && (
                               <span className="mr-1 font-bold" style={{ color: `color-mix(in srgb, ${classColor(lastCoach.cls)} 72%, black)` }}>
@@ -279,13 +284,13 @@ export function PlayScreen() {
                             )}
                             {lastCoach?.text}
                           </p>
-                          {lastCoach?.unsure && <p className="mt-1 text-sm font-medium text-[#8a5a00]">{UNSURE_NOTE}</p>}
+                          {lastCoach?.unsure && <p className="text-[0.875em] font-medium text-[#8a5a00] wide:mt-1 wide:text-sm">{UNSURE_NOTE}</p>}
                         </div>
                       )}
                     </div>
                     {/* На телефоне сбой сохранения виден в облачке: отдельная строка сдвинула бы доску. */}
                     {game.saveProblem && (
-                      <p role="status" className="mx-3 mb-1 shrink-0 text-[0.8125rem] font-semibold text-[#8a5a00] max-wide:line-clamp-1 tall:mb-2 max-wide:tall:line-clamp-2 wide:hidden">{game.saveProblem}</p>
+                      <p role="status" className="mx-3 -mt-1 mb-1 line-clamp-1 shrink-0 text-[0.8125rem] font-semibold text-[#8a5a00] tall:line-clamp-2 wide:hidden">{game.saveProblem}</p>
                     )}
                   </div>
                 )}
@@ -426,13 +431,13 @@ export function PlayScreen() {
   );
 }
 
-/** Портрет со счётом всех партий внизу. Если места по высоте мало, картинка обрезается снизу. */
+/** Портрет со счётом всех партий внизу. На телефоне он во всю высоту блока: чем она меньше, тем меньше портрет, и лицо видно целиком. */
 function Avatar({ score, className, children }: { score: ReactNode; className: string; children: ReactNode }) {
   return (
     <div className={`flex shrink-0 flex-col overflow-hidden rounded-md ${className}`}>
       <div className="min-h-0 flex-1 overflow-hidden">{children}</div>
       <span
-        className="block shrink-0 bg-[#55524e] text-center text-xs leading-4 font-bold whitespace-nowrap tabular-nums max-wide:text-[0.6875rem] max-wide:leading-5 max-wide:tall:text-[0.8125rem] max-wide:tall:leading-6"
+        className="block shrink-0 bg-[#55524e] text-center text-xs leading-4 font-bold whitespace-nowrap tabular-nums max-wide:text-[0.6875rem] max-wide:leading-5 coach-md:text-[0.8125rem] coach-md:leading-6"
         title="Счёт всех партий"
       >
         <span className="sr-only">Счёт: </span>
