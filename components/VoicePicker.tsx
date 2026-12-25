@@ -12,7 +12,7 @@ const SORTED = [...VOICES.filter((name) => name[0] === "M"), ...VOICES.filter((n
 /** Живой голос хранится на устройстве, поэтому выбирается на каждом отдельно. */
 export function VoicePicker() {
   const { voice, progress, error, install, choose, remove } = useVoice();
-  const coachName = useSettings((state) => state.coachName);
+  const { coachName, loaded, voice: on } = useSettings();
 
   function listen() {
     unlockVoice();
@@ -22,6 +22,7 @@ export function VoicePicker() {
   return (
     <section>
       <h2 className="mb-1 text-xl font-bold">Живой голос</h2>
+      {loaded && !on && <p className="mb-3 text-brass">Сейчас тренер молчит. Голос и сообщения включаются ниже, в списке «Партия и доска».</p>}
       {progress !== null ? (
         <div className="flex flex-col gap-2">
           <p className="text-muted">
@@ -54,7 +55,7 @@ export function VoicePicker() {
       ) : (
         <div className="flex flex-col items-start gap-3">
           <p className="text-muted">
-            Сейчас говорит голос браузера. Живой голос звучит естественнее. Он скачивается один раз ({MB} МБ, лучше по Wi-Fi) и остаётся на этом устройстве.
+            {on && "Сейчас говорит голос браузера. "}Живой голос звучит естественнее{on ? "" : ", чем голос браузера"}. Он скачивается один раз ({MB} МБ, лучше по Wi-Fi) и остаётся на этом устройстве.
           </p>
           <button type="button" className="btn btn-go" onClick={() => void install()}>Скачать живой голос</button>
         </div>

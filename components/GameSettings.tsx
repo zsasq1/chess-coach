@@ -10,7 +10,13 @@ import { Icon } from "./icons";
 import { Sheet } from "./Sheet";
 
 type Toggle = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings];
-type Row = { field: Toggle; label: string; hint?: string };
+type Row = {
+  field: Toggle;
+  label: string;
+  hint?: string;
+  /** Только о тренере: в партии с ботом ничего не меняет. */
+  coach?: true;
+};
 
 const PREMOVES: { value: Settings["premove"]; label: string }[] = [
   { value: "off", label: "Нет" },
@@ -18,31 +24,34 @@ const PREMOVES: { value: Settings["premove"]; label: string }[] = [
   { value: "many", label: "Несколько" },
 ];
 const PREMOVE_HINT =
-  "Можно пойти, пока думает тренер: поля станут красными. После его хода твой сделается сам, а если он уже невозможен, отменится. Передумать легко: нажми на пустое поле.";
+  "Можно пойти, пока думает соперник: поля станут красными. После его хода твой сделается сам, а если он уже невозможен, отменится. Передумать легко: нажми на пустое поле.";
 
 const GAME: Row[] = [
-  { field: "hideLevel", label: "Скрыть уровень тренера во время партии" },
-  { field: "confirmMoves", label: "Подтверждать каждый ход", hint: "Под доской появятся кнопки «Отменить» и «Подтвердить». Тренер ответит только после подтверждения." },
+  { field: "hideLevel", label: "Скрыть уровень тренера во время партии", coach: true },
+  { field: "confirmMoves", label: "Подтверждать каждый ход", hint: "Под доской появятся кнопки «Отменить» и «Подтвердить». Соперник ответит только после подтверждения." },
   { field: "autoQueen", label: "Превращаться в ферзя", hint: "Пешка на последнем поле сразу станет ферзём, без вопроса. Если в задаче нужна другая фигура, вопрос останется." },
   { field: "legalMoves", label: "Показывать допустимые ходы" },
   { field: "lastMove", label: "Подсветка последнего хода" },
-  { field: "fastAnimation", label: "Ускоренная анимация", hint: "Фигуры двигаются вдвое быстрее, и тренер отвечает раньше." },
+  { field: "fastAnimation", label: "Ускоренная анимация", hint: "Фигуры двигаются вдвое быстрее, и соперник отвечает раньше." },
   { field: "haptics", label: "Виброотклик", hint: "Телефон коротко вздрагивает при каждом ходе, а при взятии и шахе чуть сильнее." },
 ];
 const COACH: Row[] = [
-  { field: "voice", label: "Голос тренера", hint: "Тренер произносит свои реплики вслух." },
+  {
+    field: "voice", coach: true, label: "Голос и сообщения тренера",
+    hint: "Тренер говорит вслух и пишет в облачке. Если выключить, он молчит и отвечает, только когда спросишь: в чате или кнопкой «Подсказка».",
+  },
   { field: "evalBar", label: "Шкала оценки", hint: "Полоска у доски показывает, у кого сейчас лучше." },
-  { field: "arrows", label: "Стрелки", hint: "Тренер рисует на доске угрозы и идеи." },
-  { field: "badges", label: "Значки ходов", hint: "Значок на поле говорит, каким был ход: лучший, хороший, неточность, ошибка или зевок." },
+  { field: "arrows", coach: true, label: "Стрелки", hint: "Тренер рисует на доске угрозы и идеи." },
+  { field: "badges", coach: true, label: "Значки ходов", hint: "Значок на поле говорит, каким был ход: лучший, хороший, неточность, ошибка или зевок." },
 ];
 
-/** Настройки партии в окне. */
-export function SettingsSheet({ open, onClose, opener }: { open: boolean; onClose: () => void; opener: string }) {
+/** Настройки партии в окне. bot — партия с ботом: строк о тренере нет. */
+export function SettingsSheet({ open, onClose, opener, bot }: { open: boolean; onClose: () => void; opener: string; bot?: boolean }) {
   const error = useSettings((state) => state.error);
   return (
     <Sheet open={open} onClose={onClose} title="Настройки партии" id="game-settings" opener={opener}>
       {error && <p role="alert" className="bg-alarm/20 px-4 py-3 text-[0.9375rem]">{error}</p>}
-      <SettingsList cascade />
+      <SettingsList cascade bot={bot} />
       <Link href="/settings" className="flex min-h-14 items-center justify-between border-t-8 border-panel px-4 font-semibold hover:bg-raised/40">
         Все настройки <Icon name="next" className="text-muted" />
       </Link>
@@ -68,13 +77,14 @@ export function SettingsButton({ id, className = "", onClick }: { id: string; cl
 }
 
 /** Строки с переключателями: одни и те же в окне и в разделе «Настройки». */
-export function SettingsList({ cascade = false }: { cascade?: boolean }) {
+export function SettingsList({ cascade = false, bot = false }: { cascade?: boolean; bot?: boolean }) {
+  const rows = (all: Row[]) => all.filter(({ coach }) => !bot || !coach).map((row) => <Switch key={row.field} {...row} />);
   return (
     <div className={cascade ? "cascade" : ""}>
       <Premove />
-      {GAME.map((row) => <Switch key={row.field} {...row} />)}
+      {rows(GAME)}
       <div className="h-2 bg-panel" />
-      {COACH.map((row) => <Switch key={row.field} {...row} />)}
+      {rows(COACH)}
     </div>
   );
 }

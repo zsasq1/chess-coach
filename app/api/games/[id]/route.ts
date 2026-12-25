@@ -34,6 +34,7 @@ const gameSchema = z.object({
         notes: z.array(z.string().max(400)).max(12).optional(),
         undecided: z.boolean().optional(),
         hard: z.boolean().optional(),
+        arrows: z.array(arrow).max(4).optional(),
       }),
     )
     .max(600),
@@ -46,6 +47,7 @@ const gameSchema = z.object({
         mood: z.enum(MOODS).optional(),
         cls: z.enum(Object.keys(CLASS_LABEL) as MoveClass[]).optional(),
         arrows: z.array(arrow).max(4).optional(),
+        at: z.number().int().optional(),
         unsure: z.boolean().optional(),
       }),
     )

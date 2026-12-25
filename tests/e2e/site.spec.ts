@@ -176,10 +176,10 @@ test.describe("после входа", () => {
     await expect(page.getByText("DeepSeek подключён")).toBeVisible();
     await page.getByLabel("Имя тренера").fill("Борисыч");
     await page.getByLabel("Имя тренера").blur();
-    await page.getByRole("switch", { name: /Голос тренера/ }).uncheck({ force: true });
+    await page.getByRole("switch", { name: /Голос и сообщения тренера/ }).uncheck({ force: true });
     await page.waitForTimeout(400);
     await page.reload();
     await expect(page.getByLabel("Имя тренера")).toHaveValue("Борисыч");
-    await expect(page.getByRole("switch", { name: /Голос тренера/ })).not.toBeChecked();
+    await expect(page.getByRole("switch", { name: /Голос и сообщения тренера/ })).not.toBeChecked();
   });
 });

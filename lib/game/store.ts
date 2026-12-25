@@ -56,6 +56,8 @@ type GameState = {
   /** Ходы ученика, о которых тренер ещё не знает: сделанные заранее, а в свою очередь — первый из них ждёт подтверждения. */
   planned: UciMove[];
   chat: ChatMessage[];
+  /** Реплика, которая видна в облачке. null — облачка нет. */
+  shown: string | null;
   outcome: GameOutcome | null;
   reason: string | null;
   opening: string | null;
@@ -125,6 +127,10 @@ const isAbort = (error: unknown): boolean => (error as Error)?.name === "AbortEr
 const coachPause = (ms = 550) => pause(useSettings.getState().fastAnimation ? 250 : ms);
 const messageId = (): string => crypto.randomUUID().slice(0, 12);
 
+/** Ученик ушёл от тренера на другую страницу. Партия идёт дальше, но вслух тренер уже не говорит. */
+let away = false;
+export const setAway = (gone: boolean): void => void (away = gone);
+
 /**
  * Партия с тренером и партия с ботом живут отдельно: одну можно отложить и доиграть другую.
  * Бот молчит о ходах и не останавливает партию на ошибке. Оценки всё равно считаются: они нужны отчёту.
@@ -136,15 +142,22 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
   /** Короткая реплика о прошлом ходе. Звучит, если новый ход обогнал полную: иначе разбор прошлого потерялся бы. */
   let owed: (() => void) | null = null;
   let talk: AbortController | null = null;
+  /** Ответ на вопрос в чате, который ещё не дописан. */
+  let answerId: string | null = null;
   const thinking = new Map<string, Promise<Analysis>>();
   let saving: Promise<unknown> = Promise.resolve();
 
   /** Звук у тренера выключен: он молчит и на экране, а отвечает, только когда его спросили. */
   const silent = (): boolean => !withBot && !useSettings.getState().voice;
+  /** О нынешнем ходе тренер промолчит. Звук включили посреди хода — он заговорит со следующего. */
+  let hushed = false;
+  /** Дело пошло дальше: у бота и без звука облачко исчезает. Остаётся только ответ, которого ещё ждут. */
+  const hush = (): Partial<GameState> => (withBot || silent() ? { shown: answerId } : {});
 
   function newTurn(): AbortSignal {
     turn.abort();
     owed = null;
+    hushed = silent();
     turn = new AbortController();
     return turn.signal;
   }
@@ -162,8 +175,11 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
   }
 
   function guard(signal: AbortSignal, work: Promise<unknown>): void {
+    const engine = getEngine();
     work.catch((error: unknown) => {
-      if (signal.aborted || isAbort(error)) return;
+      if (signal.aborted) return;
+      // Движок общий: если его перезапустила другая партия, эта считает ход заново.
+      if (isAbort(error)) return void (getEngine() !== engine && carryOn());
       console.error(error);
       set({ problem: "Шахматный движок остановился. Нажми «Продолжить», и партия пойдёт дальше.", typing: false });
     });
@@ -190,20 +206,20 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
 
   /** asked — об этом спросили: такие слова видны и без звука. */
   function say(text: string, extra: Partial<ChatMessage> = {}, asked = false): void {
-    if (silent() && !asked) return set({ typing: false });
-    const message: ChatMessage = { id: messageId(), from: "coach", text, ...extra };
-    set((state) => ({ chat: [...state.chat, message], typing: false }));
-    if (!withBot && useSettings.getState().voice) speak(text);
+    if (hushed && !asked) return set({ typing: false });
+    const message: ChatMessage = { id: messageId(), from: "coach", text, at: get().moves.length, ...extra };
+    set((state) => ({ chat: [...state.chat, message], shown: message.id, typing: false }));
+    if (!withBot) aloud(text);
+  }
+
+  function aloud(text: string): void {
+    if (useSettings.getState().voice && !away) speak(text);
   }
 
   const recentMoods = (): Mood[] => get().chat.filter((m) => m.from === "coach").map((m) => m.mood ?? "calm");
 
   async function comment(facts: TurnFacts, fens: string[], mood: Mood, signal: AbortSignal, arrows: SquareArrow[]): Promise<void> {
-    if (silent()) {
-      owed = null;
-      set({ typing: false });
-      return save();
-    }
+    if (hushed) return save();
     set({ typing: true });
     let text: string | null = null;
     try {
@@ -214,10 +230,10 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
       });
       text = reply.text;
     } catch (error) {
-      if (signal.aborted) return;
+      if (signal.aborted || hushed) return;
       if (!(error instanceof ApiError) && !(error instanceof DOMException)) console.error(error);
     }
-    if (signal.aborted) return;
+    if (signal.aborted || hushed) return;
     owed = null;
     if (facts.hard) setLastMove({ hard: true }, fens.at(-1)!);
     say(text ?? templateComment(facts), { mood: seldom(mood, recentMoods()), cls: facts.player?.cls, arrows });
@@ -225,7 +241,7 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
   }
 
   function finish(result: { outcome: GameOutcome; reason: string }): void {
-    set({ phase: "over", outcome: result.outcome, reason: result.reason, arrows: [], typing: false, planned: [] });
+    set({ phase: "over", outcome: result.outcome, reason: result.reason, arrows: [], hintSquare: null, typing: false, planned: [], ...hush() });
     const bot = botOf(get().bot);
     if (bot) say({ win: bot.lost, loss: bot.won, draw: bot.draw }[result.outcome]);
     else say(outcomeComment(result.outcome, result.reason), { mood: outcomeMood(result.outcome, replay(get()).isCheckmate()) });
@@ -255,7 +271,7 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
     buzz(move);
     const { moves, playerColor } = get();
     const { white, score } = moves.at(-1) ?? { white: 0.5, score: "0.0" };
-    set({ ...patch, moves: [...moves, { uci: toUci(move), san: move.san, by: "coach", fen: move.after, white, score, ...(undecided && { undecided }) }] });
+    set({ ...patch, moves: [...moves, { uci: toUci(move), san: move.san, by: "coach", fen: move.after, white, score, arrows: patch.arrows, ...(undecided && { undecided }) }] });
     const end = finished(replay(get()), playerColor);
     if (end) setLastMove({ white: end.outcome === "draw" ? 0.5 : playerColor === "w" ? 0 : 1, score: end.outcome === "draw" ? "0.0" : "мат" }, move.after);
     return end;
@@ -273,7 +289,7 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
 
   async function coachTurn(signal: AbortSignal, judged: { fenBefore: string; uci: string; judgement: Judgement; before: Analysis } | null): Promise<void> {
     const fenBefore = currentFen(get());
-    set({ phase: "coach", hintStep: 0, hintSquare: null, typing: !withBot && !silent() });
+    set({ phase: "coach", hintStep: 0, hintSquare: null, typing: !withBot && !hushed });
     const { level, style, playerColor, startFen, moves } = get();
     const bot = botOf(get().bot);
     const book = await loadBook();
@@ -312,7 +328,7 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
     });
     // Партию начал тренер: сначала он говорит, как будет играть. Обычный сразу называет ход.
     const hello = moves.length === 0 ? STYLE_WORDS[style].hello : null;
-    owed = withBot ? null : () => {
+    owed = withBot || hushed ? null : () => {
       const facts = factsWith(null, judged?.judgement.after ?? 0.5);
       if (facts.hard) setLastMove({ hard: true }, move.after);
       say(templateComment(facts, hello), { mood: seldom(mood, recentMoods()), cls: judged?.judgement.cls });
@@ -331,7 +347,8 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
     if (signal.aborted) return;
     const arrows = threat ? [threat.arrow] : ideaArrows(fenBefore, uci);
     set({ arrows });
-    if (hello && !silent()) {
+    setLastMove({ arrows }, move.after);
+    if (hello && !hushed) {
       owed = null;
       say(templateComment(factsWith(threat, playerPoints), hello), { arrows });
       return save();
@@ -344,7 +361,7 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
    * Ход уже оценён и стоит последним. answer — как движок видит позицию после него.
    */
   async function answerMistake(signal: AbortSignal, fenBefore: string, move: Move, cls: MoveClass, answer?: Analysis | null): Promise<void> {
-    set({ phase: "mistake", planned: [], arrows: [], typing: !silent() });
+    set({ phase: "mistake", planned: [], arrows: [], typing: !hushed });
     save();
     const [before, after] = await Promise.all([think(fenBefore), answer ?? think(move.after)]);
     if (signal.aborted) return;
@@ -363,7 +380,7 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
       player: { fenBefore, uci, cls, before, mistake: { notes: punishment?.notes ?? notes, refutation: null } },
       coach: punishment ? { fenBefore: move.after, uci: toUci(punishment.reply), threat: null } : undefined,
     });
-    owed = () => say(templateComment(facts), { mood: seldom(mistakeMood(cls), recentMoods()), cls });
+    owed = hushed ? null : () => say(templateComment(facts), { mood: seldom(mistakeMood(cls), recentMoods()), cls });
     // Слова ИИ приходят не сразу, а фигура их не ждёт.
     guard(signal, comment(facts, fens, mistakeMood(cls), signal, punishment?.arrows ?? []));
     if (!punishment) return;
@@ -387,7 +404,7 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
 
   /** Ученик решил играть дальше, и после перезагрузки вопрос об ошибке не повторится. */
   function decide(): void {
-    if (get().phase === "mistake") setLastMove({ undecided: undefined }, currentFen(get()));
+    if (get().phase === "mistake") setLastMove({ undecided: undefined, arrows: undefined }, currentFen(get()));
   }
 
   /** Ход сделан: теперь его видит и тренер. planned — что сделано заранее после него. */
@@ -400,7 +417,7 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
     stopSpeaking();
     const last = moves.at(-1);
     set({
-      phase: "judging", typing: !withBot && !silent(), planned, arrows: [], hintSquare: null, hintStep: 0,
+      phase: "judging", typing: !withBot && !hushed, planned, arrows: [], hintSquare: null, hintStep: 0, ...hush(),
       moves: [
         ...moves,
         { uci: toUci(move), san: move.san, by: "player", fen: move.after, white: last?.white ?? 0.5, score: last?.score ?? "0.0" },
@@ -466,7 +483,7 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
         const fenBefore = fenAt(state, state.moves.length - 2);
         const move = moveFromUci(fenBefore, last.uci)!;
         if (last.cls) return guard(signal, withBot ? coachTurn(signal, null) : answerMistake(signal, fenBefore, move, last.cls));
-        set({ phase: "judging", typing: !withBot && !silent() });
+        set({ phase: "judging", typing: !withBot && !hushed });
         return guard(signal, playerTurn(signal, fenBefore, move));
       }
       return guard(signal, coachTurn(signal, null));
@@ -482,7 +499,7 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
     const index = moves.findLastIndex((move) => move.by === "player");
     if (index === -1) return null;
     stopSpeaking();
-    set({ moves: moves.slice(0, index), opening: null, arrows: [], hintSquare: null, hintStep: 0 });
+    set({ moves: moves.slice(0, index), opening: null, arrows: [], hintSquare: null, hintStep: 0, ...hush() });
     void updateOpening();
     carryOn();
     return moves[index];
@@ -533,6 +550,10 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
   // Правила поменялись посреди хода: что было сделано по прежним, отменяется.
   useSettings.subscribe((now, before) => {
     if (now.premove !== before.premove || now.confirmMoves !== before.confirmMoves) set({ planned: [] });
+    if (withBot || now.voice || !before.voice) return;
+    hushed = true;
+    owed = null;
+    set({ typing: false, ...hush() });
   });
 
   return {
@@ -546,6 +567,7 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
     moves: [],
     planned: [],
     chat: [],
+    shown: null,
     outcome: null,
     reason: null,
     opening: null,
@@ -560,22 +582,21 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
     async init() {
       if (get().phase !== "loading") return;
       try {
-        const game = await api<SavedGame | null>(`/api/games?active=${withBot ? "bot" : 1}`);
+        // Без настроек не понять, молчит ли тренер. А форме сразу нужны его уровень и имя: иначе уровень прыгал бы со стандартного.
+        const [game] = await Promise.all([api<SavedGame | null>(`/api/games?active=${withBot ? "bot" : 1}`), useSettings.getState().load()]);
         if (get().phase !== "loading") return;
-        if (!game || game.moves.length === 0) {
-          if (STATIC && !withBot) {
-            // Уровень и имя тренера нужны форме сразу: иначе возвращающийся увидит, как уровень прыгает со стандартного.
-            await useSettings.getState().load();
-            if (get().phase !== "loading") return;
-            settleReturning(settingsChanged(useSettings.getState()));
-          }
+        if (!game || game.moves.length === 0 || (withBot && !botOf(game.bot))) {
+          if (STATIC && !withBot) settleReturning(settingsChanged(useSettings.getState()));
           return set({ phase: "setup" });
         }
         if (STATIC && !withBot) markReturning();
+        const said = game.chat.findLast(({ from }) => from === "coach");
+        // Старое не всплывает: бот говорит до первого хода ученика, тренер — о том, что сейчас на доске.
+        const fresh = withBot ? !game.moves.some(({ by }) => by === "player") : !silent() && Math.abs(game.moves.length - (said?.at ?? game.moves.length)) < 2;
         set({
           id: game.id, playerColor: game.playerColor, level: game.level, style: game.style ?? "normal", bot: game.bot ?? null, startFen: game.startFen,
-          moves: game.moves, chat: game.chat, opening: game.opening, outcome: null, reason: null,
-          arrows: game.chat.at(-1)?.arrows ?? [],
+          moves: game.moves, chat: game.chat, shown: (fresh && said?.id) || null, opening: game.opening, outcome: null, reason: null,
+          arrows: (fresh && said?.arrows) || game.moves.at(-1)!.arrows || [],
         });
         carryOn();
       } catch (error) {
@@ -586,10 +607,12 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
     start({ color, level, style = "normal", bot: botId, startFen = DEFAULT_POSITION }) {
       const signal = newTurn();
       talk?.abort();
+      answerId = null;
+      if (!withBot) away = false;
       stopSpeaking();
       const bot = botOf(botId);
       set({
-        id: crypto.randomUUID(), playerColor: color, level, style, bot: bot?.id ?? null, startFen, moves: [], planned: [], chat: [], outcome: null, reason: null,
+        id: crypto.randomUUID(), playerColor: color, level, style, bot: bot?.id ?? null, startFen, moves: [], planned: [], chat: [], shown: null, outcome: null, reason: null,
         opening: null, typing: false, answering: false, arrows: [], hintSquare: null, hintStep: 0, problem: null, saveProblem: null,
       });
       void updateOpening();
@@ -692,14 +715,14 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
       const { signal } = talk;
       const gameId = get().id;
       const dialogue = get().chat.slice(-6).map((m) => ({ from: m.from, text: m.text.slice(0, 1500) }));
-      const answerId = messageId();
+      const id = (answerId = messageId());
       set((state) => ({ answering: true, chat: [...state.chat, { id: messageId(), from: "player", text }] }));
       const update = (patch: Partial<ChatMessage>) =>
-        set((state) => ({
-          chat: state.chat.some((m) => m.id === answerId)
-            ? state.chat.map((m) => (m.id === answerId ? { ...m, ...patch } : m))
-            : [...state.chat, { id: answerId, from: "coach", text: "", ...patch }],
-        }));
+        set((state) =>
+          state.chat.some((m) => m.id === id)
+            ? { chat: state.chat.map((m) => (m.id === id ? { ...m, ...patch } : m)) }
+            : { chat: [...state.chat, { id, from: "coach", text: "", at: state.moves.length, ...patch }], shown: id },
+        );
       let answer = "";
       try {
         const state = get();
@@ -757,13 +780,14 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
         const possible = possibleMentions(fens);
         const unsure = mentions(answer).some((m) => !possible.has(m.piece + m.square));
         update({ text: answer, ...(unsure && { unsure, mood: "embarrassed" }) });
-        if (useSettings.getState().voice) speak(answer);
+        aloud(answer);
       } catch (error) {
         if (signal.aborted || get().id !== gameId) return;
         const message = error instanceof ApiError ? error.message : "Не получилось ответить";
         update({ mood: "embarrassed", text: `Сейчас не могу ответить. ${message}.${error instanceof ApiError && error.code === "no_key" ? " Добавь его в разделе «Настройки»." : " Попробуй спросить ещё раз."}` });
       } finally {
         if (get().id === gameId) {
+          answerId = null;
           set({ answering: false });
           save();
         }
@@ -781,8 +805,9 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
     leave() {
       newTurn();
       talk?.abort();
+      answerId = null;
       stopSpeaking();
-      set({ phase: "setup", arrows: [], typing: false, answering: false, moves: [], planned: [], chat: [], bot: null, startFen: DEFAULT_POSITION, id: "", opening: null, outcome: null });
+      set({ phase: "setup", arrows: [], typing: false, answering: false, moves: [], planned: [], chat: [], shown: null, bot: null, startFen: DEFAULT_POSITION, id: "", opening: null, outcome: null });
     },
 
     recover() {
