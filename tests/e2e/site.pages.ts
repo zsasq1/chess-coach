@@ -564,3 +564,83 @@ test("с домашнего экрана iPhone: часы и вырез каме
   const last = await chat.getByRole("log").locator("> div:not(:empty)").last().boundingBox();
   expect((await input.boundingBox())!.y - (last!.y + last!.height)).toBeLessThan(40);
 });
+
+/** iPhone 402×874 с домашнего экрана: Chrome имитирует края, а высоту экрана и сам режим подменяем. */
+async function homeScreen(page: Page, top: number, height: number): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top, topMax: top, bottom: 34, bottomMax: 34 } });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "standalone", { value: true });
+    Object.defineProperty(window, "outerHeight", { get: () => 874 });
+  });
+  await page.setViewportSize({ width: 402, height });
+}
+
+/** Где кончаются кнопки партии, высота документа и насколько страница прокручивается. */
+const bottomEdge = (page: Page) =>
+  page.evaluate(() => {
+    const buttons = document.querySelector("[aria-label='Кнопки партии']")!.getBoundingClientRect();
+    const board = document.querySelector("[data-testid=board]")!.getBoundingClientRect();
+    const { height } = document.documentElement.getBoundingClientRect();
+    return { free: innerHeight - buttons.bottom, board: board.top, height, scroll: document.documentElement.scrollHeight - innerHeight };
+  });
+
+const onlyChrome = (browserName: string, project: string) =>
+  test.skip(browserName !== "chromium" || project !== "desktop", "Края экрана умеет имитировать только Chrome");
+
+test("с домашнего экрана iPhone: низ экрана не отдали, потом вернули", async ({ page, browserName }, info) => {
+  onlyChrome(browserName, info.project.name);
+  await homeScreen(page, 62, 812);
+  await page.goto("./");
+  // Сначала страница просит весь экран: на обрезанной 100lvh остаётся 812, и сама она бы не выросла.
+  await expect.poll(() => page.evaluate(() => document.documentElement.getBoundingClientRect().height)).toBe(874);
+  await newGame(page);
+  await myTurn(page);
+  // Не дали: прокручивать нечего, полоска «домой» ниже страницы, и место под неё не нужно.
+  await expect(page.locator("html")).toHaveAttribute("data-cut", "");
+  await expectStage(page, 56, "без низа экрана");
+  const cut = await bottomEdge(page);
+  expect(cut).toMatchObject({ height: 812, scroll: 0 });
+  expect(cut.free).toBeLessThan(34);
+
+  // Вернулись на сайт: просим снова.
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  expect((await bottomEdge(page)).height).toBe(874);
+
+  await page.setViewportSize({ width: 402, height: 874 });
+  await expect(page.locator("html")).toHaveAttribute("style", /--view: 874px/);
+  await expect(page.locator("html")).not.toHaveAttribute("data-cut");
+  await expectStage(page, 56, "весь экран");
+  const full = await bottomEdge(page);
+  expect(full).toMatchObject({ height: 874, scroll: 0 });
+  expect(full.free).toBeGreaterThanOrEqual(34);
+
+  // Клавиатура на iPhone: видно 478, а 100dvh тоже становится 812. Это не обрезка, доска стоит на месте.
+  await page.evaluate(() => {
+    Object.defineProperty(window, "innerHeight", { get: () => 478 });
+    Object.defineProperty(visualViewport!, "height", { get: () => 478 });
+  });
+  await page.setViewportSize({ width: 402, height: 812 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.clientHeight)).toBe(812);
+  expect((await bottomEdge(page)).board).toBe(full.board);
+  await expect(page.locator("html")).not.toHaveAttribute("data-cut");
+});
+
+test("с домашнего экрана iPhone на iOS 26: страница начинается под часами, место под полоску «домой» остаётся", async ({ page, browserName }, info) => {
+  onlyChrome(browserName, info.project.name);
+  await homeScreen(page, 0, 812);
+  await page.goto("./");
+  await newGame(page);
+  await myTurn(page);
+  await expectStage(page, 56, "iOS 26");
+  const edge = await bottomEdge(page);
+  expect(edge).toMatchObject({ height: 812, scroll: 0 });
+  expect(edge.free).toBeGreaterThanOrEqual(34);
+});
+
+test("во вкладке браузера высоту экрана никто не подменяет, короткая страница не прокручивается", async ({ page }) => {
+  await page.goto("./games/");
+  await expect(page.getByRole("heading", { name: "Партии" })).toBeVisible();
+  const seen = await page.evaluate(() => [document.documentElement.getAttribute("style"), document.documentElement.scrollHeight - innerHeight]);
+  expect(seen).toEqual([null, 0]);
+});
