@@ -174,13 +174,18 @@ async function chooseStyledMove(
   const price = temperature * +(process.env.TT ?? 1);
   const rated = lines.map((line) => {
     const loss = top - appeal(line);
-    const joy = taste(line.pv[0], loss, temperature);
-    return { uci: line.pv[0], joy, worth: joy - loss / price };
+    return { uci: line.pv[0], loss, joy: taste(line.pv[0], loss, temperature) };
   });
   const usual = best ?? lines[0].pv[0];
-  const plain = rated.find(({ uci }) => uci === usual)?.joy ?? taste(usual, 0, temperature);
-  const floor = +(process.env.FLOOR ?? 0);
-  const own = plain === -2 ? -2 : Math.max(floor, plain);
-  const favourite = rated.filter(({ joy }) => joy > own).sort((a, b) => b.worth - a.worth)[0];
-  return favourite && favourite.worth > own + +(process.env.BAR ?? 0) ? favourite.uci : usual;
+  // Дело дошло до мата: тут не до характера.
+  if (lines[0].mate !== null) return usual;
+  // Ход не из лучших двенадцати: он хуже любого из них.
+  const own = rated.find(({ uci }) => uci === usual) ?? { loss: Math.max(...rated.map(({ loss }) => loss)), joy: taste(usual, 0, temperature) };
+  const bar = own.joy === -2 ? -2 : Math.max(0, own.joy);
+  const worth = ({ joy, loss }: { joy: number; loss: number }) => joy - loss / price;
+  // Характер не исправляет ошибок уровня: иначе с ним тренер играл бы сильнее, чем обещает число.
+  const favourite = rated
+    .filter(({ joy, loss }) => joy > bar && loss >= own.loss - +(process.env.SLACK ?? 0))
+    .sort((a, b) => worth(b) - worth(a))[0];
+  return favourite && worth(favourite) > bar - own.loss / price ? favourite.uci : usual;
 }

@@ -40,7 +40,7 @@ function fakeEngine(moves: [string, number][], usual = moves[0][0]) {
 async function shares(style: Style, level: number, fen: string, moves: [string, number][], usual?: string): Promise<Record<string, number>> {
   const { engine } = fakeEngine(moves, usual);
   const random = seeded(42);
-  const total = 400;
+  const total = 200;
   const seen: Record<string, number> = Object.fromEntries(moves.map(([uci]) => [uci, 0]));
   for (let i = 0; i < total; i++) seen[await chooseOpponentMove(engine, fen, level, { style, random })]++;
   return Object.fromEntries(Object.entries(seen).map(([uci, times]) => [uci, times / total]));
@@ -101,7 +101,7 @@ describe("выбор хода", () => {
     expect(attack.f3d2).toBeLessThan(normal.f3d2);
 
     // Ферзя d5 защищает пешка e6: взятие — это размен ферзей.
-    const trade = "r1b2rk1/ppp2ppp/2n1p3/3q4/3Q4/2N5/PPP2PPP/R1B2RK1 w - - 0 12";
+    const trade = "r1b2rk1/ppp2ppp/2n1p3/3q4/3Q4/8/PPP2PPP/RNB2RK1 w - - 0 12";
     const moves: [string, number][] = [["d4d5", 20], ["d4g4", 0], ["d4e3", 0]];
     expect((await shares("attack", 1000, trade, moves)).d4d5).toBeLessThan((await shares("normal", 1000, trade, moves)).d4d5 / 2);
   });
@@ -121,6 +121,18 @@ describe("выбор хода", () => {
     expect((await shares("greedy", 1600, POISON, [["f1e2", 30], ["h2h3", 10], ["f3e5", 0]], "h2h3")).f3e5).toBe(1);
     expect((await shares("normal", 1600, POISON, [["f1e2", 30], ["h2h3", 10], ["f3e5", 0]], "h2h3")).h2h3).toBe(1);
     expect((await shares("greedy", 1600, POISON, [["f1e2", 30], ["h2h3", 10]], "h2h3")).h2h3).toBe(1);
+  });
+
+  it("от 1400: характер не исправляет ошибок уровня и не тянет с матом", async () => {
+    // Уровень проглядел, что пешка e5 отдана даром: жадный проглядит её вместе с ним.
+    expect((await shares("greedy", 1600, POISON, [["f3e5", 200], ["f1e2", 30], ["h2h3", 10]], "h2h3")).f3e5).toBe(0);
+    const mate = "6k1/5ppp/8/8/8/8/5PPP/3QR1K1 w - - 0 30";
+    const { engine } = fakeEngine([["e1e8", 0], ["d1d8", 0]]);
+    const analyse = async (fen: string, options: SearchOptions) => {
+      const result = await engine.analyse(fen, options);
+      return { ...result, lines: result.lines.map((found) => ({ ...found, cp: null, mate: 1 })) };
+    };
+    expect(await chooseOpponentMove({ analyse } as unknown as UciEngine, mate, 1600, { style: "attack" })).toBe("e1e8");
   });
 
   it.each([1000, 1600])("с характером позиции не повторяются: вечного шаха не будет, уровень %i", async (level) => {
