@@ -35,6 +35,7 @@ import { gradeMove } from "./grade";
 import { judgeMove, THINK, type Judgement } from "./judge";
 import { markReturning, settleReturning, settingsChanged } from "./returning";
 import { useSettings } from "./settings";
+import { STYLE_WORDS, type Style } from "./styles";
 import type { ChatMessage, MoveRecord, SavedGame } from "./types";
 
 export type Phase = "loading" | "setup" | "player" | "judging" | "mistake" | "coach" | "over";
@@ -44,6 +45,7 @@ type GameState = {
   id: string;
   playerColor: Color;
   level: number;
+  style: Style;
   startFen: string;
   moves: MoveRecord[];
   /** Ходы ученика, о которых тренер ещё не знает: сделанные заранее, а в свою очередь — первый из них ждёт подтверждения. */
@@ -63,7 +65,7 @@ type GameState = {
   saveProblem: string | null;
 
   init(): Promise<void>;
-  start(options: { color: Color; level: number; startFen?: string }): void;
+  start(options: { color: Color; level: number; style?: Style; startFen?: string }): void;
   /** Ход на доске. Не в свою очередь это ход заранее. */
   play(from: string, to: string, promotion?: string): boolean;
   confirm(): void;
@@ -155,11 +157,11 @@ export const useGame = create<GameState>((set, get) => {
   }
 
   function save(): void {
-    const { id, playerColor, level, startFen, moves, chat, outcome, reason, opening, phase } = get();
+    const { id, playerColor, level, style, startFen, moves, chat, outcome, reason, opening, phase } = get();
     if (!id || phase === "setup" || phase === "loading") return;
     const losses = moves.filter((move) => move.by === "player").map((move) => move.loss ?? 0);
     const body: Omit<SavedGame, "id" | "summary"> = {
-      playerColor, level, startFen, moves, outcome, reason, opening,
+      playerColor, level, style, startFen, moves, outcome, reason, opening,
       chat: chat.slice(-80),
       accuracy: gameAccuracy(losses),
     };
@@ -249,10 +251,12 @@ export const useGame = create<GameState>((set, get) => {
   async function coachTurn(signal: AbortSignal, judged: { fenBefore: string; uci: string; judgement: Judgement; before: Analysis } | null): Promise<void> {
     const fenBefore = currentFen(get());
     set({ phase: "coach", hintStep: 0, hintSquare: null, ...(!judged && { typing: true }) });
-    const { level, playerColor } = get();
+    const { level, style, playerColor, startFen, moves } = get();
     const book = await loadBook();
     const [uci] = await Promise.all([
-      chooseOpponentMove(getEngine(), fenBefore, level, { signal, isBook: book.has }),
+      chooseOpponentMove(getEngine(), fenBefore, level, {
+        signal, isBook: book.has, style, gambits: book, played: [startFen, ...moves.map((move) => move.fen)],
+      }),
       coachPause(),
     ]);
     if (signal.aborted) return;
@@ -269,6 +273,7 @@ export const useGame = create<GameState>((set, get) => {
         opening: get().opening,
         playerPoints,
         paused: false,
+        style,
         player: judged
           ? { fenBefore: judged.fenBefore, uci: judged.uci, cls: judged.judgement.cls, before: judged.before, mistake: null }
           : undefined,
@@ -281,8 +286,11 @@ export const useGame = create<GameState>((set, get) => {
       traded: Boolean(answered && (tookOn(move, answered.to) || tookOn(lastCoachMove(judged.fenBefore), answered.to))),
       playerChecks: answered?.san.includes("+"),
     });
+    // Партию начал тренер: сначала он говорит, как будет играть. Обычный сразу называет ход.
+    const hello = moves.length === 0 && STYLE_WORDS[style].hello;
+    const told = (facts: TurnFacts) => (hello ? `${hello} ${templateComment(facts)}` : templateComment(facts));
     owed = () =>
-      say(templateComment(factsWith(null, judged?.judgement.after ?? 0.5)), { mood: seldom(mood, recentMoods()), cls: judged?.judgement.cls });
+      say(told(factsWith(null, judged?.judgement.after ?? 0.5)), { mood: seldom(mood, recentMoods()), cls: judged?.judgement.cls });
 
     const [next, ...rest] = get().planned;
     const early = next && tryMove(new Chess(move.after), queening(next));
@@ -296,6 +304,11 @@ export const useGame = create<GameState>((set, get) => {
     if (signal.aborted) return;
     const arrows = threat ? [threat.arrow] : ideaArrows(fenBefore, uci);
     set({ arrows });
+    if (hello) {
+      owed = null;
+      say(told(factsWith(threat, playerPoints)), { arrows });
+      return save();
+    }
     await comment(factsWith(threat, playerPoints), [judged?.fenBefore ?? fenBefore, fenBefore, move.after], mood, signal, arrows);
   }
 
@@ -308,7 +321,7 @@ export const useGame = create<GameState>((set, get) => {
     save();
     const [before, after] = await Promise.all([think(fenBefore), answer ?? think(move.after)]);
     if (signal.aborted) return;
-    const { playerColor, opening, moves } = get();
+    const { playerColor, style, opening, moves } = get();
     const { white, notes = [] } = moves.at(-1)!;
     const uci = toUci(move);
     const punishment = punish(fenBefore, uci, before, after, { missed: cls === "miss" });
@@ -319,6 +332,7 @@ export const useGame = create<GameState>((set, get) => {
       opening,
       playerPoints: playerColor === "w" ? white : 1 - white,
       paused: true,
+      style,
       player: { fenBefore, uci, cls, before, mistake: { notes: punishment?.notes ?? notes, refutation: null } },
       coach: punishment ? { fenBefore: move.after, uci: toUci(punishment.reply), threat: null } : undefined,
     });
@@ -499,6 +513,7 @@ export const useGame = create<GameState>((set, get) => {
     id: "",
     playerColor: "w",
     level: 700,
+    style: "normal",
     startFen: DEFAULT_POSITION,
     moves: [],
     planned: [],
@@ -530,7 +545,7 @@ export const useGame = create<GameState>((set, get) => {
         }
         if (STATIC) markReturning();
         set({
-          id: game.id, playerColor: game.playerColor, level: game.level, startFen: game.startFen,
+          id: game.id, playerColor: game.playerColor, level: game.level, style: game.style ?? "normal", startFen: game.startFen,
           moves: game.moves, chat: game.chat, opening: game.opening, outcome: null, reason: null,
           arrows: game.chat.at(-1)?.arrows ?? [],
         });
@@ -540,18 +555,19 @@ export const useGame = create<GameState>((set, get) => {
       }
     },
 
-    start({ color, level, startFen = DEFAULT_POSITION }) {
+    start({ color, level, style = "normal", startFen = DEFAULT_POSITION }) {
       const signal = newTurn();
       talk?.abort();
       stopSpeaking();
       set({
-        id: crypto.randomUUID(), playerColor: color, level, startFen, moves: [], planned: [], chat: [], outcome: null, reason: null,
+        id: crypto.randomUUID(), playerColor: color, level, style, startFen, moves: [], planned: [], chat: [], outcome: null, reason: null,
         opening: null, typing: false, answering: false, arrows: [], hintSquare: null, hintStep: 0, problem: null, saveProblem: null,
       });
       void updateOpening();
       if (new Chess(startFen).turn() === color) {
         set({ phase: "player" });
-        say(startFen === DEFAULT_POSITION ? "Начинаем! Думай сколько нужно, время не ограничено. Твой ход." : "Продолжим с этой позиции. Твой ход.");
+        const { hello } = STYLE_WORDS[style];
+        say(hello ? `${hello} Твой ход.` : startFen === DEFAULT_POSITION ? "Начинаем! Думай сколько нужно, время не ограничено. Твой ход." : "Продолжим с этой позиции. Твой ход.");
         guard(signal, think(startFen).then(() => undefined));
       } else {
         guard(signal, coachTurn(signal, null));
@@ -668,7 +684,7 @@ export const useGame = create<GameState>((set, get) => {
         const last = state.moves.findLast((move) => move.by === "player");
         const lastWhite = state.moves.at(-1)?.white ?? 0.5;
         const facts = buildFacts({
-          fen, playerColor: state.playerColor, opening: state.opening, paused: false,
+          fen, playerColor: state.playerColor, opening: state.opening, paused: false, style: state.style,
           playerPoints: state.playerColor === "w" ? lastWhite : 1 - lastWhite,
           player: last?.cls && previousFen && analysis
             ? {

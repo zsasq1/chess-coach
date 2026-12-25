@@ -54,7 +54,7 @@ const glue = (text: string) => text.replace(/ (?=[a-h][1-8])/g, "\u00a0");
 
 export function OpeningScreen({ course }: { course: OpeningCourse }) {
   const router = useRouter();
-  const { coachName, level, arrows } = useSettings();
+  const { coachName, level, style, arrows } = useSettings();
   const phase = useGame((state) => state.phase);
   const [run, setRun] = useState(() => begin(course.lines[0].id));
   const [asking, setAsking] = useState(false);
@@ -144,7 +144,7 @@ export function OpeningScreen({ course }: { course: OpeningCourse }) {
 
   function startGame() {
     unlockVoice();
-    useGame.getState().start({ color: course.side, level, startFen: fen });
+    useGame.getState().start({ color: course.side, level, style, startFen: fen });
     router.push("/");
   }
 

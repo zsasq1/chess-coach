@@ -1,6 +1,7 @@
 import type { TurnFacts } from "./facts";
 import type { ChatRequest, ReviewRequest } from "./schema";
 import { CLASS_LABEL } from "../engine/classify";
+import { STYLE_WORDS } from "../game/styles";
 
 const CHARACTER = `Ты — личный шахматный тренер. Ты добрый и терпеливый: замечаешь хорошее, поддерживаешь, объясняешь спокойно и никогда не ругаешь.
 Ты сам играешь партию против ученика и одновременно учишь его. «Я» — это ты, тренер и соперник. «Ты» — ученик.
@@ -41,6 +42,7 @@ function factsForModel(facts: TurnFacts) {
     дебют: facts.opening,
     доска: facts.board,
     положение: facts.evaluation,
+    моя_роль_в_этой_партии: STYLE_WORDS[facts.style ?? "normal"].role,
     ход_ученика: facts.player && {
       ход: facts.player.move,
       оценка: CLASS_LABEL[facts.player.cls],

@@ -5,6 +5,7 @@ import { MOODS } from "@/lib/coach/emotions";
 import { reviewSummary } from "@/lib/coach/schema";
 import { getDb, schema } from "@/lib/db";
 import { CLASS_LABEL, type MoveClass } from "@/lib/engine/classify";
+import { STYLES } from "@/lib/game/styles";
 
 const { games } = schema;
 type Context = { params: Promise<{ id: string }> };
@@ -14,6 +15,8 @@ const arrow = z.object({ from: z.string().max(2), to: z.string().max(2), kind: z
 const gameSchema = z.object({
   playerColor: z.enum(["w", "b"]),
   level: z.number().int().min(100).max(3000),
+  /** Вкладка со старой версией сайта о характере не знает: сохранённый остаётся прежним. */
+  style: z.enum(STYLES).optional(),
   startFen: z.string().max(100),
   moves: z
     .array(

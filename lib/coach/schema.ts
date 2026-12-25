@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { STYLES } from "../game/styles";
 
 const short = z.string().max(400);
 const fen = z.string().max(100).regex(/^[1-8pnbrqkPNBRQK/]+ [wb] [KQkq-]+ (?:-|[a-h][36]) \d+ \d+$/);
@@ -20,6 +21,7 @@ export const factsSchema = z.object({
     .nullable(),
   coach: z.object({ move: z.string().max(80), notes: z.array(short).max(12), threat: short.nullable() }).nullable(),
   paused: z.boolean(),
+  style: z.enum(STYLES).optional(),
   secret: z.object({ piece: z.string().max(1), to: z.string().max(2) }).nullable(),
 });
 

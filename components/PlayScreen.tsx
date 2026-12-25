@@ -9,6 +9,7 @@ import { CLASS_LABEL } from "@/lib/engine/classify";
 import { syncReturning } from "@/lib/game/returning";
 import { useSettings } from "@/lib/game/settings";
 import { canMove, planFrom, useGame } from "@/lib/game/store";
+import { STYLE_WORDS } from "@/lib/game/styles";
 import { STATIC } from "@/lib/site";
 import { useData } from "@/lib/useData";
 import { unlockVoice } from "@/lib/voice";
@@ -128,12 +129,12 @@ export function PlayScreen() {
               {loading && (
                 <div data-typing="" className="max-wide:pt-3"><CoachBubble mood="calm" name={settings.coachName} typing /></div>
               )}
-              <SetupPanel className={loading ? "setup-loading" : undefined} onStart={({ color, level }) => game.start({ color, level })} />
+              <SetupPanel className={loading ? "setup-loading" : undefined} onStart={game.start} />
             </>
           ) : loading ? (
             <div className="max-wide:pt-3"><CoachBubble mood="calm" name={settings.coachName} typing /></div>
           ) : (
-            <SetupPanel onStart={({ color, level }) => game.start({ color, level })} />
+            <SetupPanel onStart={game.start} />
           )}
           {game.saveProblem && <p role="status" className="text-sm text-brass max-wide:order-first max-wide:pt-2">{game.saveProblem}</p>}
         </section>
@@ -226,6 +227,12 @@ export function PlayScreen() {
                 <div className="flex h-5 shrink-0 items-center gap-1.5 tall:h-6 wide:h-7!">
                   <span className="truncate font-bold">{settings.coachName}</span>
                   {(over || !settings.hideLevel) && <span className="text-muted tabular-nums max-wide:text-sm">({game.level})</span>}
+                  {game.style !== "normal" && (
+                    <span className="flex shrink-0 items-center gap-1 text-sm text-muted" title={`Характер: ${STYLE_WORDS[game.style].label.toLowerCase()}`}>
+                      <Icon name={game.style} className="size-4 wide:size-4.5" />
+                      <span className="max-wide:sr-only">{STYLE_WORDS[game.style].label}</span>
+                    </span>
+                  )}
                   <p aria-live="polite" className={`ml-auto shrink-0 text-sm wide:hidden ${yourTurn || pending ? "font-semibold" : "text-muted"}`}>{shortStatus}</p>
                   <button
                     type="button"
