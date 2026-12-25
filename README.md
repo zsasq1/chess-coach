@@ -75,7 +75,7 @@ npm run check:coach                     # настоящий DeepSeek, нуже�
 | ONNX Runtime (`public/voice`, копируется при сборке) | [onnxruntime](https://github.com/microsoft/onnxruntime) | MIT |
 | Названия дебютов (`data/openings-book.json`) | [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) | CC0 |
 
-Обновить данные: `npx tsx scripts/build-puzzles.mts` и `npx tsx scripts/build-openings.mts`.
+Обновить данные: `npx tsx scripts/build-puzzles.mts` и `npx tsx scripts/build-openings.mts`. Ходы для «Тренажёра доски» (`data/board-moves.json`) собирает из них `npx tsx scripts/build-board-moves.mts`.
 
 Тренажёр «Что задумал соперник?» берёт позиции из живых партий: там человек не заметил угрозу. Их отбирает и проверяет движком `npx tsx scripts/build-threats.mts`, около получаса. Реплики к ним собирает `lib/training/threatWords.ts`.
 
