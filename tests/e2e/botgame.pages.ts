@@ -101,7 +101,7 @@ test("партия с ботом: приветствие, ошибка без о
   await expect(bubble(page)).toHaveText(`Поражение. Партия закончилась сдачей.${GOSHA.won}`);
   await expect(page.getByRole("link", { name: "Разобрать партию" }).filter({ visible: true })).toHaveAttribute("href", /\/review\/?\?id=bot-1$/);
   await button(page, "Новая партия").click();
-  await expect(page.getByRole("button", { name: /Гоша/ }).first(), "снова выбор соперника").toBeVisible();
+  await expect(page.getByRole("radio", { name: /Гоша/ }), "снова выбор соперника").toBeAttached();
   expect(problems).toEqual([]);
 });
 
