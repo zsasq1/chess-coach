@@ -1,0 +1,162 @@
+import { expect, test, type Page } from "@playwright/test";
+import { BOTS } from "../../lib/bots";
+import { fen, move, settled } from "./helpers";
+import { PHONES } from "./stage";
+
+const play = (page: Page) => page.getByRole("button", { name: "Играть" });
+const bot = (page: Page, name: string) => page.getByRole("radio", { name: new RegExp(`^${name}`) });
+/** Верх экрана: выбранный соперник крупно. */
+const chosen = (page: Page) => page.getByRole("region", { name: "Соперник" });
+
+/** Раздел «Боты»: на компьютере ссылка слева, на телефоне в меню. */
+async function openBots(page: Page): Promise<void> {
+  const button = page.getByRole("button", { name: "Разделы" });
+  if (await button.isVisible()) await button.click();
+  await page.getByRole("link", { name: "Боты" }).filter({ visible: true }).click();
+  await expect(page.getByRole("heading", { name: "Боты" })).toBeVisible();
+}
+
+const savedGames = (page: Page) =>
+  page.evaluate(async () => {
+    const opening = indexedDB.open("chess-coach", 1);
+    await new Promise((done) => (opening.onsuccess = done));
+    const reading = opening.result.transaction("games").objectStore("games").getAll();
+    await new Promise((done) => (reading.onsuccess = done));
+    opening.result.close();
+    return reading.result.map(({ bot, level, playerColor, moves }) => ({ bot, level, playerColor, moves: moves.length }));
+  });
+
+/** Следит, показывался ли выбор бота с самого открытия страницы. */
+async function watchPicker(page: Page): Promise<() => Promise<boolean>> {
+  await page.addInitScript(() => {
+    const seen = window as never as { picker?: boolean };
+    new MutationObserver(() => {
+      if (document.querySelector("input[name=bot]")) seen.picker = true;
+    }).observe(document, { subtree: true, childList: true });
+  });
+  return () => page.evaluate(() => (window as never as { picker?: boolean }).picker === true);
+}
+
+/** Чтение партий из браузера: задержать или сломать, пока на странице не поставят window.healed. */
+async function spoilGames(page: Page, how: "slow" | "broken"): Promise<void> {
+  await page.addInitScript((how) => {
+    const { getAll } = IDBObjectStore.prototype;
+    IDBObjectStore.prototype.getAll = function (this: IDBObjectStore, ...args: unknown[]) {
+      if (how === "broken" && !(window as never as { healed?: boolean }).healed) throw new Error("база недоступна");
+      const request = getAll.apply(this, args as never);
+      if (how === "slow") {
+        Object.defineProperty(request, "onsuccess", {
+          set: (done: (event: Event) => void) => request.addEventListener("success", (event) => setTimeout(() => done.call(request, event), 1500)),
+        });
+      }
+      return request;
+    };
+  }, how);
+}
+
+test("меню → «Боты»: выбор соперника и цвета, партия и возвращение к ней после перезагрузки", async ({ page }) => {
+  const problems: string[] = [];
+  page.on("pageerror", (error) => problems.push(error.message));
+  page.on("response", (response) => {
+    if (response.status() >= 400) problems.push(`${response.status()} ${response.url()}`);
+  });
+  await page.goto("./lessons/");
+  await openBots(page);
+  await expect(page.getByRole("radio", { name: "Случайно" })).toBeChecked();
+  await expect(bot(page, "Соня"), "в первый раз — ближайший к уровню 700").toBeChecked();
+
+  await bot(page, "Борис").click();
+  for (const text of ["Борис", "850", "Таксист", "Пристегнись"]) await expect(chosen(page)).toContainText(text);
+  // Нажатие на лицо только выбирает.
+  await expect(page.getByTestId("board")).toHaveCount(0);
+  await page.getByText("Чёрные", { exact: true }).click();
+  await expect(page.getByRole("radio", { name: "Чёрные" })).toBeChecked();
+  await play(page).click();
+
+  await expect(page.getByTestId("board")).toHaveAttribute("data-fen", / b /);
+  const near = await page.getByTestId("board").evaluate((board) => {
+    const top = (square: string) => board.querySelector(`#play-square-${square}`)!.getBoundingClientRect().top;
+    return top("e8") > top("e1") ? "b" : "w";
+  });
+  expect(near, "свои фигуры снизу").toBe("b");
+  await move(page, "a7", "a6");
+  await expect(page.getByTestId("board")).toHaveAttribute("data-fen", /\/1ppppppp\/.* b /);
+  const position = await fen(page);
+  await expect.poll(() => savedGames(page)).toEqual([{ bot: "boris", level: 850, playerColor: "b", moves: 3 }]);
+
+  const pickerSeen = await watchPicker(page);
+  await spoilGames(page, "slow");
+  await page.reload();
+  await expect(page.getByTestId("board")).toHaveAttribute("data-fen", position!);
+  expect(await pickerSeen(), "выбор бота не мелькал").toBe(false);
+  expect(problems).toEqual([]);
+});
+
+test("последний соперник запомнен, а в первый раз подбирается по уровню", async ({ page }) => {
+  await page.goto("./");
+  await page.locator("#level").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("output[for=level]")).toHaveText("800");
+  await openBots(page);
+  await expect(bot(page, "Борис"), "ближе всех к уровню 800").toBeChecked();
+
+  await bot(page, "Атом").click();
+  await page.getByText("Белые", { exact: true }).click();
+  await play(page).click();
+  await expect(page.getByTestId("board")).toBeVisible();
+  // Партия без ходов не сохраняется: снова выбор, но бот уже прежний, и он виден без прокрутки.
+  await page.reload();
+  await expect(bot(page, "Атом")).toBeChecked();
+  await expect(bot(page, "Атом")).toBeInViewport({ ratio: 1 });
+  await expect(chosen(page)).toContainText("Атом");
+  await expect(page.getByRole("radio", { name: "Случайно" })).toBeChecked();
+});
+
+test("с клавиатуры: стрелки выбирают соперника, Enter начинает партию", async ({ page }) => {
+  await page.goto("./bots/");
+  await bot(page, "Соня").focus();
+  await settled(page);
+  for (const name of ["Борис", "Жанна", "Артур", "Марина", "Рустам"]) {
+    await page.keyboard.press("ArrowRight");
+    await expect(bot(page, name)).toBeChecked();
+    await expect(bot(page, name)).toBeInViewport({ ratio: 1 });
+  }
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("board")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("last-bot"))).toBe("rustam");
+});
+
+test("партии не прочитались: играть всё равно можно, а повтор помогает", async ({ page }) => {
+  await spoilGames(page, "broken");
+  await page.goto("./bots/");
+  const problem = page.getByRole("alert").filter({ hasText: "Не удалось загрузить партию" });
+  await expect(problem).toBeVisible();
+  await expect(play(page)).toBeInViewport({ ratio: 1 });
+  await page.evaluate(() => { (window as never as { healed: boolean }).healed = true; });
+  await problem.getByRole("button", { name: "Ещё раз" }).click();
+  await expect(problem).toHaveCount(0);
+  await expect(play(page)).toBeVisible();
+});
+
+test("телефон: «Играть» на виду, прокручивается только список, и от выбора ничего не прыгает", async ({ page }) => {
+  for (const { width, height } of PHONES) {
+    await page.setViewportSize({ width, height });
+    await page.goto("./bots/");
+    await expect(play(page)).toBeInViewport({ ratio: 1 });
+    await settled(page);
+    const list = page.getByRole("radiogroup", { name: "Кто играет" });
+    const { y } = (await list.boundingBox())!;
+    for (const { name } of BOTS) {
+      await bot(page, name).click();
+      await expect(chosen(page).getByRole("heading", { name })).toBeVisible();
+      expect((await list.boundingBox())!.y, `${name}: список на месте`).toBe(y);
+      const [title, box] = await chosen(page).getByText(name, { exact: true }).evaluate((node) => [node.scrollWidth, node.clientWidth]);
+      expect(title, `${name}: имя целиком`).toBeLessThanOrEqual(box);
+    }
+    await expect(play(page)).toBeInViewport({ ratio: 1 });
+    expect(await list.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true);
+    const page_ = await page.evaluate(() => [document.documentElement.scrollHeight - innerHeight, document.documentElement.scrollWidth - innerWidth]);
+    expect(page_, "страница не прокручивается").toEqual([0, 0]);
+    for (const target of [play(page), ...(await page.locator("label").all())]) expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+});
