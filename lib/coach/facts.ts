@@ -136,11 +136,15 @@ export function moveNotes(m: MoveMotifs): string[] {
   return notes;
 }
 
+/** Гамбитёр отдал пешку нарочно. */
+export const isGift = (move: Move, style?: Style): boolean =>
+  style === "gambit" && gamePhase(new Chess(move.before)) !== "endgame" && offersPawn(move);
+
 /** О своих ходах тренер говорит в духе характера: гамбитёр отдаёт пешку нарочно, а жадный ничем не жертвует. */
 function ownNotes(m: MoveMotifs, style?: Style): string[] {
   const notes = moveNotes(m);
   if (m.mate) return notes;
-  if (style === "gambit" && gamePhase(new Chess(m.move.before)) !== "endgame" && offersPawn(m.move)) return ["Отдаю пешку ради быстрой игры.", ...notes];
+  if (isGift(m.move, style)) return ["Отдаю пешку ради быстрой игры.", ...notes];
   if (style !== "greedy" || m.sacrifice < 2) return notes;
   const rest = notes.filter((note) => !note.startsWith("Это жертва"));
   return m.move.captured ? [`Не удержался, хотя ${PIECE[m.move.piece].nom} теперь под боем.`, ...rest] : rest;

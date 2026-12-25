@@ -171,10 +171,11 @@ async function chooseStyledMove(
   const { best } = await engine.analyse(fen, { elo: level, movetime: 350, depth: 12, signal });
   const { lines } = await engine.analyse(fen, { multiPv: 12, depth: 10, movetime: 300, signal });
   const top = Math.max(...lines.map(appeal));
+  const price = temperature * +(process.env.TT ?? 1);
   const rated = lines.map((line) => {
     const loss = top - appeal(line);
     const joy = taste(line.pv[0], loss, temperature);
-    return { uci: line.pv[0], joy, worth: joy - loss / temperature };
+    return { uci: line.pv[0], joy, worth: joy - loss / price };
   });
   const usual = best ?? lines[0].pv[0];
   const plain = rated.find(({ uci }) => uci === usual)?.joy ?? taste(usual, 0, temperature);

@@ -55,8 +55,9 @@ export function liking(style: Style, fen: string, uci: string, temperature: numb
   }
 
   if (style === "attack") {
-    const trade = captured && VALUE[captured] <= exchangeGain(after, to, other(color)) ? (captured === "q" ? 2 : 1.2) : 0;
-    return 1.4 * (siege(next, color) - siege(before, color)) + (move.san.includes("+") ? 0.8 : 0) - trade;
+    // Разменянная фигура к королю уже не придёт.
+    if (captured && captured !== "p" && exchangeGain(after, to, other(color)) >= VALUE[captured]) return captured === "q" ? -2.5 : -1.5;
+    return 1.4 * (siege(next, color) - siege(before, color)) + (move.san.includes("+") ? 0.8 : 0);
   }
 
   // Гамбитёр: пока идёт дебют и середина игры, пешка дешевле времени.

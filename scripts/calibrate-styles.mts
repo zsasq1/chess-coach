@@ -58,6 +58,7 @@ class Habits {
   trades = 0;
   gambits = 0;
   down = 0;
+  blunders = 0;
 
   add(move: Move, legal: Move[]): void {
     this.moves++;
@@ -67,6 +68,7 @@ class Habits {
     if (move.captured === "p") this.tookPawn++;
     if (legal.some(({ san }) => san.includes("+"))) this.couldCheck++;
     if (move.san.includes("+")) this.checks++;
+    if (move.piece !== "k" && move.piece !== "p" && exchangeGain(move.after, move.to, other(move.color)) - (move.captured ? VALUE[move.captured] : 0) >= 2) this.blunders++;
     if (legal.some(isTrade)) this.couldTrade++;
     if (isTrade(move)) this.trades++;
     if (!move.captured && move.piece !== "k") {
@@ -84,6 +86,7 @@ class Habits {
       `меняется ${share(this.trades, this.couldTrade)}`,
       `шахует ${share(this.checks, this.couldCheck)}`,
       `к королю ${share(this.closer, this.quiet)}`,
+      `подставил фигур на 100 ходов ${((100 * this.blunders) / this.moves).toFixed(1)}`,
       `подарил пешек к 15-му ходу ${(this.offers / games).toFixed(1)}`,
       `без пешки к 10-му ходу ${share(this.down, games)}`,
       `гамбитов ${share(this.gambits, games)}`,

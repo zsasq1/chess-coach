@@ -3,6 +3,7 @@ import { moveFromUci } from "../chess/notation";
 import { other } from "../chess/pieces";
 import { gamePhase, hangingPieces, moveMotifs, type MoveMotifs } from "../chess/tactics";
 import { outcomeMood, type Mood } from "../coach/emotions";
+import { isGift } from "../coach/facts";
 import { aftermath, fit, goodWords, lineStory, moveWords, slackWords, stepTitle, type Told } from "../coach/report-words";
 import { isBad, type MoveClass } from "../engine/classify";
 import { expectedPoints, flipScore, gameAccuracy } from "../engine/score";
@@ -198,6 +199,11 @@ function stepText(game: SavedGame, index: number): string {
   const { notes, best = null } = game.moves[index];
   if (!cls) return moveWords(told) ?? "Этот ход ещё не оценён.";
   if (index === lastBook(game) && game.opening) return `Это ${insidePhrase(game.opening)}. Здесь книжные ходы кончаются, дальше думаем сами.`;
+  // Отданная нарочно пешка — не зевок: гамбитёр называет её цену, а не извиняется.
+  const costly = cls === "inaccuracy" || (cls === "mistake" && notes?.[0]?.includes("пешк"));
+  if (costly && told.by === "coach" && isGift(playedAt(game, index)!, game.style)) {
+    return "Пешку я отдал нарочно, чтобы быстрее вывести фигуры. Но здесь она стоила дороже.";
+  }
   const next = game.moves[index + 1];
   if (isBad(cls) && notes?.length) {
     const move = next && playedAt(game, index + 1);
