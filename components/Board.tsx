@@ -29,6 +29,12 @@ export type BoardProps = {
   planned?: string[];
   /** Спрашивать, во что превратить пешку, даже если в настройках всегда ферзь. */
   askPromotion?: boolean;
+  /** Ответ — само поле, а не ход: нажатое или то, куда принесли фигуру. false — фигура вернётся. Фигуры не выбираются, правила не проверяются. */
+  onSquare?: (square: string) => boolean;
+  /** Поля, закрашенные своим цветом. */
+  paint?: Record<string, string>;
+  /** Буквы и цифры по краям доски. */
+  labels?: boolean;
 };
 
 const ARROW_COLOR: Record<SquareArrow["kind"], string> = { threat: "#d8432f", idea: "#e6a02c", hint: "#7cc04f" };
@@ -100,11 +106,13 @@ function Arrows({ arrows, orientation, chess }: { arrows: SquareArrow[]; orienta
 
 export default function Board({
   id, fen, orientation, movable: side, onMove, lastMove, arrows = [], hintSquare, badge, premove, planned = [], askPromotion = false,
+  onSquare, paint = {}, labels = true,
 }: BoardProps) {
   const settings = useSettings();
   const [picked, setPicked] = useState<string | null>(null);
   const [promotion, setPromotion] = useState<{ fen: string; from: string; to: string } | null>(null);
-  const chess = useMemo(() => new Chess(fen), [fen]);
+  // В тренажёре доски королей может не быть.
+  const chess = useMemo(() => new Chess(fen, { skipValidation: true }), [fen]);
   const movable = side === "both" ? chess.turn() : side;
   const early = premove?.from;
   // Далёкая позиция появляется сразу, на новой доске: иначе вся расстановка едет через доску.
@@ -121,6 +129,7 @@ export default function Board({
   const targets = useMemo(() => (selected ? movesFrom(chess, selected, early) : []), [chess, selected, early]);
 
   function attempt(from: string, to: string): boolean {
+    if (onSquare) return onSquare(to);
     if (!canMove || !onMove) return false;
     const move = (from === selected ? targets : movesFrom(chess, from, early)).find((m) => m.to === to);
     if (!move) return false;
@@ -137,6 +146,7 @@ export default function Board({
   });
 
   function handleSquare(square: string) {
+    if (onSquare) return void onSquare(square);
     if (!canMove) return;
     if (selected && selected !== square && attempt(selected, square)) return;
     const own = chess.get(square as Square)?.color === movable;
@@ -154,6 +164,7 @@ export default function Board({
     styles[lastMove.to] = { backgroundColor };
   }
   for (const square of planned) styles[square] = { backgroundColor: PLANNED };
+  for (const [square, backgroundColor] of Object.entries(paint)) styles[square] = { backgroundColor };
   if (chess.isCheck()) {
     const king = chess.findPiece({ type: "k", color: chess.turn() })[0];
     if (king) styles[king] = { background: "radial-gradient(circle, rgb(216 67 47 / 0.95) 20%, rgb(216 67 47 / 0.15) 75%)" };
@@ -187,11 +198,12 @@ export default function Board({
             dragActivationDistance: 4,
             canDragPiece: ({ piece }) => canMove && piece.pieceType[0] === movable,
             onPieceDrop: ({ sourceSquare, targetSquare }) => Boolean(targetSquare) && drop.current(sourceSquare, targetSquare!),
-            onPieceDrag: ({ square }) => square && setPicked(square),
+            onPieceDrag: ({ square }) => square && !onSquare && setPicked(square),
             onSquareClick: ({ square }) => handleSquare(square),
             draggingPieceStyle: { transform: "var(--held)" },
             dropSquareStyle: { boxShadow: "inset 0 0 0 0.2rem rgb(255 255 255 / 0.85)" },
             squareStyles: styles,
+            showNotation: labels,
             pieces: PIECES,
             boardStyle: { background: `var(--color-board-dark) ${BOARD_IMAGE} 0 0 / 100% 100%` },
             darkSquareStyle: { backgroundColor: "transparent" },
