@@ -82,8 +82,10 @@ async function seed(page: Page, solved: string[][]): Promise<void> {
 
 test("от списка уроков до решения: угроза, ответ, следующая позиция и прогресс после перезагрузки", async ({ page, isMobile }) => {
   let engine = 0;
+  let pictures = 0;
   page.on("request", (request) => {
     if (request.url().includes("/engine/")) engine++;
+    if (/\/board\/\w+\.webp/.test(request.url())) pictures++;
   });
   await page.goto("./lessons/");
   await page.getByRole("link", { name: /Что задумал соперник/ }).click();
@@ -100,11 +102,13 @@ test("от списка уроков до решения: угроза, отве
   const [square, whole] = [(await corner.boundingBox())!, (await board(page).boundingBox())!];
   expect(Math.abs(square.x - whole.x) + Math.abs(square.y + square.height - whole.y - whole.height)).toBeLessThan(3);
 
+  const loaded = pictures;
   await play(page, task.main, isMobile);
   await expect(bubble(page)).toContainText(`Верно! ${explainThreat(task.passed, task.threat.threats[0])} Теперь ответь: ходи ${side}.`);
   await expect(board(page), "ход за соперника вернулся").toHaveAttribute("data-fen", task.fen);
   await expect(arrows(page), "угроза осталась стрелкой").toHaveCount(1);
   await expect(page.getByText(`Ты играешь ${side}`)).toBeVisible();
+  expect(pictures, "фигуры не грузятся заново и не мигают").toBe(loaded);
 
   // Подходит любой верный ответ, а не только лучший.
   const [answer, reply] = task.threat.answers.at(-1)!.split(" ");
