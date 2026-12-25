@@ -93,7 +93,6 @@ describe("выбор хода", () => {
   });
 
   it("атакующий идёт к королю и не меняется", async () => {
-    // Можно разменять коней на c6, а можно вывести ферзя на h5 или отступить.
     const fen = "r1bq1rk1/ppp2ppp/2n2n2/3p4/1b1P4/2NB1N2/PPP2PPP/R1BQ1RK1 w - - 6 8";
     const quiet: [string, number][] = [["c3b5", 20], ["f3g5", 10], ["a2a3", 20], ["d3e2", 5], ["f3d2", 5]];
     const [attack, normal] = await Promise.all([shares("attack", 1000, fen, quiet), shares("normal", 1000, fen, quiet)]);
@@ -101,7 +100,8 @@ describe("выбор хода", () => {
     expect(attack.f3g5).toBeGreaterThan(2 * normal.f3g5);
     expect(attack.f3d2).toBeLessThan(normal.f3d2);
 
-    const trade = "r1b2rk1/ppp2ppp/2n5/3q4/3Q4/2N5/PPP2PPP/R1B2RK1 w - - 0 12";
+    // Ферзя d5 защищает пешка e6: взятие — это размен ферзей.
+    const trade = "r1b2rk1/ppp2ppp/2n1p3/3q4/3Q4/2N5/PPP2PPP/R1B2RK1 w - - 0 12";
     const moves: [string, number][] = [["d4d5", 20], ["d4g4", 0], ["d4e3", 0]];
     expect((await shares("attack", 1000, trade, moves)).d4d5).toBeLessThan((await shares("normal", 1000, trade, moves)).d4d5 / 2);
   });
@@ -127,10 +127,14 @@ describe("выбор хода", () => {
     const fen = "k7/pp6/8/8/Q7/8/8/6K1 w - - 0 30";
     const { engine } = fakeEngine([["a4e8", 0], ["a4d7", 0], ["g1f2", 0]]);
     const played = [moveFromUci(fen, "a4d7")!.after];
-    const random = seeded(3);
-    let again = 0;
-    for (let i = 0; i < 200; i++) if ((await chooseOpponentMove(engine, fen, level, { style: "attack", random, played })) === "a4d7") again++;
-    expect(again).toBeLessThan(20);
+    const times = async (played: string[]) => {
+      const random = seeded(3);
+      let count = 0;
+      for (let i = 0; i < 200; i++) if ((await chooseOpponentMove(engine, fen, level, { style: "attack", random, played })) === "a4d7") count++;
+      return count;
+    };
+    expect(await times([])).toBeGreaterThan(60);
+    expect(await times(played)).toBeLessThan(30);
   });
 });
 
