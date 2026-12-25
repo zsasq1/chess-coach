@@ -17,6 +17,7 @@ const gameSchema = z.object({
   level: z.number().int().min(100).max(3000),
   /** Вкладка со старой версией сайта о характере не знает: сохранённый остаётся прежним. */
   style: z.enum(STYLES).optional(),
+  bot: z.string().regex(/^[a-z]{2,20}$/).nullish(),
   startFen: z.string().max(100),
   moves: z
     .array(

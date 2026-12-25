@@ -75,7 +75,7 @@ export function pickWeakMove(
   return candidates[candidates.length - 1].uci;
 }
 
-type ChooseOptions = {
+export type ChooseOptions = {
   signal?: AbortSignal;
   random?: () => number;
   /** Позиция встречается в базе дебютов. */

@@ -38,9 +38,9 @@ async function games({ method, params, id, json }: Call): Promise<unknown> {
     return saved;
   }
   const all = (await readAll<Game>("games")).sort(newest);
-  if (params.has("active")) return all.find((game) => !game.outcome) ?? null;
+  if (params.has("active")) return all.find((game) => !game.outcome && Boolean(game.bot) === (params.get("active") === "bot")) ?? null;
   if (params.has("score")) {
-    const finished = all.filter((game) => game.outcome && game.id !== params.get("except"));
+    const finished = all.filter((game) => game.outcome && (game.bot ?? null) === params.get("bot") && game.id !== params.get("except"));
     const of = (outcome: string) => finished.filter((game) => game.outcome === outcome).length;
     return { player: of("win") + of("draw") / 2, coach: of("loss") + of("draw") / 2 };
   }

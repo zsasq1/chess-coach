@@ -7,6 +7,8 @@ import { DEFAULT_SETTINGS } from "@/lib/game/types";
 import { nodeEngine } from "@/scripts/node-engine";
 
 const shared = vi.hoisted(() => ({ engine: null as UciEngine | null, replies: [] as string[] }));
+// Без звука тренер молчит, поэтому звук включён, а вслух в тестах никто не говорит.
+vi.mock("@/lib/voice", () => ({ speak: () => {}, stopSpeaking: () => {}, unlockVoice: () => {} }));
 vi.mock("@/lib/engine/browser", () => ({ getEngine: () => shared.engine, resetEngine: () => {} }));
 // Тренер отвечает так, как нужно тесту.
 vi.mock("@/lib/engine/opponent", () => ({ chooseOpponentMove: async () => shared.replies.shift() }));
@@ -20,7 +22,7 @@ afterAll(() => {
   vi.unstubAllGlobals();
 });
 beforeEach(() => {
-  useSettings.setState({ ...DEFAULT_SETTINGS, voice: false, fastAnimation: true });
+  useSettings.setState({ ...DEFAULT_SETTINGS, fastAnimation: true });
 });
 
 const game = () => useGame.getState();

@@ -8,7 +8,7 @@ import { lookAhead } from "@/lib/chess/premove";
 import { CLASS_LABEL } from "@/lib/engine/classify";
 import { syncReturning } from "@/lib/game/returning";
 import { useSettings } from "@/lib/game/settings";
-import { canMove, planFrom, useGame } from "@/lib/game/store";
+import { canMove, planFrom, useBotGame, useGame } from "@/lib/game/store";
 import { STYLE_WORDS } from "@/lib/game/styles";
 import { STATIC } from "@/lib/site";
 import { useData } from "@/lib/useData";
@@ -36,8 +36,9 @@ const POINTS = { win: 1, draw: 0.5, loss: 0 } as const;
 const SPEECH =
   "speech max-wide:h-(--fits) max-wide:shrink-0 max-wide:text-sm/[1.09rem] max-wide:[--above:1.25rem] max-wide:[--edge:0.375rem] coach-md:text-[0.9375rem]/[1.21875rem] coach-md:[--edge:0.5rem]";
 
-export function PlayScreen() {
-  const game = useGame();
+/** Экран партии. against — с кем играем: у тренера и у бота партии разные. */
+export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" }) {
+  const game = (against === "bot" ? useBotGame : useGame)();
   const settings = useSettings();
   const [view, setView] = useState<number | null>(null);
   const [chatting, setChatting] = useState(false);
@@ -46,7 +47,7 @@ export function PlayScreen() {
   const tune = useCallback((opener: string) => setTuning({ open: true, opener }), []);
   const settingsSheet = <SettingsSheet open={tuning.open} opener={tuning.opener} onClose={() => setTuning((now) => ({ ...now, open: false }))} />;
   const { init, startFen, moves } = game;
-  const { data: series } = useData<{ player: number; coach: number }>(`/api/games?score=1&except=${game.id}`);
+  const { data: series } = useData<{ player: number; coach: number }>(`/api/games?score=1&except=${game.id}${game.bot ? `&bot=${game.bot}` : ""}`);
 
   useEffect(() => {
     void init();

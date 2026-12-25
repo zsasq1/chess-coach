@@ -17,6 +17,8 @@ export const TABLES = [
   )`,
   // Характер появился, когда партии уже были: прежние остаются обычными.
   `alter table games add column if not exists style text not null default 'normal'`,
+  // Пусто — партия с тренером.
+  `alter table games add column if not exists bot text`,
   `create index if not exists games_updated_at on games (updated_at desc)`,
   `create table if not exists puzzles (
     id serial primary key,

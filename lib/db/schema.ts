@@ -14,6 +14,7 @@ export const games = pgTable("games", {
   playerColor: text("player_color").$type<"w" | "b">().notNull(),
   level: integer("level").notNull(),
   style: text("style").$type<Style>().notNull().default("normal"),
+  bot: text("bot"),
   startFen: text("start_fen").notNull(),
   moves: jsonb("moves").$type<MoveRecord[]>().notNull().default([]),
   chat: jsonb("chat").$type<ChatMessage[]>().notNull().default([]),

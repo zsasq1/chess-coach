@@ -43,6 +43,8 @@ export type SavedGame = {
   level: number;
   /** Нет у партий, сыгранных до появления характеров: они обычные. */
   style?: Style;
+  /** Партия с ботом: кто играл вместо тренера. */
+  bot?: string | null;
   startFen: string;
   moves: MoveRecord[];
   chat: ChatMessage[];

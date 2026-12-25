@@ -47,10 +47,10 @@ const Blank = ({ children }: { children: ReactNode }) => (
 function save({ id, updatedAt, summary, ...game }: SavedGame): Promise<unknown> {
   // Только поля партии: сервер возвращает и служебные, а лишние он не примет.
   void updatedAt;
-  const { playerColor, level, style, startFen, moves, chat, outcome, reason, opening, accuracy } = game;
+  const { playerColor, level, style, bot, startFen, moves, chat, outcome, reason, opening, accuracy } = game;
   return api(`/api/games/${id}`, {
     method: "PUT",
-    json: { playerColor, level, style, startFen, moves, chat, outcome, reason, opening, accuracy, ...(summary && { summary }) },
+    json: { playerColor, level, style, bot, startFen, moves, chat, outcome, reason, opening, accuracy, ...(summary && { summary }) },
   });
 }
 

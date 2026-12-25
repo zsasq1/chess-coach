@@ -1,27 +1,28 @@
-import { and, count, desc, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import { and, count, desc, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { route } from "@/lib/api";
 import { getDb, schema } from "@/lib/db";
 
 const { games } = schema;
 
 /**
- * Список партий без ходов. ?active=1 — последняя незаконченная партия целиком.
- * ?score=1&except=<id> — общий счёт против тренера без текущей партии.
+ * Список партий без ходов. ?active=1 — последняя незаконченная партия с тренером целиком, ?active=bot — с ботом.
+ * ?score=1&except=<id> — общий счёт против тренера без текущей партии. &bot=<имя> — против этого бота.
  */
 export const GET = route(async (request) => {
   const db = await getDb();
   const { searchParams } = new URL(request.url);
   if (searchParams.has("score")) {
+    const bot = searchParams.get("bot");
     const rows = await db
       .select({ outcome: games.outcome, total: count() })
       .from(games)
-      .where(and(isNotNull(games.outcome), ne(games.id, searchParams.get("except") ?? "")))
+      .where(and(isNotNull(games.outcome), bot ? eq(games.bot, bot) : isNull(games.bot), ne(games.id, searchParams.get("except") ?? "")))
       .groupBy(games.outcome);
     const of = (outcome: string) => rows.find((row) => row.outcome === outcome)?.total ?? 0;
     return Response.json({ player: of("win") + of("draw") / 2, coach: of("loss") + of("draw") / 2 });
   }
   if (searchParams.has("active")) {
-    const [game] = await db.select().from(games).where(isNull(games.outcome)).orderBy(desc(games.updatedAt)).limit(1);
+    const [game] = await db.select().from(games).where(and(isNull(games.outcome), searchParams.get("active") === "bot" ? isNotNull(games.bot) : isNull(games.bot))).orderBy(desc(games.updatedAt)).limit(1);
     return Response.json(game ?? null);
   }
   const list = await db
@@ -31,6 +32,7 @@ export const GET = route(async (request) => {
       playerColor: games.playerColor,
       level: games.level,
       style: games.style,
+      bot: games.bot,
       outcome: games.outcome,
       reason: games.reason,
       opening: games.opening,

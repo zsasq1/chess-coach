@@ -10,6 +10,7 @@ import { BOARD_IMAGE, PieceImage } from "./PieceImage";
 /** У каждого раздела своя фигура. */
 const SECTIONS = [
   { href: "/", label: "Играть", piece: "K" },
+  { href: "/bots", label: "Боты", piece: "Q" },
   { href: "/puzzles", label: "Задачи", piece: "N" },
   { href: "/lessons", label: "Уроки", piece: "B" },
   { href: "/openings", label: "Дебюты", piece: "P" },
@@ -71,7 +72,7 @@ export function Menu() {
         <Sections
           current={current}
           onPick={(href) => (clean(path) === href ? close() : useMenu.setState({ target: href }))}
-          className="min-h-0 overscroll-contain px-4 [@media(height<28rem)]:overflow-y-auto [--row:clamp(3.25rem,(100dvh-15rem)/6,5rem)]"
+          className="min-h-0 overscroll-contain px-4 [@media(height<28rem)]:overflow-y-auto [--row:clamp(3.25rem,(100dvh-15rem)/7,5rem)]"
         />
       </div>
     </Overlay>
