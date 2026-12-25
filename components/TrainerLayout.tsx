@@ -30,7 +30,7 @@ export function TrainerLayout({
         {/* Лента и кнопки сами отступают от краёв. */}
         <div className={`wide:col-start-2 wide:px-0 ${moves ? "" : "px-4"}`}>{children}</div>
       </div>
-      {below && <div className="px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] wide:col-start-2 wide:p-0">{below}</div>}
+      {below && <div className="px-4 pb-[calc(1rem+var(--safe-bottom))] wide:col-start-2 wide:p-0">{below}</div>}
     </div>
   );
 }

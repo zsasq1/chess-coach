@@ -23,7 +23,7 @@ export function Sheet({
           </button>
           <h2 className="truncate text-center text-lg font-bold">{title}</h2>
         </header>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[var(--safe-bottom)]">{children}</div>
       </div>
     </Overlay>
   );

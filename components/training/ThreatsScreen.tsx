@@ -72,7 +72,7 @@ function Intro({ progress }: { progress: ThreatsProgress | null }) {
       <div className="contents wide:col-start-2 wide:row-start-2 wide:flex wide:flex-col wide:gap-4">
         <div className="col-span-2 [animation:none]"><Stairs solved={counts} selected={step} suited={null} onPick={setPicked} names={THREAT_STEPS} /></div>
         {/* На маленьком экране кнопка видна сразу, не дожидаясь прокрутки. */}
-        <div className="sticky bottom-0 col-span-2 -mx-4 animate-appear [--i:5] -my-3 bg-linear-to-t from-ground from-70% to-transparent px-4 pt-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] wide:static wide:m-0 wide:bg-none wide:p-0">
+        <div className="sticky bottom-0 col-span-2 -mx-4 animate-appear [--i:5] -my-3 bg-linear-to-t from-ground from-70% to-transparent px-4 pt-4 pb-[calc(0.75rem+var(--safe-bottom))] wide:static wide:m-0 wide:bg-none wide:p-0">
           <button type="button" className="btn btn-go btn-big w-full wide:min-h-13 wide:text-lg" disabled={!progress} onClick={() => openView(`?step=${step + 1}`)}>
             {counts[step] > 0 ? "Продолжить" : "Начать"}
           </button>

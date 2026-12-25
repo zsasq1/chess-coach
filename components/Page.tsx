@@ -38,7 +38,7 @@ export function PageBody({
         {aside && <div className="min-w-0 flex-1 animate-appear truncate [--from-y:0] px-2 text-right text-sm wide:ml-auto wide:flex-none wide:px-0 wide:text-base">{aside}</div>}
       </header>
       {/* Обычная страница появляется каскадом: его задают списки внутри. Экран с доской просто проявляется. */}
-      <div className={`${fit ? "animate-appear filter-none! [--from-y:0]" : "p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] wide:p-0"}`}>{children}</div>
+      <div className={`${fit ? "animate-appear filter-none! [--from-y:0]" : "p-4 pb-[calc(1rem+var(--safe-bottom))] wide:p-0"}`}>{children}</div>
     </div>
   );
 }

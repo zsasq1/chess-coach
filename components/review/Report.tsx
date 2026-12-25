@@ -206,7 +206,7 @@ export function Report({
       </div>
 
       <button type="button" className="btn btn-big w-full animate-appear [--i:3]" onClick={onNew}>Новая партия</button>
-      <div className="z-10 animate-appear filter-none! [--from-y:1.5rem] max-wide:sticky max-wide:bottom-0 max-wide:-mx-4 max-wide:bg-panel/90 max-wide:px-4 max-wide:pt-4 max-wide:pb-[calc(1rem+env(safe-area-inset-bottom))] max-wide:backdrop-blur-lg">
+      <div className="z-10 animate-appear filter-none! [--from-y:1.5rem] max-wide:sticky max-wide:bottom-0 max-wide:-mx-4 max-wide:bg-panel/90 max-wide:px-4 max-wide:pt-4 max-wide:pb-[calc(1rem+var(--safe-bottom))] max-wide:backdrop-blur-lg">
         <button type="button" className="btn btn-go btn-big w-full max-wide:text-xl" onClick={() => onOpen(0)}>Смотреть отчёт</button>
       </div>
     </div>

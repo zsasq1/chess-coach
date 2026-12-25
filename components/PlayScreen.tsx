@@ -411,7 +411,7 @@ export function PlayScreen() {
       </aside>
 
       <Overlay open={chatting} onClose={closeChat} label={`${settings.coachName}, разговор`} id="chat" opener="chat-button">
-        <div className="sheet absolute inset-x-0 bottom-0 flex max-h-[78%] min-h-[45%] flex-col gap-3 rounded-t-3xl bg-ground px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_6rem_0_var(--color-ground)]">
+        <div className="sheet absolute inset-x-0 bottom-0 flex max-h-[78%] min-h-[45%] flex-col gap-3 rounded-t-3xl bg-ground px-3 pt-3 pb-[max(0.75rem,var(--safe-bottom))] shadow-[0_6rem_0_var(--color-ground)]">
           <div className="flex items-center gap-3">
             <CoachFace mood={mood} className="size-12 rounded-lg" />
             <h2 className="flex-1 truncate text-lg font-bold">{settings.coachName}</h2>

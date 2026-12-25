@@ -62,7 +62,7 @@ export function Menu() {
     <Overlay open={open} onClose={close} label="Разделы" id="menu" opener="menu-button">
       <span className="bloom" aria-hidden="true" />
       {/* Пустые места не ловят нажатия: они попадают на фон и закрывают меню. */}
-      <div className="pointer-events-none relative flex h-full flex-col pt-[var(--safe-top)] pr-[env(safe-area-inset-right)] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] *:pointer-events-auto">
+      <div className="pointer-events-none relative flex h-full flex-col pt-[var(--safe-top)] pr-[env(safe-area-inset-right)] pb-[max(1rem,var(--safe-bottom))] pl-[env(safe-area-inset-left)] *:pointer-events-auto">
         <div className="pointer-events-none! flex h-[var(--topbar)] shrink-0 items-center px-2">
           <button type="button" aria-label="Закрыть" className="pointer-events-auto grid size-11 place-items-center rounded-lg" onClick={close}>
             <Bars />
