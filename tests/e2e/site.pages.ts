@@ -313,7 +313,7 @@ test("меню телефона: открывается, закрывается 
     await expect(button).toHaveAttribute("aria-expanded", "false");
     await button.click();
     await expect(button).toHaveAttribute("aria-expanded", "true");
-    await expect(menu.getByRole("link")).toHaveText(["Играть", "Задачи", "Уроки", "Дебюты", "Партии", "Настройки"]);
+    await expect(menu.getByRole("link")).toHaveText(["Играть", "Боты", "Задачи", "Уроки", "Дебюты", "Партии", "Настройки"]);
     await expect(menu.getByRole("link", { name: "Уроки" })).toHaveAttribute("aria-current", "page");
     expect(await menu.evaluate((node) => node.contains(document.activeElement))).toBe(true);
     // Крестик стоит ровно там же, где были три чёрточки.

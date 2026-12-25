@@ -4,13 +4,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, type CSSProperties } from "react";
 import { create } from "zustand";
+import { asset } from "@/lib/site";
 import { Overlay } from "./Overlay";
 import { BOARD_IMAGE, PieceImage } from "./PieceImage";
 
-/** У каждого раздела своя фигура. */
+/** У каждого раздела своя фигура, у ботов — голова робота. */
 const SECTIONS = [
   { href: "/", label: "Играть", piece: "K" },
-  { href: "/bots", label: "Боты", piece: "Q" },
+  { href: "/bots", label: "Боты", piece: null },
   { href: "/puzzles", label: "Задачи", piece: "N" },
   { href: "/lessons", label: "Уроки", piece: "B" },
   { href: "/openings", label: "Дебюты", piece: "P" },
@@ -98,7 +99,11 @@ export function Sections({ current, onPick, className = "", cascade = false }: {
                   className="relative size-[var(--row)] shrink-0 bg-[length:800%_800%] group-aria-[current]:shadow-[inset_0_0_0_0.1875rem_var(--color-go)]"
                   style={{ backgroundImage: BOARD_IMAGE, backgroundPosition: `0 ${(i * 100) / 7}%` }}
                 >
-                  <PieceImage piece={(here ? "w" : "b") + piece} />
+                  {piece ? (
+                    <PieceImage piece={(here ? "w" : "b") + piece} />
+                  ) : (
+                    <span aria-hidden="true" className="block size-full bg-contain" style={{ backgroundImage: `url(${asset(`/bots/${here ? "w" : "b"}-menu.webp`)})` }} />
+                  )}
                 </span>
                 {label}
               </Link>
