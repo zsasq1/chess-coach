@@ -36,7 +36,7 @@ export function SetupPanel({
   className?: string;
 }) {
   const { level, style, change, coachName } = useSettings();
-  const [side, setSide] = useState<Side>("w");
+  const [side, setSide] = useState<Side>("random");
   const fill = ((level - MIN_LEVEL) / (MAX_LEVEL - MIN_LEVEL)) * 100;
   return (
     <div className={["stage cascade grow wide:flex wide:flex-col wide:gap-4 tall:wide:gap-8", className].filter(Boolean).join(" ")}>

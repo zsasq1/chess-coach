@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { Chess, DEFAULT_POSITION } from "chess.js";
-import { fen, move, myTurn } from "./helpers";
+import { fen, move, myTurn, newGame, resign } from "./helpers";
 
 const SETUP_TEXT = /Привет! Сыграем\?/;
 const KEY = "coach-returning";
@@ -118,7 +118,7 @@ test.describe("без JavaScript", () => {
 
 test("незаконченная партия: форма не мелькает при перезагрузке, партия продолжается", async ({ page }) => {
   await page.goto("./");
-  await page.getByRole("button", { name: "Начать партию" }).click();
+  await newGame(page);
   await myTurn(page);
   await move(page, "e2", "e4");
   await myTurn(page);
@@ -167,13 +167,31 @@ test("цвет, выбранный во время загрузки, сохра�
   await myTurn(page, "b");
 });
 
+test("сразу выбран случайный цвет, и выпадают оба", async ({ page }) => {
+  for (const [chance, color] of [[0.2, "w"], [0.8, "b"]] as const) {
+    await page.goto("./");
+    await expect(page.getByRole("radio", { name: "Случайно" })).toBeChecked();
+    await page.evaluate((value) => { Math.random = () => value; }, chance);
+    await page.getByRole("button", { name: "Начать партию" }).click();
+    await myTurn(page, color);
+    const near = await page.getByTestId("board").evaluate((board) => {
+      const top = (square: string) => board.querySelector(`#play-square-${square}`)!.getBoundingClientRect().top;
+      return top("e1") > top("e8") ? "w" : "b";
+    });
+    expect(near, "свои фигуры снизу").toBe(color);
+    await resign(page);
+    await page.getByRole("button", { name: "Новая партия" }).filter({ visible: true }).click();
+    await expect(page.getByRole("radio", { name: "Случайно" }), "и в следующей партии тоже").toBeChecked();
+  }
+});
+
 test("«Начать партию» во время загрузки запускает партию, и загрузка её не перетирает", async ({ page }) => {
   await holdInit(page);
   await page.goto("./");
   const start = page.getByRole("button", { name: "Начать партию" });
   await expect(start).toBeVisible();
   await expect(page.locator(".setup-loading")).toHaveCount(1);
-  await start.click();
+  await newGame(page);
   await myTurn(page, "w");
   const position = await fen(page);
 
@@ -204,7 +222,7 @@ test("старый игрок: только «coach-renamed» и партия в
 test("переход из уроков в игру по меню с сохранённой партией не показывает форму", async ({ page }) => {
   await watch(page);
   await page.goto("./");
-  await page.getByRole("button", { name: "Начать партию" }).click();
+  await newGame(page);
   await myTurn(page);
   await move(page, "e2", "e4");
   await myTurn(page);

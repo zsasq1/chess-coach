@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { CLASS_LABEL, type MoveClass } from "@/lib/engine/classify";
 import { buildReport, type Side } from "@/lib/game/report";
 import type { SavedGame } from "@/lib/game/types";
-import { move, myTurn, resign, settled } from "./helpers";
+import { move, myTurn, newGame, resign, settled } from "./helpers";
 import { openReport, sample } from "./report";
 
 const heading = (page: Page) => page.getByRole("heading", { name: "Отчёт о партии" });
@@ -206,7 +206,7 @@ test("неоценённая партия: видно, как готовится
 
 test("крестик ведёт к партиям, новая партия начинается с чистого экрана", async ({ page }) => {
   await page.goto("./");
-  await page.getByRole("button", { name: "Начать партию" }).click();
+  await newGame(page);
   await myTurn(page);
   await move(page, "e2", "e4");
   await expect(page.getByTestId("board")).not.toHaveAttribute("data-fen", /PPPPPPPP/);

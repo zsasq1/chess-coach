@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { Chess, DEFAULT_POSITION } from "chess.js";
 import { COURSES } from "../../data/openings";
 import { STYLE_WORDS } from "../../lib/game/styles";
-import { bubble, fen, move, myTurn, resign, settled } from "./helpers";
+import { bubble, fen, move, myTurn, newGame, resign, settled } from "./helpers";
 import { expectStage, PHONES } from "./stage";
 
 const start = (page: Page) => page.getByRole("button", { name: "Начать партию" });
@@ -43,7 +43,7 @@ test("выбор, первая реплика, перезагрузка и сп�
     await choose(page, label);
     await expect(page.getByText(about)).toBeVisible();
   }
-  await start(page).click();
+  await newGame(page);
   await myTurn(page);
   await expect(bubble(page)).toHaveText(`${STYLE_WORDS.greedy.hello} Твой ход.`);
   await expect(badge(page)).toHaveText("Жадный");
@@ -70,15 +70,14 @@ test("выбор, первая реплика, перезагрузка и сп�
 test("если начинает тренер, реплика о характере стоит перед его первым ходом", async ({ page }) => {
   await page.goto("./");
   await choose(page, "Гамбитёр");
-  await page.getByText("Чёрные", { exact: true }).click();
-  await start(page).click();
+  await newGame(page, "Чёрные");
   await myTurn(page, "b");
   await expect(bubble(page)).toContainText(`${STYLE_WORDS.gambit.hello} Мой ход: пешка`);
 });
 
 test("обычный: слова прежние, знака и приписок нет", async ({ page }) => {
   await page.goto("./");
-  await start(page).click();
+  await newGame(page);
   await myTurn(page);
   await expect(bubble(page)).toHaveText("Начинаем! Думай сколько нужно, время не ограничено. Твой ход.");
   await expect(badge(page)).toHaveCount(0);
@@ -116,7 +115,7 @@ test("характер скрытием уровня не прячется, и �
   await page.getByRole("button", { name: "Настройки партии" }).filter({ visible: true }).click();
   await page.getByRole("switch", { name: "Скрыть уровень тренера во время партии" }).click();
   await page.getByRole("button", { name: "Закрыть" }).filter({ visible: true }).click();
-  await start(page).click();
+  await newGame(page);
   await myTurn(page);
   await expect(page.getByText("(700)")).toHaveCount(0);
   await expect(badge(page)).toBeVisible();
@@ -204,7 +203,7 @@ for (const { width, height, control } of PHONES) {
     await page.setViewportSize({ width, height });
     await page.goto("./");
     await choose(page, "Атакующий");
-    await start(page).click();
+    await newGame(page);
     await myTurn(page);
     const fits = async (status: string) => {
       const row = badge(page).locator("..");

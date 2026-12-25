@@ -61,10 +61,16 @@ export async function finishActiveGame(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Новая партия" }).click();
 }
 
+/** Начинает партию с экрана новой партии. Там выбрано «Случайно», поэтому цвет называем сами. */
+export async function newGame(page: Page, side: "Белые" | "Чёрные" = "Белые"): Promise<void> {
+  await page.getByText(side, { exact: true }).click();
+  await expect(page.getByRole("radio", { name: side })).toBeChecked();
+  await page.getByRole("button", { name: "Начать партию" }).click();
+}
+
 export async function startGame(page: Page, side: "Белые" | "Чёрные" = "Белые"): Promise<void> {
   await finishActiveGame(page);
-  await page.getByText(side, { exact: true }).click();
-  await page.getByRole("button", { name: "Начать партию" }).click();
+  await newGame(page, side);
 }
 
 /** Незаконченная партия белыми: последним сходил тренер. */
