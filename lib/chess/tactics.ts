@@ -215,6 +215,17 @@ export function moveMotifs(fen: string, uci: string): MoveMotifs | null {
   };
 }
 
+/** Ход подставляет пешку: теперь её можно забрать даром, а раньше было нельзя. */
+export function offersPawn({ before, after, color, to }: Move): boolean {
+  const next = new Chess(after);
+  const them = other(color);
+  return piecesOf(next, color).some(
+    ({ type, square }) =>
+      type === "p" && next.attackers(square, them).length > 0 && exchangeGain(after, square, them) >= 1 &&
+      (square === to || exchangeGain(before, square, them) < 1),
+  );
+}
+
 export function material(chess: Chess, color: Color): number {
   return piecesOf(chess, color).reduce((sum, p) => sum + (p.type === "k" ? 0 : VALUE[p.type]), 0);
 }
