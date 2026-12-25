@@ -135,6 +135,8 @@ async function chooseStyledMove(
   { signal, random = Math.random, isBook, gambits, played = [] }: ChooseOptions,
 ): Promise<string> {
   const fen = chess.fen();
+  /** Запасной ход, если движок не вернул ни одного варианта. */
+  const spare = toUci(chess.moves({ verbose: true })[0]);
   const seen = new Set(played.map(positionKey));
   const weakness = weaknessFor(level);
   const known = style === "gambit" ? (gambits?.gambits?.(positionKey(fen)) ?? []) : [];
@@ -170,15 +172,15 @@ async function chooseStyledMove(
   const temperature = weakness.temperature * (style === "greedy" ? 1 + 8 * weakness.temperature : 1);
   if (level < NATIVE_FROM) {
     const { lines } = await engine.analyse(fen, { multiPv: 40, depth: weakness.depth, movetime: 600, signal });
-    return pickWeakMove(lines, { ...weakness, temperature }, random, (uci, loss) => taste(uci, loss, weakness.temperature));
+    return lines.length ? pickWeakMove(lines, { ...weakness, temperature }, random, (uci, loss) => taste(uci, loss, weakness.temperature)) : spare;
   }
 
   // Собственная настройка Stockfish даёт один ход. Рядом ставим ходы в духе характера: нет таких — играем его.
   const { best } = await engine.analyse(fen, { elo: level, movetime: 350, depth: 12, signal });
   const { lines } = await engine.analyse(fen, { multiPv: 12, depth: 10, movetime: 300, signal });
-  const usual = best ?? lines[0].pv[0];
-  // Дело дошло до мата: тут не до характера.
-  if (lines[0].mate !== null) return usual;
+  const usual = best ?? lines[0]?.pv[0] ?? spare;
+  // Вариантов нет или дело дошло до мата: тут не до характера.
+  if (!lines.length || lines[0].mate !== null) return usual;
   const top = Math.max(...lines.map(appeal));
   const rated = lines.map((line) => {
     const loss = top - appeal(line);

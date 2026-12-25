@@ -141,6 +141,19 @@ describe("выбор хода", () => {
     expect(await chooseOpponentMove({ analyse } as unknown as UciEngine, mate, 1600, { style: "attack" })).toBe("e1e8");
   });
 
+  it("движок не вернул вариантов: ход всё равно есть", async () => {
+    const [first] = new Chess(POISON).moves({ verbose: true });
+    const move = (best: string | null, level: number, style: Style) => {
+      const analyse = async (fen: string, options: SearchOptions): Promise<Analysis> => ({ fen, best: options.elo ? best : null, lines: [] });
+      return chooseOpponentMove({ analyse } as unknown as UciEngine, POISON.replace("0 8", "0 4"), level, { style, isBook: book.has, gambits: book });
+    };
+    for (const style of STYLES.slice(1)) {
+      expect(await move(null, 1000, style)).toBe(first.from + first.to);
+      expect(await move("f1e2", 1600, style)).toBe("f1e2");
+      expect(await move(null, 1600, style)).toBe(first.from + first.to);
+    }
+  });
+
   it.each([1000, 1600])("с характером позиции не повторяются: вечного шаха не будет, уровень %i", async (level) => {
     const fen = "k7/pp6/8/8/Q7/8/8/6K1 w - - 0 30";
     const { engine } = fakeEngine([["a4e8", 0], ["a4d7", 0], ["g1f2", 0]]);
