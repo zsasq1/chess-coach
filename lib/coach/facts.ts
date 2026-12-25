@@ -22,6 +22,7 @@ import type { MoveClass } from "../engine/classify";
 import { expectedPoints } from "../engine/score";
 import type { Analysis, EngineLine } from "../engine/uci";
 import type { Style } from "../game/styles";
+import type { MoveRecord } from "../game/types";
 
 export type SquareArrow = { from: string; to: string; kind: "threat" | "idea" | "hint" };
 
@@ -37,6 +38,8 @@ export type TurnFacts = {
   coach: { move: string; notes: string[]; threat: string | null } | null;
   /** Тренер остановил партию и не должен называть лучший ход. */
   paused: boolean;
+  /** Положение ученика стало тяжёлым, и тренер об этом ещё не говорил: одной похвалы мало. */
+  hard?: boolean;
   /** С каким характером тренер играет эту партию. */
   style?: Style;
   secret: { piece: string; to: string } | null;
@@ -80,12 +83,23 @@ export function describeBoard(fen: string): string {
   return `Белые — ${side("w")}. Чёрные — ${side("b")}. Ход ${chess.turn() === "w" ? "белых" : "чёрных"}.`;
 }
 
+/** Шансы, ниже которых позиция трудная, и шансы, с которых она снова терпимая. Зазор — чтобы не повторять это из-за мелких колебаний. */
+const HARD = 0.3;
+const EASIER = 0.4;
+
+/** Пора ли сказать, что позиция трудная: один раз, пока она не выправится. moves — партия до этой реплики. */
+export function turnedHard(playerPoints: number, playerColor: Color, moves: Pick<MoveRecord, "white" | "hard">[]): boolean {
+  if (playerPoints >= HARD) return false;
+  const told = moves.findLastIndex(({ hard }) => hard);
+  return told === -1 || moves.slice(told + 1).some(({ white }) => (playerColor === "w" ? white : 1 - white) >= EASIER);
+}
+
 export function evaluationWords(playerPoints: number): string {
   if (playerPoints >= 0.93) return "у ученика выигранная позиция";
   if (playerPoints >= 0.72) return "у ученика заметное преимущество";
   if (playerPoints >= 0.57) return "у ученика немного лучше";
   if (playerPoints > 0.43) return "примерно равно";
-  if (playerPoints > 0.28) return "у тренера немного лучше";
+  if (playerPoints >= HARD) return "у тренера немного лучше";
   if (playerPoints > 0.07) return "у тренера заметное преимущество";
   return "у тренера выигранная позиция";
 }
@@ -412,6 +426,7 @@ export type FactsInput = {
   };
   coach?: { fenBefore: string; uci: string; threat: Threat | null };
   paused: boolean;
+  hard?: boolean;
   style?: Style;
 };
 
@@ -448,6 +463,7 @@ export function buildFacts(input: FactsInput): TurnFacts {
         }
       : null,
     paused: input.paused,
+    hard: input.hard,
     style: input.style,
     secret,
   };

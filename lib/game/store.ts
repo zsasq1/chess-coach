@@ -15,6 +15,7 @@ import {
   moveNotes,
   punish,
   threatPosition,
+  turnedHard,
   type SquareArrow,
   type Threat,
   type TurnFacts,
@@ -199,6 +200,7 @@ export const useGame = create<GameState>((set, get) => {
     }
     if (signal.aborted) return;
     owed = null;
+    if (facts.hard) setLastMove({ hard: true }, fens.at(-1)!);
     say(text ?? templateComment(facts), { mood: seldom(mood, recentMoods()), cls: facts.player?.cls, arrows });
     save();
   }
@@ -273,6 +275,7 @@ export const useGame = create<GameState>((set, get) => {
         opening: get().opening,
         playerPoints,
         paused: false,
+        hard: judged !== null && turnedHard(playerPoints, playerColor, get().moves),
         style,
         player: judged
           ? { fenBefore: judged.fenBefore, uci: judged.uci, cls: judged.judgement.cls, before: judged.before, mistake: null }
@@ -287,10 +290,12 @@ export const useGame = create<GameState>((set, get) => {
       playerChecks: answered?.san.includes("+"),
     });
     // Партию начал тренер: сначала он говорит, как будет играть. Обычный сразу называет ход.
-    const hello = moves.length === 0 && STYLE_WORDS[style].hello;
-    const told = (facts: TurnFacts) => (hello ? `${hello} ${templateComment(facts)}` : templateComment(facts));
-    owed = () =>
-      say(told(factsWith(null, judged?.judgement.after ?? 0.5)), { mood: seldom(mood, recentMoods()), cls: judged?.judgement.cls });
+    const hello = moves.length === 0 ? STYLE_WORDS[style].hello : null;
+    owed = () => {
+      const facts = factsWith(null, judged?.judgement.after ?? 0.5);
+      if (facts.hard) setLastMove({ hard: true }, move.after);
+      say(templateComment(facts, hello), { mood: seldom(mood, recentMoods()), cls: judged?.judgement.cls });
+    };
 
     const [next, ...rest] = get().planned;
     const early = next && tryMove(new Chess(move.after), queening(next));
@@ -306,7 +311,7 @@ export const useGame = create<GameState>((set, get) => {
     set({ arrows });
     if (hello) {
       owed = null;
-      say(told(factsWith(threat, playerPoints)), { arrows });
+      say(templateComment(factsWith(threat, playerPoints), hello), { arrows });
       return save();
     }
     await comment(factsWith(threat, playerPoints), [judged?.fenBefore ?? fenBefore, fenBefore, move.after], mood, signal, arrows);

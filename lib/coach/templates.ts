@@ -1,21 +1,27 @@
-import type { MoveClass } from "../engine/classify";
+import { CLASS_LABEL, type MoveClass } from "../engine/classify";
 import type { TurnFacts } from "./facts";
 
-/** Перед фразой на экране уже стоит название значка («Отличный ход.»), поэтому сами фразы его не повторяют. */
+/**
+ * Перед фразой на экране уже стоит название значка («Отличный ход.»), поэтому она его не пересказывает, а добавляет своё.
+ * Голос название не читает: фраза должна быть понятна и без него.
+ */
 export const PRAISE: Record<MoveClass, string[]> = {
-  brilliant: ["Вот это да!", "Великолепно! Такие ходы запоминаются."],
-  great: ["Замечательно! Это был единственный сильный ход.", "Очень точно! Другие ходы были заметно слабее."],
-  tricky: ["Ого, этот ход непросто найти!", "Глубоко! С первого взгляда его не видно."],
-  best: ["Отлично, так и надо!", "Точно в цель!", "Превосходно, сильнее не сыграть.", "Да, именно так!"],
-  excellent: ["Здорово сыграно!", "Очень хорошо!", "Так держать!"],
-  good: ["Всё в порядке.", "Неплохо, продолжай.", "Нормальный, крепкий ход."],
-  book: ["Всё по теории.", "Это известный дебют, молодец.", "Так играют и мастера."],
-  forced: ["Других ходов и не было.", "Выбирать тут было не из чего."],
-  inaccuracy: ["Можно, но есть ход точнее.", "Ничего страшного, но можно было точнее."],
-  mistake: ["Подожди, здесь есть проблема.", "Давай посмотрим на этот ход ещё раз."],
-  miss: ["Тут был хороший шанс, не спеши.", "Остановись на секунду: здесь есть возможность получше."],
+  brilliant: ["Вот это да!", "Такое запоминается надолго."],
+  great: ["Это было единственное сильное решение.", "Остальное было заметно слабее."],
+  tricky: ["Ого! Такое с первого взгляда не видно.", "Глубокая идея!"],
+  best: ["Так и надо!", "Точно в цель!", "Да, именно так!"],
+  excellent: ["Так держать!", "Мне нравится!", "Молодец!"],
+  good: ["Играем дальше.", "Продолжай в том же духе.", "Мне есть над чем подумать."],
+  book: ["Так играют и чемпионы.", "Начало знакомое, молодец.", "Проверено временем."],
+  forced: ["Тут всё понятно.", "Идём дальше."],
+  inaccuracy: ["Ничего страшного.", "Бывает, идём дальше."],
+  mistake: ["Подожди, не спеши.", "Давай посмотрим ещё раз."],
+  miss: ["Остановись на секунду.", "Не спеши, присмотрись."],
   blunder: ["Ой, осторожно!", "Стоп, это поправимо."],
 };
+
+/** Ход хороший, а положение тяжёлое. Говорится вместо похвалы и один раз, пока положение не выправится. */
+export const HARD_WORDS = ["Позиция трудная, но борьба не окончена.", "Положение непростое, но сдаваться рано."];
 
 /** Одинаковая позиция даёт одинаковую фразу, а разные чередуются. */
 function pick(options: string[], seed: string): string {
@@ -24,28 +30,41 @@ function pick(options: string[], seed: string): string {
   return options[hash % options.length];
 }
 
-/** Реплика тренера без ИИ. */
-export function templateComment(facts: TurnFacts): string {
-  const parts: string[] = [];
-  if (facts.player) {
-    parts.push(pick(PRAISE[facts.player.cls], facts.board));
-    if (facts.player.better) parts.push(`Сильнее было: ${facts.player.better}.`);
-    else parts.push(...facts.player.notes.slice(0, facts.paused ? 2 : 1));
+/** Столько знаков вместе с названием значка входит в облачко на телефоне без прокрутки. */
+export const ROOM = 112;
+
+/** Реплика тренера без ИИ. Если всё не помещается, остаётся самое важное, а порядок не меняется. hello — с чего начать. */
+export function templateComment({ player, coach, paused, hard, board }: TurnFacts, hello?: string | null): string {
+  /** rank 0 — без этого нельзя; чем больше число, тем раньше фраза уходит. */
+  const parts: { text: string; rank: number }[] = [];
+  const add = (text: string | null | undefined, rank: number) => text && parts.push({ text, rank });
+  add(hello, 0);
+  if (player) {
+    add(pick(hard ? HARD_WORDS : PRAISE[player.cls], board), hard ? 0 : 3);
+    const [note, more] = player.notes;
+    if (player.better) add(`Сильнее было: ${player.better}.`, 1);
+    else add(note, paused ? 0 : 1);
+    if (paused && !player.better) add(more, 1);
   }
   // Об ответе на ошибку уже сказано в объяснении, почему ход плохой.
-  if (facts.coach && !facts.paused) {
-    parts.push(`${facts.player ? "Мой ответ" : "Мой ход"}: ${facts.coach.move}.`);
-    if (facts.coach.threat) parts.push(facts.coach.threat);
-    else if (facts.coach.notes[0]) parts.push(facts.coach.notes[0]);
+  if (coach && !paused) {
+    add(`${player ? "Мой ответ" : "Мой ход"}: ${coach.move}.`, 0);
+    add(coach.threat ?? coach.notes[0], coach.threat ? 0 : 2);
   }
-  return parts.join(" ");
+  let room = ROOM - (player ? CLASS_LABEL[player.cls].length : 0);
+  const kept = parts.toSorted((a, b) => a.rank - b.rank).filter(({ text, rank }) => {
+    const fits = rank === 0 || text.length < room;
+    if (fits) room -= text.length + 1;
+    return fits;
+  });
+  return parts.filter((part) => kept.includes(part)).map(({ text }) => text).join(" ");
 }
 
 /** Ход вернули, и прошлая реплика больше не про эту позицию. Если это была ошибка, напоминаем, в чём она. */
 export function takeBackComment(mistake: { move: string; note?: string } | null): string {
   if (!mistake) return "Ход вернули. Попробуй другую идею.";
   if (!mistake.note) return "Ход вернули. Подумай ещё раз, спешить некуда.";
-  return `Ход вернули, спешить некуда. Напомню, что не так с ходом «${mistake.move}». ${mistake.note}`;
+  return `Ход вернули, спешить некуда. Почему не «${mistake.move}»? ${mistake.note}`;
 }
 
 export type GameOutcome = "win" | "loss" | "draw";

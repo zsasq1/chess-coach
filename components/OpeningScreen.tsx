@@ -201,8 +201,8 @@ export function OpeningScreen({ course }: { course: OpeningCourse }) {
         coach={
           // На компьютере место под реплику постоянное: кнопки под ней не прыгают от её длины.
           <div className="max-wide:h-full wide:flex wide:h-36 wide:flex-col wide:justify-end">
-            <CoachBubble stage mood={reached === moves.length ? "victory" : "calm"} name={coachName} typing={Boolean(wrong) && !answer}>
-              <p key={`${lineId}${memory}${key}`} className="animate-appear text-[0.9375rem] leading-[1.3] wide:leading-snug wide:tall:text-base wide:tall:leading-normal">
+            <CoachBubble stage mood={reached === moves.length ? "victory" : "calm"} name={coachName} typing={Boolean(wrong) && !answer} text="text-[0.9375rem]/[1.3] wide:leading-snug wide:tall:text-base wide:tall:leading-normal">
+              <p key={`${lineId}${memory}${key}`} className="animate-appear">
                 {title && <strong>{glue(title)} </strong>}
                 {glue(text)}
               </p>

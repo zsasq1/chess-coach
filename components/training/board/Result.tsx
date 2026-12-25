@@ -27,8 +27,8 @@ export function Result({ exercise, score, marks, before, problem, onRestart }: {
     <PageBody {...page(exercise)} fit>
       <TrainerLayout
         coach={
-          <CoachBubble stage mood={record ? "champion" : "calm"} name={coachName}>
-            <p className="animate-appear leading-snug tall:text-lg tall:leading-snug wide:text-lg">{problem ?? text}</p>
+          <CoachBubble stage mood={record ? "champion" : "calm"} name={coachName} text="text-lg/snug max-wide:text-base/snug coach-lg:text-lg/snug">
+            <p className="animate-appear">{problem ?? text}</p>
           </CoachBubble>
         }
         board={

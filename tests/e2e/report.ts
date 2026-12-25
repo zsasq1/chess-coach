@@ -5,8 +5,8 @@ import type { SavedGame } from "@/lib/game/types";
 /** Образцы партий делает scripts/build-report-game.mts. */
 export const sample = (name: "win" | "loss" | "long"): SavedGame => JSON.parse(readFileSync(`tests/fixtures/report-${name}.json`, "utf8"));
 
-/** Кладёт законченную партию в браузер (сайт без сервера) и открывает её отчёт. */
-export async function openReport(page: Page, game: SavedGame, view?: "moves" | "analysis"): Promise<void> {
+/** Кладёт партию в браузер: сайт без сервера хранит их там. */
+export async function putGame(page: Page, game: SavedGame): Promise<void> {
   await page.goto("./games/");
   await page.getByRole("heading", { name: "Партии", exact: true }).waitFor();
   await page.evaluate(async (saved) => {
@@ -19,5 +19,10 @@ export async function openReport(page: Page, game: SavedGame, view?: "moves" | "
     await new Promise((done) => (saving.oncomplete = done));
     opening.result.close();
   }, game);
+}
+
+/** Кладёт законченную партию в браузер и открывает её отчёт. */
+export async function openReport(page: Page, game: SavedGame, view?: "moves" | "analysis"): Promise<void> {
+  await putGame(page, game);
   await page.goto(`./review/?id=${game.id}${view ? `&view=${view}` : ""}`);
 }

@@ -19,7 +19,7 @@ export function TrainerLayout({
 }) {
   return (
     <div className="wide:grid wide:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)] wide:grid-rows-[auto_auto_auto_auto_1fr] wide:gap-x-6 wide:gap-y-4">
-      <div className={`stage h-[max(calc(var(--screen)-var(--topbar)),34rem)] [--coach:8.25rem] [--gap:0.625rem] tall:[--coach:10.5rem] wide:contents ${moves ? "" : "tall:[--gap:1rem]"}`}>
+      <div className={`stage h-[max(calc(var(--screen)-var(--topbar)),34rem)] [--coach:8.25rem] tall:[--coach:10.5rem] wide:contents not-tall:[--gap:0.625rem] ${moves ? "" : "tall:[--gap:1rem]"}`}>
         {top && <div className="wide:col-start-2">{top}</div>}
         <div className={`stage-coach px-4 wide:col-start-2 wide:px-0 ${top ? "wide:tall:-mt-2" : ""}`}>{coach}</div>
         {/* На низком экране доска чуть уже: тренеру нужны хотя бы четыре строки. */}
@@ -37,7 +37,7 @@ export function TrainerLayout({
 
 /** Ширина доски на телефоне: экран без остальных блоков и самого тесного места для тренера. Строка сверху бывает только вместе с лентой. */
 function width(top: boolean, moves: boolean): string {
-  if (top) return "max-w-[max(18rem,calc(var(--screen)-var(--topbar)-18.25rem))] tall:max-w-[calc(var(--screen)-var(--topbar)-20rem)]";
-  if (moves) return "max-w-[max(18rem,calc(var(--screen)-var(--topbar)-15.5rem))] tall:max-w-[calc(var(--screen)-var(--topbar)-18rem)]";
-  return "max-w-[max(18rem,calc(var(--screen)-var(--topbar)-13rem))] tall:max-w-[calc(var(--screen)-var(--topbar)-16rem)]";
+  if (top) return "max-w-[max(18rem,calc(var(--screen)-var(--topbar)-18.25rem))] tall:max-w-[calc(var(--screen)-var(--topbar)-var(--safe-bottom)-17.75rem)]";
+  if (moves) return "max-w-[max(18rem,calc(var(--screen)-var(--topbar)-15.5rem))] tall:max-w-[calc(var(--screen)-var(--topbar)-var(--safe-bottom)-16rem)]";
+  return "max-w-[max(18rem,calc(var(--screen)-var(--topbar)-13rem))] tall:max-w-[calc(var(--screen)-var(--topbar)-var(--safe-bottom)-16rem)]";
 }

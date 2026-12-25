@@ -21,6 +21,8 @@ export type MoveRecord = {
   notes?: string[];
   /** Ответ на ошибку: ученик ещё не решил, вернуть свой ход или играть дальше. */
   undecided?: boolean;
+  /** Ход тренера, после которого он сказал, что позиция у ученика трудная. */
+  hard?: boolean;
 };
 
 export type ChatMessage = {
