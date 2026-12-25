@@ -110,6 +110,7 @@ test.describe("после входа", () => {
     await expect.poll(progress).toEqual({ best: {}, side: "b", labels: true });
 
     const saved = { best: { "knight-b": { misses: 1, seconds: 70 } }, side: "b", labels: true };
+    expect(await put({ ...saved, side: "random" })).toBe(200);
     expect(await put(saved)).toBe(200);
     expect(await put({ ...saved, side: "x" })).toBe(400);
     expect(await put({ ...saved, best: { "knight-b": { misses: -1, seconds: 70 } } })).toBe(400);

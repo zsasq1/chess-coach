@@ -205,6 +205,8 @@ test("путь коня: прыжки, ошибка, подсказка, отм�
     // Поле под фигурой обведено белым: доска поняла, куда её несут.
     await expect(page.locator(`#trainer-square-${to}`)).toHaveCSS("box-shadow", /255, 255, 255/);
     await page.mouse.up();
+    // Библиотека перетаскивания ещё 50 мс не пропускает нажатия. Ждём по часам самой страницы: её таймеры сработают по порядку.
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 60)));
   };
   await drag(start, wrong);
   await expect(bubble(page)).toContainText(`На ${wrong} конь отсюда не прыгнет`);
@@ -309,6 +311,28 @@ test("прочитай ход: за чёрных и без подписей, з�
   await ready(page);
   await expect(board).toHaveText(/8[\s\S]*h/);
   expect((await asked(page)).color).toBe("w");
+});
+
+test("сторона по умолчанию случайная и выпадает заново в каждом подходе", async ({ page }) => {
+  await page.goto("./lessons/board/");
+  await expect(page.getByRole("radio", { name: "Случайно" })).toBeChecked();
+  const toss = (value: number) => page.evaluate((value) => void (Math.random = () => value), value);
+  const near = async () => {
+    const [low, high] = await Promise.all(["a1", "a8"].map((square) => page.locator(`#trainer-square-${square}`).boundingBox()));
+    return low!.y > high!.y ? "белые" : "чёрные";
+  };
+  await toss(0.9);
+  await card(page, "Найди поле").click();
+  await ready(page);
+  expect(await near()).toBe("чёрные");
+  await toss(0.1);
+  await press(page, wrongSquare(await named(page)));
+  await button(page, "Сначала").click();
+  await ready(page);
+  expect(await near()).toBe("белые");
+  await findAll(page);
+  await page.getByRole("link", { name: "Все упражнения" }).last().click();
+  await expect(card(page, "Найди поле")).toContainText("Лучший результат: без ошибок");
 });
 
 test("прочитай ход: не та фигура при превращении — ошибка", async ({ page }) => {
