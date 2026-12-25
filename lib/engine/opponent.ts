@@ -29,6 +29,9 @@ const OPENING: Weakness = { temperature: 0.03, oversight: 0 };
 /** Насколько любимый ход может быть лучше хода, который выбрал бы уровень. Больше — тренер с характером играл бы сильнее обычного. */
 const SLIP = 0.04;
 
+/** За любимый ход не отдают больше двух с половиной пешек. В проигранной позиции шансы почти не меняются, и одного потолка в шансах мало. */
+const MAX_DROP = 250;
+
 /** Подобрано игрой уровней между собой: npm run calibrate. */
 export function weaknessFor(level: number): Weakness {
   const t = Math.max(0, Math.min(1, (level - MIN_LEVEL) / (NATIVE_FROM - MIN_LEVEL)));
@@ -173,21 +176,22 @@ async function chooseStyledMove(
   // Собственная настройка Stockfish даёт один ход. Рядом ставим ходы в духе характера: нет таких — играем его.
   const { best } = await engine.analyse(fen, { elo: level, movetime: 350, depth: 12, signal });
   const { lines } = await engine.analyse(fen, { multiPv: 12, depth: 10, movetime: 300, signal });
-  const top = Math.max(...lines.map(appeal));
-  const rated = lines.map((line) => {
-    const loss = top - appeal(line);
-    return { uci: line.pv[0], loss, joy: taste(line.pv[0], loss, temperature) };
-  });
   const usual = best ?? lines[0].pv[0];
   // Дело дошло до мата: тут не до характера.
   if (lines[0].mate !== null) return usual;
+  const top = Math.max(...lines.map(appeal));
+  const rated = lines.map((line) => {
+    const loss = top - appeal(line);
+    const drop = line.mate === null ? lines[0].cp! - line.cp! : Infinity;
+    return { uci: line.pv[0], loss, drop, joy: taste(line.pv[0], loss, temperature) };
+  });
   // Ход не из лучших двенадцати: он хуже любого из них.
   const own = rated.find(({ uci }) => uci === usual) ?? { loss: Math.max(...rated.map(({ loss }) => loss)), joy: taste(usual, 0, temperature) };
   const bar = own.joy === -2 ? -2 : Math.max(0, own.joy);
   const worth = ({ joy, loss }: { joy: number; loss: number }) => joy - loss / temperature;
   // Характер не исправляет ошибок уровня: иначе с ним тренер играл бы сильнее, чем обещает число.
   const favourite = rated
-    .filter(({ joy, loss }) => joy > bar && loss >= own.loss - SLIP)
+    .filter(({ joy, loss, drop }) => joy > bar && loss >= own.loss - SLIP && drop <= MAX_DROP)
     .sort((a, b) => worth(b) - worth(a))[0];
   return favourite && worth(favourite) > bar - own.loss / temperature ? favourite.uci : usual;
 }
