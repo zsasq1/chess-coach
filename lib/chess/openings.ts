@@ -1,7 +1,7 @@
-import { Chess } from "chess.js";
+import { Chess, type Color } from "chess.js";
 import type { OpeningCourse } from "@/data/openings";
 import { bookHash } from "./hash";
-import { positionKey } from "./notation";
+import { positionKey, toUci } from "./notation";
 
 /** Русские названия дебютов. Чего здесь нет, показываем по-английски. */
 const RUSSIAN: Record<string, string> = {
@@ -110,6 +110,10 @@ export type OpeningBook = {
   name(key: string): string | null;
   /** К этой позиции ведёт ход, которому учит сам тренер в разделе «Дебюты». */
   taught?(key: string): boolean;
+  /** Ходы из учебных гамбитов в этой позиции. Если ход общий для нескольких вариантов, он повторяется: так он и выпадает чаще. */
+  gambits?(key: string): string[];
+  /** Известный гамбит, которому тренер не учит. */
+  isGambit?(key: string): boolean;
 };
 
 export function russianOpening(name: string): string {
@@ -131,10 +135,34 @@ function taughtPositions(courses: OpeningCourse[]): Set<string> {
   return keys;
 }
 
+/** Против e4 тренер учит чёрными только исландскому гамбиту, а белые редко его позволяют. Добавляем центральный контргамбит. */
+const ELEPHANT = ["e4", "e5", "Nf3", "d5"];
+
+/** Ходы того, кто предлагает гамбит: позиция → что в ней играть. */
+function gambitMoves(courses: OpeningCourse[]): Map<string, string[]> {
+  const found = new Map<string, string[]>();
+  const add = (side: Color, sans: string[]) => {
+    const chess = new Chess();
+    for (const san of sans) {
+      const move = chess.move(san);
+      const key = positionKey(move.before);
+      if (move.color === side) found.set(key, [...(found.get(key) ?? []), toUci(move)]);
+    }
+  };
+  for (const { side, lines } of courses.filter(({ gambit }) => gambit)) {
+    for (const { moves } of lines) add(side, moves.map(({ san }) => san));
+  }
+  for (let i = 0; i < 3; i++) add("b", ELEPHANT);
+  return found;
+}
+
 export function createBook(data: { names: Record<string, string>; unnamed: string[] }, courses: OpeningCourse[] = []): OpeningBook {
   const unnamed = new Set(data.unnamed);
   let taught: Set<string> | null = null;
+  let gambits: Map<string, string[]> | null = null;
   return {
+    isGambit: (key) => /gambit/i.test(data.names[bookHash(key)] ?? ""),
+    gambits: (key) => (gambits ??= gambitMoves(courses)).get(key) ?? [],
     taught: (key) => (taught ??= taughtPositions(courses)).has(key),
     has: (key) => {
       const hash = bookHash(key);

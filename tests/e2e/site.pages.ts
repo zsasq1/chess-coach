@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { Chess, DEFAULT_POSITION } from "chess.js";
 import { READY_SOURCE } from "../../lib/look-source";
-import { askCoach, backButton, bubble, face, fen, move, myTurn, resign, undoButton } from "./helpers";
+import { askCoach, backButton, bubble, face, fen, move, myTurn, newGame, resign, undoButton } from "./helpers";
 import { solve } from "./puzzles";
 import { expectStage, PHONES } from "./stage";
 
@@ -31,7 +31,7 @@ test("партия без сервера: игра, сохранение, сда
     if (response.status() >= 400) problems.push(`${response.status()} ${response.url()}`);
   });
   await page.goto("./");
-  await page.getByRole("button", { name: "Начать партию" }).click();
+  await newGame(page);
   await myTurn(page);
   await move(page, "e2", "e4");
   await expect(page.getByTestId("board")).not.toHaveAttribute("data-fen", /PPPPPPPP/);
@@ -54,7 +54,7 @@ test("партия без сервера: игра, сохранение, сда
   await page.goto("./games/");
   await expect(page.getByText("Поражение", { exact: true })).toBeVisible();
   await page.goto("./");
-  await page.getByRole("button", { name: "Начать партию" }).click();
+  await newGame(page);
   await expect(page.getByTitle("Счёт всех партий").first()).toContainText(isMobile ? "Ты 0.0 : 1.0" : "1.0", { useInnerText: true });
   expect(problems).toEqual([]);
 });
@@ -70,7 +70,7 @@ test("ключ DeepSeek: неверный не принимается, с вер
   await expect(page.getByText("DeepSeek подключён")).toBeVisible();
 
   await page.goto("./");
-  await page.getByRole("button", { name: "Начать партию" }).click();
+  await newGame(page);
   await myTurn(page);
   await move(page, "e2", "e4");
   await expect(bubble(page)).toContainText("Живой тренер: хороший ход");
@@ -191,7 +191,7 @@ test("доска и фигуры по ссылке на репозиторий",
   // Вид остаётся после перезагрузки и на доске в партии.
   await page.waitForTimeout(400);
   await page.goto("./");
-  await page.getByRole("button", { name: "Начать партию" }).click();
+  await newGame(page);
   await myTurn(page);
   const piece = page.locator("#play-square-e2 span[aria-hidden]").first();
   await expect.poll(() => piece.evaluate((node) => getComputedStyle(node).backgroundImage)).toContain("blob:");
@@ -266,7 +266,7 @@ test("живой голос: подменённый файл не принима
   await expect(install).toBeVisible();
 
   await page.goto("./");
-  await page.getByRole("button", { name: "Начать партию" }).click();
+  await newGame(page);
   await myTurn(page);
   await move(page, "e2", "e4");
   await expect(bubble(page)).toContainText("Мой ответ");
@@ -421,7 +421,7 @@ for (const { width, height, control } of PHONES) {
   test(`партия на телефоне: всё на одном экране, доска стоит на месте, ${width}×${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto("./");
-    await page.getByRole("button", { name: "Начать партию" }).click();
+    await newGame(page);
     await myTurn(page);
     const board = await page.getByTestId("board").boundingBox();
     expect(board!.width, "доска во всю ширину").toBe(width);
@@ -507,7 +507,7 @@ test("под доской: съеденные фигуры, лента ходо�
   expect(second.x, "двойное нажатие не сдаёт партию").toBeGreaterThan(first.x + first.width);
   await give.click();
   await page.getByRole("button", { name: "Новая партия" }).click();
-  await page.getByRole("button", { name: "Начать партию" }).click();
+  await newGame(page);
   await myTurn(page);
   await expect(page.getByRole("button", { name: "Отменить" }), "в новой партии снова обычные кнопки").toBeDisabled();
 });
@@ -545,7 +545,7 @@ test("с домашнего экрана iPhone: часы и вырез каме
     await checkMenu(path);
   }
   await page.goto("./");
-  await page.getByRole("button", { name: "Начать партию" }).click();
+  await newGame(page);
   await myTurn(page);
   await checkMenu("партия");
   await expectStage(page, 56, "партия с домашнего экрана");

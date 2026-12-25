@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { bubble, move, myTurn, resign } from "./helpers";
+import { bubble, move, myTurn, newGame, resign } from "./helpers";
 import { expectStage, PHONES } from "./stage";
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).filter({ visible: true });
@@ -14,7 +14,7 @@ const painted = (page: Page, square: string, paint: keyof typeof PAINT, board = 
 
 async function begin(page: Page): Promise<void> {
   await page.goto("./");
-  await page.getByRole("button", { name: "Начать партию" }).click();
+  await newGame(page);
   await myTurn(page);
 }
 

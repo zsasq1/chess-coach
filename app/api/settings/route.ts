@@ -4,6 +4,7 @@ import { readJson, route } from "@/lib/api";
 import { accessMode } from "@/lib/auth";
 import { getDb, schema } from "@/lib/db";
 import { MAX_LEVEL, MIN_LEVEL } from "@/lib/engine/opponent";
+import { STYLES } from "@/lib/game/styles";
 import { DEFAULT_SETTINGS, type Settings } from "@/lib/game/types";
 
 /** Старая вкладка не знает о новых настройках и пришлёт только свои: остальные остаются прежними. */
@@ -14,6 +15,7 @@ const settingsSchema: z.ZodType<Partial<Settings>> = z.object({
   arrows: z.boolean(),
   badges: z.boolean(),
   level: z.number().int().min(MIN_LEVEL).max(MAX_LEVEL),
+  style: z.enum(STYLES),
   premove: z.enum(["off", "one", "many"]),
   hideLevel: z.boolean(),
   confirmMoves: z.boolean(),

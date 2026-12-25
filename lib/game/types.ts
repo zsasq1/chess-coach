@@ -2,6 +2,7 @@ import type { MoveClass } from "../engine/classify";
 import type { Mood } from "../coach/emotions";
 import type { SquareArrow } from "../coach/facts";
 import type { ReviewSummary } from "../coach/schema";
+import type { Style } from "./styles";
 
 export type MoveRecord = {
   uci: string;
@@ -38,6 +39,8 @@ export type SavedGame = {
   id: string;
   playerColor: "w" | "b";
   level: number;
+  /** Нет у партий, сыгранных до появления характеров: они обычные. */
+  style?: Style;
   startFen: string;
   moves: MoveRecord[];
   chat: ChatMessage[];
@@ -67,6 +70,7 @@ export type Settings = {
   arrows: boolean;
   badges: boolean;
   level: number;
+  style: Style;
   /** Ходы заранее, пока ходит тренер. */
   premove: "off" | "one" | "many";
   /** Не показывать уровень тренера во время партии. */
@@ -88,6 +92,7 @@ export const DEFAULT_SETTINGS: Settings = {
   arrows: true,
   badges: true,
   level: 700,
+  style: "normal",
   premove: "many",
   hideLevel: false,
   confirmMoves: false,

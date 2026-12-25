@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { OUTCOME_LABEL } from "@/lib/game/review";
+import { STYLE_WORDS } from "@/lib/game/styles";
 import { plural } from "@/lib/chess/pieces";
 import type { SavedGame } from "@/lib/game/types";
 import { useData } from "@/lib/useData";
@@ -47,7 +48,8 @@ export function GamesScreen() {
                       </span>
                       <span className="block truncate">{game.opening ?? "Без названия дебюта"}</span>
                       <span className="block text-sm text-muted">
-                        {day.format(new Date(game.updatedAt))}, {game.playerColor === "w" ? "белыми" : "чёрными"} против уровня {game.level},{" "}
+                        {day.format(new Date(game.updatedAt))}, {game.playerColor === "w" ? "белыми" : "чёрными"} против уровня {game.level}
+                        {game.style && game.style !== "normal" && ` (${STYLE_WORDS[game.style].label.toLowerCase()})`},{" "}
                         {moves} {plural(moves, "ход", "хода", "ходов")}
                       </span>
                     </span>

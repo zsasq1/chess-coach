@@ -8,6 +8,7 @@ import {
   lineOutcome,
   lineSwing,
   moveMotifs,
+  offersPawn,
   piecesOf,
   targetsOf,
   undevelopedMinors,
@@ -20,6 +21,7 @@ import {
 import type { MoveClass } from "../engine/classify";
 import { expectedPoints } from "../engine/score";
 import type { Analysis, EngineLine } from "../engine/uci";
+import type { Style } from "../game/styles";
 
 export type SquareArrow = { from: string; to: string; kind: "threat" | "idea" | "hint" };
 
@@ -35,6 +37,8 @@ export type TurnFacts = {
   coach: { move: string; notes: string[]; threat: string | null } | null;
   /** Тренер остановил партию и не должен называть лучший ход. */
   paused: boolean;
+  /** С каким характером тренер играет эту партию. */
+  style?: Style;
   secret: { piece: string; to: string } | null;
 };
 
@@ -130,6 +134,20 @@ export function moveNotes(m: MoveMotifs): string[] {
   if (m.center) notes.push("Пешка борется за центр.");
   if (m.check && notes.length === 0) notes.push("Шах заставляет отвечать сразу.");
   return notes;
+}
+
+/** Гамбитёр отдал пешку нарочно. */
+export const isGift = (move: Move, style?: Style): boolean =>
+  style === "gambit" && gamePhase(new Chess(move.before)) !== "endgame" && offersPawn(move);
+
+/** О своих ходах тренер говорит в духе характера: гамбитёр отдаёт пешку нарочно, а жадный ничем не жертвует. */
+function ownNotes(m: MoveMotifs, style?: Style): string[] {
+  const notes = moveNotes(m);
+  if (m.mate) return notes;
+  if (isGift(m.move, style)) return ["Отдаю пешку ради быстрой игры.", ...notes];
+  if (style !== "greedy" || m.sacrifice < 2) return notes;
+  const rest = notes.filter((note) => !note.startsWith("Это жертва"));
+  return m.move.captured ? [`Не удержался, хотя ${PIECE[m.move.piece].nom} теперь под боем.`, ...rest] : rest;
 }
 
 export type Mistake = { notes: string[]; refutation: SquareArrow | null };
@@ -394,6 +412,7 @@ export type FactsInput = {
   };
   coach?: { fenBefore: string; uci: string; threat: Threat | null };
   paused: boolean;
+  style?: Style;
 };
 
 export function buildFacts(input: FactsInput): TurnFacts {
@@ -424,11 +443,12 @@ export function buildFacts(input: FactsInput): TurnFacts {
     coach: input.coach
       ? {
           move: spokenMove(moveFromUci(input.coach.fenBefore, input.coach.uci)!),
-          notes: moveNotes(moveMotifs(input.coach.fenBefore, input.coach.uci)!),
+          notes: ownNotes(moveMotifs(input.coach.fenBefore, input.coach.uci)!, input.style),
           threat: input.coach.threat?.text ?? null,
         }
       : null,
     paused: input.paused,
+    style: input.style,
     secret,
   };
 }

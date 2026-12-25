@@ -51,6 +51,7 @@ npm run publish:pages
 - Stockfish работает в браузере и решает, какой ход хороший. DeepSeek только пересказывает проверенные факты.
 - Каждое упоминание фигуры и поля в реплике сверяется с позицией (`lib/coach/validate.ts`). Реплика, которая не прошла проверку, заменяется готовой фразой.
 - Сила соперника задаётся в `lib/engine/opponent.ts`. Числа уровней приблизительные.
+- Характер тренера (обычный, атакующий, жадный, гамбитёр) добавляет к ценности хода прибавку из `lib/engine/style.ts`. Слова характеров лежат в `lib/game/styles.ts`.
 
 ## Проверки
 
@@ -59,6 +60,7 @@ npm run typecheck && npm run lint && npm test
 npm run build:e2e && npm run test:e2e   # сценарии в браузере, DeepSeek имитируется
 npm run build:pages && npm run test:pages  # версия для GitHub Pages
 npm run calibrate                       # сила соперника, около 40 секунд
+npm run calibrate:styles                # сила и повадки характеров, долго
 npm run check:coach                     # настоящий DeepSeek, нужен ключ, стоит несколько центов
 ```
 

@@ -30,6 +30,7 @@ export const GET = route(async (request) => {
       updatedAt: games.updatedAt,
       playerColor: games.playerColor,
       level: games.level,
+      style: games.style,
       outcome: games.outcome,
       reason: games.reason,
       opening: games.opening,
