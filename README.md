@@ -77,7 +77,7 @@ npm run check:coach                     # настоящий DeepSeek, нуже�
 
 Обновить данные: `npx tsx scripts/build-puzzles.mts` и `npx tsx scripts/build-openings.mts`. Ходы для «Тренажёра доски» (`data/board-moves.json`) собирает из них `npx tsx scripts/build-board-moves.mts`.
 
-Тренажёр «Что задумал соперник?» берёт позиции из живых партий: там человек не заметил угрозу. Их отбирает и проверяет движком `npx tsx scripts/build-threats.mts`, около получаса. Реплики к ним собирает `lib/training/threatWords.ts`.
+Тренажёр «Что задумал соперник?» берёт позиции из живых партий: там человек не заметил угрозу. Их отбирает и долго проверяет движком `npx tsx scripts/build-threats.mts`; с `--check` он перепроверяет уже выбранные. Реплики к ним собирает `lib/training/threatWords.ts`.
 
 Отчёт о партии (`lib/game/report.ts`) считается движком в браузере. «Рейтинг партии» приблизительный: таблицу подбирает `npx tsx scripts/calibrate-rating.mts` по партиям движка, а не людей. Образцы партий для тестов создаёт `npx tsx scripts/build-report-game.mts`.
 
