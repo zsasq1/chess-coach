@@ -40,26 +40,26 @@ function Intro({ progress, save, problem }: { progress: BoardProgress | null; sa
   const coachName = useSettings((state) => state.coachName);
   const side = progress?.side ?? "w";
   return (
-    <div className="cascade flex flex-col gap-4 wide:grid wide:grid-cols-[minmax(20rem,28rem)_minmax(0,1fr)] wide:grid-rows-[auto_auto_1fr] wide:gap-x-10">
-      {problem && <div className="wide:col-span-2"><Problem text={problem} /></div>}
-      <div className="wide:col-start-1">
+    <div className="grid gap-4 wide:grid-cols-[minmax(20rem,28rem)_minmax(0,1fr)] wide:items-start wide:gap-x-10">
+      <div className="cascade flex flex-col gap-4">
+        {problem && <Problem text={problem} />}
         <CoachBubble mood="calm" name={coachName}>
           <p className="text-[0.9375rem] leading-snug wide:text-base">
             Когда поля и ходы коня видно сразу, партия читается легче. За чёрных и без подписей труднее, поэтому лучший результат там свой.
           </p>
         </CoachBubble>
+        <div className="grid grid-cols-2 gap-3">
+          <Choice
+            label="Сторона" value={progress?.side} options={[["w", "Белые"], ["b", "Чёрные"]]}
+            onChange={(side) => void save((now) => ({ ...now, side }))}
+          />
+          <Choice
+            label="Буквы и цифры" value={progress?.labels} options={[[true, "Есть"], [false, "Нет"]]}
+            onChange={(labels) => void save((now) => ({ ...now, labels }))}
+          />
+        </div>
       </div>
-      <div className="grid grid-cols-2 gap-3 wide:col-start-1">
-        <Choice
-          label="Сторона" value={progress?.side} options={[["w", "Белые"], ["b", "Чёрные"]]}
-          onChange={(side) => void save((now) => ({ ...now, side }))}
-        />
-        <Choice
-          label="Буквы и цифры" value={progress?.labels} options={[[true, "Есть"], [false, "Нет"]]}
-          onChange={(labels) => void save((now) => ({ ...now, labels }))}
-        />
-      </div>
-      <ul className="flex flex-col gap-1 wide:col-start-2 wide:row-span-3 wide:row-start-1" aria-label="Упражнения">
+      <ul className="cascade flex flex-col gap-1 [--after:2]" aria-label="Упражнения">
         {EXERCISES.map(({ id, name, short, fen }) => {
           const best = progress?.best[bestKey(id, progress)];
           return (
