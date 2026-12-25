@@ -19,7 +19,7 @@ import {
 } from "../chess/tactics";
 import type { MoveClass } from "../engine/classify";
 import { expectedPoints } from "../engine/score";
-import type { Analysis } from "../engine/uci";
+import type { Analysis, EngineLine } from "../engine/uci";
 
 export type SquareArrow = { from: string; to: string; kind: "threat" | "idea" | "hint" };
 
@@ -41,7 +41,7 @@ export type TurnFacts = {
 const cap = (text: string): string => text[0].toUpperCase() + text.slice(1);
 const at = (p: Placed, form: "nom" | "acc" | "gen" = "nom"): string => `${PIECE[p.type][form]} ${p.square}`;
 
-function listPieces(pieces: Placed[], form: "nom" | "acc" = "acc"): string {
+export function listPieces(pieces: Placed[], form: "nom" | "acc" = "acc"): string {
   const names = pieces.map((p) => at(p, form));
   return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} и ${names.at(-1)}`;
 }
@@ -143,11 +143,13 @@ type MistakeOptions = {
   acted?: boolean;
   /** Задача: не намекать, что здесь можно было найти. */
   secret?: boolean;
+  /** Ученик защищается, а не ищет выигрыш: если материал не теряется, говорим, у кого теперь лучше. */
+  defence?: boolean;
 };
 
 /** Почему ход плохой. Лучший ход здесь не называем. */
 export function explainMistake(fenBefore: string, uci: string, before: Analysis, after: Analysis, options: MistakeOptions = {}): Mistake {
-  const { by = "player", missed = false, acted = false, secret = false } = options;
+  const { by = "player", missed = false, acted = false, secret = false, defence = false } = options;
   const take = acted ? "забираю" : "я могу забрать";
   /** Одна и та же мысль с двух сторон: ошибся ученик или тренер. */
   const say = (aboutPlayer: string, aboutCoach: string): string => (by === "player" ? aboutPlayer : aboutCoach);
@@ -266,7 +268,7 @@ export function explainMistake(fenBefore: string, uci: string, before: Analysis,
 
   const notes = missed ? [...chances, ...danger] : [...danger, ...chances];
   const spokenReply = acted && !danger.length && reply?.pv.length ? `Мой ответ: ${spokenMove(moveFromUci(fenAfter, reply.pv[0])!)}.` : null;
-  if (secret && spokenReply) notes.push(`${spokenReply} Большого выигрыша не получилось.`);
+  if (secret && spokenReply) notes.push(`${spokenReply} ${defence ? `После него ${standing(reply!)[0]}.` : "Большого выигрыша не получилось."}`);
   else if (notes.length === 0) notes.push(quietMistake(fenBefore, uci, after, say));
   // Ход тренера уже на доске, и о нём нужно сказать.
   if (spokenReply && !notes.some((note) => note.includes("ответ: "))) notes.splice(1, 0, spokenReply);
@@ -291,7 +293,7 @@ export type Punishment = {
 };
 
 /** Чем тренер наказывает ошибку ученика. null — ответа нет: партия закончилась самим ходом. */
-export function punish(fenBefore: string, uci: string, before: Analysis, after: Analysis, options: Pick<MistakeOptions, "missed" | "secret"> = {}): Punishment | null {
+export function punish(fenBefore: string, uci: string, before: Analysis, after: Analysis, options: Pick<MistakeOptions, "missed" | "secret" | "defence"> = {}): Punishment | null {
   const line = after.lines[0]?.pv ?? [];
   const [reply, escape, next] = lineToMoves(moveFromUci(fenBefore, uci)!.after, line, 3);
   if (!reply) return null;
@@ -333,12 +335,18 @@ function quietMistake(fenBefore: string, uci: string, after: Analysis, say: (pla
     return say("Король всё ещё в центре. Пора подумать о рокировке.", "Мой король застрял в центре, а я не спешу его спрятать.");
   }
   if (!answered) return say("Этот ход упускает часть твоих шансов.", "Этот ход упускает часть моих шансов.");
+  const [mine, yours] = standing(reply);
+  const answer = spokenMove(answered);
+  return say(`Мой сильный ответ: ${answer}. После него ${mine}.`, `Твой сильный ответ: ${answer}. После него ${yours}.`);
+}
+
+/** У кого теперь лучше: словами тренера, если ответ его, и если ответ ученика. */
+function standing(reply: EngineLine): [string, string] {
   const points = expectedPoints(reply);
   const level = points >= 0.93 ? 0 : points >= 0.72 ? 1 : points >= 0.57 ? 2 : 3;
   const mine = ["у меня выигранная позиция", "у меня заметное преимущество", "мне играть легче", "твоё преимущество уменьшится"];
   const yours = ["у тебя выигранная позиция", "у тебя заметное преимущество", "тебе играть легче", "моё преимущество уменьшится"];
-  const answer = spokenMove(answered);
-  return say(`Мой сильный ответ: ${answer}. После него ${mine[level]}.`, `Твой сильный ответ: ${answer}. После него ${yours[level]}.`);
+  return [mine[level], yours[level]];
 }
 
 export type Threat = { text: string; arrow: SquareArrow };
