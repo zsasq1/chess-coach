@@ -10,6 +10,7 @@ import { reviewRequest } from "@/lib/coach/schema";
 import { isBad } from "@/lib/engine/classify";
 import type { EngineLine, UciEngine } from "@/lib/engine/uci";
 import { gradeGame, gradeMove } from "@/lib/game/grade";
+import { headlineOf } from "@/lib/game/headline";
 import { bestLine, buildReport, showLine, stepOf } from "@/lib/game/report";
 import { fenBefore, ownSummary, reviewInput, rivalName } from "@/lib/game/review";
 import type { SavedGame } from "@/lib/game/types";
@@ -43,7 +44,7 @@ const clean = (text: string) => {
   expect(text).not.toMatch(/Гош|undefined|null|NaN/);
 };
 
-const HARD_ENDS: Partial<SavedGame>[] = [{ outcome: "win" }, { outcome: "loss" }, { outcome: "draw" }, { outcome: "draw", reason: "Пат: ходов нет." }, { outcome: null }];
+const ENDS: Partial<SavedGame>[] = [{ outcome: "win" }, { outcome: "loss" }, { outcome: "draw" }, { outcome: "draw", reason: "Пат: ходов нет." }, { outcome: null }];
 /** Мысли о партии при разных итогах и разном ходе борьбы. */
 function headlines(game: SavedGame): string[] {
   const level = game.moves.map((move) => ({ ...move, white: 0.5, cls: "good" as const, loss: 0.03 }));
@@ -52,9 +53,10 @@ function headlines(game: SavedGame): string[] {
   const swinging = game.moves.map((move, i) => ({ ...move, white: i % 2 ? 0.95 : 0.05 }));
   const late = game.moves.map((move, i) => ({ ...move, white: 0.5, cls: i >= 20 && i % 4 < 2 ? ("mistake" as const) : ("good" as const), loss: i >= 20 && i % 4 < 2 ? 0.2 : 0 }));
   const neat = game.moves.map((move) => ({ ...move, white: 0.5, cls: "good" as const, loss: move.by === "player" ? 0 : 0.05 }));
-  return [game.moves, game.moves.slice(0, 13), level, messy, lagging, swinging, late, neat].flatMap((moves) =>
-    HARD_ENDS.map((end) => buildReport({ ...game, ...end, moves }).headline),
-  );
+  return [game.moves, game.moves.slice(0, 13), level, messy, lagging, swinging, late, neat].flatMap((moves) => {
+    const report = buildReport({ ...game, moves });
+    return ENDS.map((end) => headlineOf({ ...game, ...end, moves }, report));
+  });
 }
 
 /** Всё, что тренер говорит о партии без движка. */
@@ -85,14 +87,14 @@ describe("партия с ботом", () => {
   afterAll(() => engine.close());
 
   it("во всём отчёте соперник — «соперник», а не «я»", () => {
+    const words = games.flatMap(spoken);
+    words.forEach(clean);
+    expect(words.join(" ")).toMatch(/Соперник забирает твоего|Соперник подставляет/);
     for (const game of games) {
-      spoken(game).forEach(clean);
-      const input = reviewInput(game);
-      input.moments.flatMap(({ notes }) => notes).forEach(clean);
+      reviewInput(game).moments.flatMap(({ notes }) => notes).forEach(clean);
       const report = buildReport(game);
       for (const index of game.moves.keys()) expect(stepOf(game, report, index).text.length).toBeLessThanOrEqual(TEXT_LIMIT);
     }
-    expect(games.flatMap(spoken).join(" ")).toMatch(/Соперник забирает твоего|Соперник подставляет/);
   });
 
   it("любая ошибка объяснена без «я», чья бы она ни была", () => {
