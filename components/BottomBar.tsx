@@ -5,8 +5,10 @@ import { StepButton } from "./review/Stage";
 /** Большая кнопка в ToolRow: подпись всегда в одну строку. */
 export const BIG = "btn btn-big min-w-0 flex-1 px-1.5 whitespace-nowrap max-[24rem]:text-base";
 
+const NONE: number[] = [];
+
 /**
- * Лента ходов со стрелками по краям. Текущий ход стоит посередине.
+ * Лента ходов со стрелками по краям. Текущий ход стоит около середины, у краёв видны только целые ходы.
  * На телефоне нажимается полоса в 44 точки, а место занимает только видимая строка.
  * На компьютере это список, а стрелки стоят под ним: высоту задаёт className.
  */
@@ -32,8 +34,8 @@ export function MoveStrip({
       data-testid="moves"
     >
       <StepButton to="back" disabled={!onBack} onClick={() => onBack?.()} />
-      <div className="min-w-0 flex-1 max-wide:text-center max-wide:[mask-image:linear-gradient(to_right,transparent,#000_1.25rem,#000_calc(100%-1.25rem),transparent)] max-wide:[&_li>span]:text-[1em] wide:order-first wide:col-span-2 wide:h-full wide:min-h-0">
-        <MoveList moves={moves} startFen={startFen} current={current} keys={[]} badges={false} onSelect={onSelect} empty={empty} />
+      <div className="min-w-0 flex-1 max-wide:text-center max-wide:[&_li>span]:text-[1em] wide:order-first wide:col-span-2 wide:h-full wide:min-h-0">
+        <MoveList moves={moves} startFen={startFen} current={current} keys={NONE} snap badges={false} onSelect={onSelect} empty={empty} />
       </div>
       <StepButton to="next" disabled={!onNext} onClick={() => onNext?.()} />
     </div>

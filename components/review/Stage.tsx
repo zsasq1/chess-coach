@@ -74,9 +74,9 @@ export function Tool({
       type="button"
       aria-label={spoken}
       aria-pressed={active || undefined}
-      className={`flex h-[var(--control)] min-w-0 flex-1 flex-col items-center justify-center rounded-xl leading-none font-semibold whitespace-nowrap transition-[color,opacity,scale] duration-150 select-none hover:text-ink active:scale-94 disabled:pointer-events-none disabled:opacity-40 aria-pressed:text-go ${
+      className={`flex h-[var(--control)] min-w-0 flex-1 flex-col items-center justify-center rounded-xl leading-none font-semibold whitespace-nowrap transition-[color,opacity,scale] duration-150 select-none hover:text-ink active:scale-94 disabled:pointer-events-none disabled:text-muted disabled:opacity-40 aria-pressed:text-go ${
         big ? "gap-1 text-[0.9375rem] max-[24rem]:text-sm tall:gap-2" : "gap-1.5 text-[0.8125rem] max-[24rem]:text-xs wide:text-xs"
-      } ${go ? "text-go" : "text-muted"}`}
+      } ${go ? "text-go" : "text-[#d6d4cf]"}`}
       {...button}
     >
       <svg viewBox="0 0 24 24" className={`shrink-0 ${big ? "size-7" : "size-6"}`} aria-hidden="true">{GLYPHS[glyph]}</svg>

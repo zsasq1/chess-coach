@@ -8,11 +8,21 @@ import { San } from "./San";
 
 type Row = { number: number; white?: number; black?: number };
 
+/** Поле слева и справа от хода и от номера в ленте (px-1.5): за край может уйти только оно. */
+const PADDING = 6;
+/** Растушёвка у краёв ленты в разборе. */
+const FADE = 20;
+/** Доли точки теряются при округлении, поэтому не единица. */
+const WHOLE = 0.99;
+
+/** Номера и ходы ленты по порядку. */
+const parts = (list: HTMLElement) => [...list.querySelectorAll<HTMLElement>("li > *")];
+
 /** Обычные хорошие ходы. В разборе цвет и значок достаются остальным, иначе лента пестрит. */
 const PLAIN: MoveClass[] = ["best", "excellent", "good", "book", "forced"];
 
 export function MoveList({
-  moves, startFen, current, onSelect, badges = true, keys, label = "Ходы партии", empty = "Ходы появятся здесь.",
+  moves, startFen, current, onSelect, badges = true, keys, snap = false, label = "Ходы партии", empty = "Ходы появятся здесь.",
 }: {
   moves: (Pick<MoveRecord, "san" | "cls"> & Partial<Pick<MoveRecord, "by">>)[];
   startFen: string;
@@ -22,6 +32,8 @@ export function MoveList({
   badges?: boolean | "player";
   /** Разбор: значок стоит перед ходом, а текущий ход — посередине. Здесь ходы, у которых значок есть всегда. */
   keys?: number[];
+  /** Лента без растушёвки: у левого края стоит начало хода, поэтому текущий ход бывает чуть в стороне от середины. */
+  snap?: boolean;
   label?: string;
   empty?: string;
 }) {
@@ -40,16 +52,34 @@ export function MoveList({
     }
     const calm = !placed.current || matchMedia("(prefers-reduced-motion: reduce)").matches;
     placed.current = true;
+    let left = element ? element.offsetLeft + (element.offsetWidth - box.clientWidth) / 2 : 0;
+    if (snap) {
+      const starts = parts(box).map((part) => part.offsetLeft + PADDING - 1);
+      // Пока слева пусто, ровнять нечего.
+      if (starts[0] < left) left = starts.reduce((best, start) => (Math.abs(start - left) < Math.abs(best - left) ? start : best));
+    }
     box.scrollTo({
       top: element ? element.offsetTop + (element.offsetHeight - box.clientHeight) / 2 : 0,
-      left: element ? element.offsetLeft + (element.offsetWidth - box.clientWidth) / 2 : 0,
+      left,
       behavior: calm ? "instant" : "smooth",
     });
-  }, [current, moves, review]);
+  }, [current, moves, review, snap]);
 
-  const parts = startFen.split(" ");
-  const offset = parts[1] === "b" ? 1 : 0;
-  const first = Number(parts[5]) || 1;
+  // В ленте на телефоне видны только целые ходы: от половинки фигуры у края остаётся грязь.
+  useEffect(() => {
+    const box = list.current;
+    if (!box || !review) return;
+    const watcher = new IntersectionObserver(
+      (seen) => seen.forEach(({ target, intersectionRatio }) => target.toggleAttribute("data-cut", intersectionRatio < WHOLE)),
+      { root: box, rootMargin: `0px ${snap ? PADDING : PADDING - FADE}px`, threshold: WHOLE },
+    );
+    parts(box).forEach((part) => watcher.observe(part));
+    return () => watcher.disconnect();
+  }, [moves.length, startFen, review, snap]);
+
+  const position = startFen.split(" ");
+  const offset = position[1] === "b" ? 1 : 0;
+  const first = Number(position[5]) || 1;
   const rows: Row[] = [];
   moves.forEach((_, index) => {
     const ply = index + offset;
@@ -75,7 +105,7 @@ export function MoveList({
         disabled={!onSelect}
         onClick={() => onSelect?.(index)}
         // На телефоне нажимается вся высота шапки, а видимая плашка прежнего размера. 0.75rem — её поля: без них сдвинется столбец на компьютере.
-        className="group flex items-center justify-center max-wide:h-11 max-wide:min-w-11 wide:flex-[1_1_0.75rem]"
+        className="group flex items-center justify-center max-wide:data-cut:pointer-events-none max-wide:data-cut:opacity-0 max-wide:h-11 max-wide:min-w-11 wide:flex-[1_1_0.75rem]"
       >
         {review && <span className={`flex shrink-0 wide:w-5 ${marked ? "max-wide:mr-0.5" : ""}`}>{badge}</span>}
         <span
@@ -96,13 +126,14 @@ export function MoveList({
       aria-label={label}
       // Пустые края в разборе нужны, чтобы и первый ход встал посередине ленты.
       className={`relative flex gap-2 overflow-x-auto wide:h-full wide:flex-col wide:gap-0 wide:overflow-x-hidden wide:overflow-y-auto ${
-        review ? "[scrollbar-width:none] max-wide:before:w-1/2 max-wide:before:shrink-0 max-wide:after:w-1/2 max-wide:after:shrink-0 wide:[scrollbar-width:thin]" : ""
+        review ? "max-wide:scroll-px-5 [scrollbar-width:none] max-wide:before:w-1/2 max-wide:before:shrink-0 max-wide:after:w-1/2 max-wide:after:shrink-0 wide:[scrollbar-width:thin]" : ""
       }`}
     >
       {rows.map((row) => (
         <li key={row.number} className="flex shrink-0 items-center gap-1 wide:rounded wide:odd:bg-ground/50">
-          <span className="min-w-6 pl-1 text-sm text-muted tabular-nums wide:w-9">{row.number}.</span>
-          {review && row.white === undefined ? <span className="text-muted wide:flex-1">…</span> : cell(row.white)}
+          {/* Номер без своего хода не нужен. */}
+          <span className={`min-w-6 pl-1 text-sm text-muted tabular-nums wide:w-9 ${review ? "max-wide:min-w-6.5 max-wide:pl-1.5 max-wide:data-cut:opacity-0 max-wide:[&:has(+[data-cut])]:opacity-0" : ""}`}>{row.number}.</span>
+          {review && row.white === undefined ? <span className="text-muted max-wide:data-cut:opacity-0 wide:flex-1">…</span> : cell(row.white)}
           {cell(row.black)}
         </li>
       ))}

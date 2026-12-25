@@ -40,7 +40,7 @@ export type BoardProps = {
 const ARROW_COLOR: Record<SquareArrow["kind"], string> = { threat: "#d8432f", idea: "#e6a02c", hint: "#7cc04f" };
 const PROMOTIONS: PieceSymbol[] = ["q", "r", "b", "n"];
 
-// Фигуры лежат выше стрелок и координат: иначе буквы и остриё закрывают фигуру.
+// Фигуры лежат выше стрелок: иначе остриё закрывает фигуру.
 const PIECES = Object.fromEntries(
   ["w", "b"].flatMap((color) =>
     ["P", "N", "B", "R", "Q", "K"].map((type) => [
@@ -50,12 +50,20 @@ const PIECES = Object.fromEntries(
   ),
 );
 
+// Буквы и цифры мелкие и стоят в самом углу поля, поэтому лежат выше фигур и почти их не задевают. Ореол цвета поля отделяет их от рисунка доски.
+const LABEL: CSSProperties = { zIndex: 7, fontSize: "clamp(9px, 2.5vw, 13px)", lineHeight: 1, pointerEvents: "none" };
+const halo = (color: string) => `0 0 0.15em ${color}, 0 0 0.3em ${color}`;
+
 const LAST_MOVE = "rgb(62 112 148 / 0.48)";
 const WRONG_MOVE = "rgb(216 67 47 / 0.55)";
 const PLANNED = "rgb(222 62 48 / 0.68)";
 const MARK = "rgb(92 168 214 / 0.85)";
 const dot = `radial-gradient(circle, ${MARK} 17%, transparent 19%)`;
 const ring = `radial-gradient(circle, transparent 60%, ${MARK} 62%, ${MARK} 69%, transparent 71%)`;
+
+/** Значок оценки: размер и насколько он выходит за своё поле, в процентах от доски. От края доски он на столько же отступает. */
+const BADGE = 5.2;
+const BADGE_OUT = 0.6;
 
 function squarePosition(square: string, orientation: Color): { column: number; row: number } {
   const file = square.charCodeAt(0) - 97;
@@ -175,6 +183,7 @@ export default function Board({
     styles[to] = { ...styles[to], backgroundImage: captured ? ring : dot };
   }
 
+  // Значок стоит в верхнем правом углу своего поля: чуть выступает за него, но соседнюю фигуру не закрывает.
   const badgeAt = badge ? squarePosition(badge.square, orientation) : null;
   const promoteAt = promoting ? squarePosition(promoting.to, orientation) : null;
 
@@ -208,8 +217,10 @@ export default function Board({
             boardStyle: { background: `var(--color-board-dark) ${BOARD_IMAGE} 0 0 / 100% 100%` },
             darkSquareStyle: { backgroundColor: "transparent" },
             lightSquareStyle: { backgroundColor: "transparent" },
-            darkSquareNotationStyle: { color: "rgb(255 255 255 / 0.62)", fontWeight: 700 },
-            lightSquareNotationStyle: { color: "rgb(0 0 0 / 0.5)", fontWeight: 700 },
+            darkSquareNotationStyle: { color: "#e4e2dc", fontWeight: 700, textShadow: halo("rgb(40 39 37 / 0.8)") },
+            lightSquareNotationStyle: { color: "#33312e", fontWeight: 700, textShadow: halo("rgb(214 212 205 / 0.8)") },
+            alphaNotationStyle: { ...LABEL, right: "0.15em", bottom: "0.15em" },
+            numericNotationStyle: { ...LABEL, left: "0.15em", top: "0.15em" },
           }}
         />
         <Arrows arrows={arrows} orientation={orientation} chess={chess} />
@@ -219,9 +230,9 @@ export default function Board({
           key={`${badge.square}${badge.cls}${fen}`}
           className="badge-pop pointer-events-none absolute z-10 drop-shadow-md"
           style={{
-            width: "5.600%",
-            left: `${Math.min(badgeAt.column * 12.5 + 9, 94.4)}%`,
-            top: `${Math.max(badgeAt.row * 12.5 - 2.2, 0)}%`,
+            width: `${BADGE}%`,
+            left: `${Math.min((badgeAt.column + 1) * 12.5 + BADGE_OUT, 100 - BADGE_OUT) - BADGE}%`,
+            top: `${Math.max(badgeAt.row * 12.5 - BADGE_OUT, BADGE_OUT)}%`,
           }}
         >
           <MoveBadge cls={badge.cls} size="100%" />
