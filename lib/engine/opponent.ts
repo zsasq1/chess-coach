@@ -26,6 +26,9 @@ type Weakness = {
 /** В дебюте характер выбирает среди хороших ходов: на любом уровне одинаково. */
 const OPENING: Weakness = { temperature: 0.03, oversight: 0 };
 
+/** Насколько любимый ход может быть лучше хода, который выбрал бы уровень. Больше — тренер с характером играл бы сильнее обычного. */
+const SLIP = 0.04;
+
 /** Подобрано игрой уровней между собой: npm run calibrate. */
 export function weaknessFor(level: number): Weakness {
   const t = Math.max(0, Math.min(1, (level - MIN_LEVEL) / (NATIVE_FROM - MIN_LEVEL)));
@@ -171,7 +174,6 @@ async function chooseStyledMove(
   const { best } = await engine.analyse(fen, { elo: level, movetime: 350, depth: 12, signal });
   const { lines } = await engine.analyse(fen, { multiPv: 12, depth: 10, movetime: 300, signal });
   const top = Math.max(...lines.map(appeal));
-  const price = temperature * +(process.env.TT ?? 1);
   const rated = lines.map((line) => {
     const loss = top - appeal(line);
     return { uci: line.pv[0], loss, joy: taste(line.pv[0], loss, temperature) };
@@ -182,10 +184,10 @@ async function chooseStyledMove(
   // Ход не из лучших двенадцати: он хуже любого из них.
   const own = rated.find(({ uci }) => uci === usual) ?? { loss: Math.max(...rated.map(({ loss }) => loss)), joy: taste(usual, 0, temperature) };
   const bar = own.joy === -2 ? -2 : Math.max(0, own.joy);
-  const worth = ({ joy, loss }: { joy: number; loss: number }) => joy - loss / price;
+  const worth = ({ joy, loss }: { joy: number; loss: number }) => joy - loss / temperature;
   // Характер не исправляет ошибок уровня: иначе с ним тренер играл бы сильнее, чем обещает число.
   const favourite = rated
-    .filter(({ joy, loss }) => joy > bar && loss >= own.loss - +(process.env.SLACK ?? 0))
+    .filter(({ joy, loss }) => joy > bar && loss >= own.loss - SLIP)
     .sort((a, b) => worth(b) - worth(a))[0];
-  return favourite && worth(favourite) > bar - own.loss / price ? favourite.uci : usual;
+  return favourite && worth(favourite) > bar - own.loss / temperature ? favourite.uci : usual;
 }
