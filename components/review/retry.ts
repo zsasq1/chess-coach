@@ -40,7 +40,8 @@ export async function judgeRetry({
   const { cls: judged, loss, after, score: plain, mistake } = await judgeMove({
     engine, fenBefore: fen, move, before, previous: null, previousPoints: null, book: NO_BOOK, bot, signal,
   });
-  const good = uci === best || loss < ENOUGH;
+  // «Неточность» при такой малой потере значит одно: отдана фигура, хотя партия и так решена.
+  const good = uci === best || (loss < ENOUGH && judged !== "inaccuracy");
   const cls = uci === best && loss >= ENOUGH ? "best" : judged;
   const white = move.color === "w" ? after : 1 - after;
   const score = signedScore({ white, score: plain });

@@ -61,6 +61,24 @@ function finalScore(chess: Chess): Score | null {
   return chess.isGameOver() ? { cp: 0, mate: null } : null;
 }
 
+/** Три пешки: столько стоит лёгкая фигура. */
+const PIECE_GAIN = 3;
+/** На сколько сантипешек лучший ход должен быть сильнее, чтобы потеря была настоящей, а не отбитой тактикой. */
+const REAL_DROP = 200;
+
+/** Оценка без потолка: в решённой позиции шансы у всех ходов одинаковые, а фигуры ещё теряются. */
+const uncapped = ({ cp, mate }: Score): number => (mate === null ? (cp ?? 0) : Math.sign(mate) * 100_000 - mate);
+
+/** Ход отдал фигуру, не взял её даром или пропустил мат в один ход. */
+function isCareless(fen: string, uci: string, best: Score & { pv: string[] }, seen: Score): boolean {
+  if (best.mate === 1) return true;
+  if (uncapped(best) - uncapped(seen) < REAL_DROP) return false;
+  const [played, better] = [moveMotifs(fen, uci)!, moveMotifs(fen, best.pv[0])!];
+  const { move } = played;
+  const given = (hangingPieces(move.after, move.color)[0]?.gain ?? 0) - (move.captured ? VALUE[move.captured] : 0);
+  return given >= PIECE_GAIN || better.captureGain - played.captureGain >= PIECE_GAIN;
+}
+
 /** Как ход выглядит на первый взгляд: что забрали минус самое ценное, что теперь можно забрать у нас. */
 function glance(fen: string, uci: string): number {
   const move = moveFromUci(fen, uci)!;
@@ -119,6 +137,7 @@ export async function judgeMove(input: JudgeInput): Promise<Judgement> {
     isSacrifice: VALUE[move.piece] >= 3 && motifs.sacrifice >= 2 && position.moves({ verbose: true }).some((reply) => reply.to === move.to),
     isRecapture: Boolean(previous?.captured && move.captured && previous.to === move.to),
     opponentLoss: previousPoints === null ? 0 : Math.max(0, beforePoints - previousPoints),
+    careless: Boolean(top && !isBest && isCareless(fenBefore, uci, top, score)),
   };
   const plain = classifyMove(rated);
   const cls =
@@ -127,7 +146,9 @@ export async function judgeMove(input: JudgeInput): Promise<Judgement> {
       : plain;
   const loss = moveLoss(summary);
   const drawn = drawWords(position);
-  const mistake = !isBad(cls) ? null : drawn ? { notes: [drawn], refutation: null } : explainMistake(fenBefore, uci, before, await look(), { by, bot, missed: cls === "miss" });
+  // О неточности обычно хватает намёка, а о потерянной фигуре говорим прямо.
+  const slip = rated.careless && cls === "inaccuracy";
+  const mistake = !isBad(cls) && !slip ? null : drawn ? { notes: [drawn], refutation: null } : explainMistake(fenBefore, uci, before, await look(), { by, bot, missed: cls === "miss" });
   return {
     cls,
     loss,

@@ -41,6 +41,14 @@ describe("значки ходов", () => {
     expect(classifyMove({ ...base, before: 0.85, after: 0.5, opponentLoss: 0.3 })).toBe("miss");
     expect(classifyMove({ ...base, before: 0.85, after: 0.1, opponentLoss: 0.3 })).toBe("blunder");
   });
+  it("отданная фигура — не выше неточности, даже если шансов она уже не меняет", () => {
+    const lost = { before: 0.02, after: 0.02, careless: true };
+    expect(classifyMove({ ...base, ...lost, careless: false })).toBe("excellent");
+    expect(classifyMove({ ...base, ...lost })).toBe("inaccuracy");
+    expect(lose(0.25, { careless: true })).toBe("blunder");
+    expect(classifyMove({ ...base, ...lost, isBest: true })).toBe("best");
+    expect(classifyMove({ ...base, ...lost, legalMoves: 1 })).toBe("forced");
+  });
   it("единственный возможный и книжный ход", () => {
     expect(lose(0, { legalMoves: 1 })).toBe("forced");
     expect(lose(0.03, { inBook: true })).toBe("book");

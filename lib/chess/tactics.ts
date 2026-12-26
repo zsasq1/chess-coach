@@ -191,8 +191,9 @@ export function moveMotifs(fen: string, uci: string): MoveMotifs | null {
 
   const wasHanging = hangingPieces(fen, us);
   const stillHanging = new Set(hangingPieces(afterFen, us).map((p) => p.square));
+  // Защитник, которого самого заберут даром, никого не спас.
   const rescues =
-    wasHanging.find((p) => p.gain >= 2 && !stillHanging.has(p.square === move.from ? move.to : p.square)) ?? null;
+    wasHanging.find((p) => p.gain >= 2 && (p.square === move.from || moverSafe) && !stillHanging.has(p.square === move.from ? move.to : p.square)) ?? null;
 
   const homeRank = us === "w" ? "1" : "8";
   const fresh = targets.filter((p) => !already.has(p.square) && p.type !== "k");

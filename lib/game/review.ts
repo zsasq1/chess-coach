@@ -60,12 +60,25 @@ export function classCounts(moves: MoveRecord[]): Partial<Record<MoveClass, numb
 }
 
 const GOOD: MoveClass[] = ["brilliant", "great", "best"];
+/** По двум-трём ходам хвалить рано. */
+const ENOUGH = 5;
+
+/** В партии нет ни одной серьёзной ошибки ученика. */
+function calmWords(outcome: SavedGame["outcome"], total: number): string {
+  if (!outcome) return "Серьёзных ошибок пока нет.";
+  if (total < ENOUGH) return "Партия вышла короткой, серьёзных ошибок в ней нет.";
+  return outcome === "loss" ? "Одной решающей ошибки не было: перевес уходил понемногу." : "Серьёзных ошибок не было. Отличная работа!";
+}
 
 /** Итог без ИИ: собирается из самих ходов. */
 export function ownSummary(game: SavedGame): ReviewSummary {
   const counts = classCounts(game.moves);
   const strong = GOOD.reduce((sum, cls) => sum + (counts[cls] ?? 0), 0);
   const total = game.moves.filter((move) => move.by === "player" && move.cls).length;
+  if (total === 0) {
+    const nothing = "Разбирать пока нечего: в этой партии нет твоих ходов.";
+    return { good: nothing, mistake: nothing, practice: "Сыграй хотя бы несколько ходов, и здесь появится совет." };
+  }
   const moments = keyMoments(game);
   const worst = [...moments].sort((a, b) => (b.move.loss ?? 0) - (a.move.loss ?? 0))[0];
   const notes = moments.flatMap((moment) => moment.notes).join(" ");
@@ -88,7 +101,7 @@ export function ownSummary(game: SavedGame): ReviewSummary {
       : "Партия сыграна до конца, и теперь понятно, над чем работать.",
     mistake: worst
       ? `Главный момент: ход ${worst.moveNumber}, ${worst.spoken}. ${worst.notes[0] ?? ""}`.trim()
-      : "Серьёзных ошибок не было. Отличная работа!",
+      : calmWords(game.outcome, total),
     practice,
   };
 }

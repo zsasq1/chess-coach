@@ -46,6 +46,8 @@ export type ClassifyInput = {
   isHard?: boolean;
   /** Сколько шансов отдал соперник предыдущим ходом. */
   opponentLoss: number;
+  /** Ход отдал или не взял фигуру либо пропустил мат, хотя на шансах это уже не видно. */
+  careless?: boolean;
 };
 
 export function moveLoss(input: Pick<ClassifyInput, "before" | "after" | "isBest">): number {
@@ -56,6 +58,7 @@ export function classifyMove(input: ClassifyInput): MoveClass {
   const loss = moveLoss(input);
   if (input.legalMoves === 1) return "forced";
   if (input.inBook && loss < PAUSE_LOSS) return "book";
+  if (input.careless && !input.isBest && loss < PAUSE_LOSS) return "inaccuracy";
 
   // Другой ход тоже выигрывал легко: тогда ничего особенного в этом нет.
   const other = input.isBest ? input.secondBest : input.before;
