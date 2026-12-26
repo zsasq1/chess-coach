@@ -202,12 +202,12 @@ function stepText(game: SavedGame, index: number): string {
   if (!cls) return moveWords(told) ?? "Этот ход ещё не оценён.";
   if (index === lastBook(game) && game.opening) return `Это ${insidePhrase(game.opening)}. Здесь книжные ходы кончаются, дальше думаем сами.`;
   // Отданная нарочно пешка — не зевок: гамбитёр называет её цену, а не извиняется.
-  const costly = cls === "inaccuracy" || (cls === "mistake" && notes?.[0]?.includes("пешк"));
+  const costly = (cls === "inaccuracy" && !notes?.length) || (cls === "mistake" && notes?.[0]?.includes("пешк"));
   if (costly && told.by === "coach" && isGift(playedAt(game, index)!, game.style)) {
     return `${game.bot ? "Пешка отдана" : "Пешку я отдал"} нарочно, чтобы быстрее вывести фигуры. Но здесь она стоила дороже.`;
   }
   const next = game.moves[index + 1];
-  if (isBad(cls) && notes?.length) {
+  if ((isBad(cls) || cls === "inaccuracy") && notes?.length) {
     const move = next && playedAt(game, index + 1);
     return fit(...notes.slice(0, 2), move && aftermath(notes[0], { move, by: next.by, cls: next.cls ?? null }, told.bot));
   }
@@ -273,7 +273,7 @@ export async function showLine(game: SavedGame, index: number, engine: UciEngine
   // Плохой ход показываем глазами того, кто его наказывает, хороший — глазами того, кто его сделал.
   const answerer: Side = by === "player" ? "coach" : "player";
   const points = expectedPoints(line);
-  const story = lineStory(fen, line, poor ? answerer : by, game.playerColor, poor ? points : 1 - points, playedAt(game, index), Boolean(game.bot));
+  const story = lineStory(fen, line, poor ? answerer : by, game.playerColor, poor ? points : 1 - points, playedAt(game, index), Boolean(game.bot), true);
   return story && { fen, ...story };
 }
 

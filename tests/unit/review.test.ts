@@ -38,6 +38,19 @@ describe("разбор партии", () => {
     expect(summary.practice).toContain("Висящие фигуры");
   });
 
+  it("хвалит только за победу или ничью и не за два хода, а без ходов разбирать нечего", () => {
+    const quiet = (outcome: SavedGame["outcome"], count: number) => {
+      const sans = ["e4", "e5", "Nf3", "Nc6", "Bb5", "a6", "Ba4", "Nf6", "O-O", "Be7"].slice(0, count);
+      return ownSummary({ ...saved(sans.map((san) => [san, { cls: "good", loss: 0.03 }])), outcome }).mistake;
+    };
+    expect([quiet("win", 10), quiet("draw", 10)]).toEqual(Array(2).fill("Серьёзных ошибок не было. Отличная работа!"));
+    for (const words of [quiet("loss", 10), quiet("loss", 2), quiet("win", 2), quiet(null, 10)]) expect(words).not.toMatch(/[Оо]тличн/);
+    // Бот сходил первым, а ученик сразу сдался.
+    const none = ownSummary({ ...saved([["e4", { cls: "book", loss: 0, by: "coach" }]]), playerColor: "b" });
+    expect(none.mistake).toBe("Разбирать пока нечего: в этой партии нет твоих ходов.");
+    expect(Object.values(none).join(" ")).not.toMatch(/сыграна до конца|вилк/);
+  });
+
   it("запрос к ИИ проходит проверку сервера, даже если ошибок не было", () => {
     expect(reviewRequest.safeParse(reviewInput(game)).success).toBe(true);
     expect(reviewRequest.safeParse(reviewInput(saved([["e4", { cls: "best", loss: 0 }], ["e5"]]))).success).toBe(true);

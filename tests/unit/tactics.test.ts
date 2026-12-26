@@ -67,6 +67,12 @@ describe("мотивы хода", () => {
     const motifs = moveMotifs("4k3/8/8/2b5/8/4N3/8/4K3 w - - 0 1", "e1e2")!;
     expect(motifs.rescues?.square).toBe("e3");
   });
+  it("защитник, которого заберут даром, никого не спас", () => {
+    // Пешка d6 закрыла ладью b8 от слона, но слон берёт её с шахом и нападает снова.
+    expect(moveMotifs("1rb2k1r/pp1p3p/4p3/8/3P1B1P/6N1/PPP1PPPR/2RQKBN1 b - - 0 16", "d7d6")!.rescues).toBeNull();
+    // Та же пешка под защитой коня: теперь ладья и правда спасена.
+    expect(moveMotifs("1rb2k1r/pp1p1n1p/4p3/8/3P1B1P/6N1/PPP1PPPR/2RQKBN1 b - - 0 16", "d7d6")!.rescues?.square).toBe("b8");
+  });
   it("рокировка и развитие", () => {
     expect(moveMotifs("4k3/8/8/8/8/8/8/4K2R w K - 0 1", "e1g1")?.castles).toBe(true);
     expect(moveMotifs(new Chess().fen(), "g1f3")?.develops).toBe(true);

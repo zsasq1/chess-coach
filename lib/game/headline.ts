@@ -12,6 +12,8 @@ type Facts = {
   /** Лучшие и худшие шансы ученика за партию. */
   high: number;
   low: number;
+  /** Какую часть партии шансы держались около половины. */
+  level: number;
   bad: Record<Side, number>;
   brilliant: number;
 };
@@ -45,7 +47,7 @@ const LOSS: Case[] = [
   [({ report }) => poor(report.phases.endgame.player) && !poor(report.phases.opening.player), "Начало было неплохим, а вот в эндшпиле не хватило точности. Это дело тренировки."],
   [({ report }) => fine(report.phases.opening.player) && poor(report.phases.tactics.player), "Дебют хороший! Дальше помешала тактика: посмотрим, какие угрозы остались незамеченными."],
   [({ report }) => poor(report.phases.tactics.player), "Партию решила тактика. Посмотрим на угрозы, которые можно заметить заранее."],
-  [({ report }) => (report.accuracy.player ?? 0) >= (report.accuracy.coach ?? 0) - 3, "Борьба была почти равной, решили мелочи. Поищем их вместе."],
+  [({ report, level }) => level >= 0.5 && (report.accuracy.player ?? 0) >= (report.accuracy.coach ?? 0) - 3, "Борьба была почти равной, решили мелочи. Поищем их вместе."],
   [() => true, "Партия непростая, но полезная. Начнём с самых важных ходов."],
 ];
 
@@ -60,10 +62,12 @@ const DRAW: Case[] = [
 
 export function headlineOf(game: SavedGame, report: Facts["report"]): string {
   const points = chances(game);
-  const count = (side: Side) => game.moves.filter((move) => move.by === side && move.cls && isBad(move.cls)).length;
+  // «Неточность» с объяснением — отданная фигура: такую партию чистой не назвать.
+  const count = (side: Side) => game.moves.filter(({ by, cls, notes }) => by === side && cls && (isBad(cls) || (cls === "inaccuracy" && notes?.length))).length;
   const facts: Facts = {
     report, moves: game.moves, reason: game.reason ?? "",
     high: Math.max(...points), low: Math.min(...points),
+    level: points.filter((point) => point > 0.3 && point < 0.7).length / points.length,
     bad: { player: count("player"), coach: count("coach") },
     brilliant: report.counts.player.brilliant ?? 0,
   };

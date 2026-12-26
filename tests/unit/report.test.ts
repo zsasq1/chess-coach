@@ -3,14 +3,15 @@ import { Chess } from "chess.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { lineToMoves, moveFromUci, spokenMove } from "@/lib/chess/notation";
 import { explainMistake } from "@/lib/coach/facts";
-import { TEXT_LIMIT } from "@/lib/coach/report-words";
+import { lineStory, moveWords, TEXT_LIMIT } from "@/lib/coach/report-words";
 import { CLASS_LABEL, isBad } from "@/lib/engine/classify";
 import type { UciEngine } from "@/lib/engine/uci";
 import { ungraded } from "@/lib/game/grade";
-import { isHardToFind } from "@/lib/game/judge";
+import { isHardToFind, judgeMove } from "@/lib/game/judge";
 import { ratingFor } from "@/lib/game/rating";
 import { bestLine, buildReport, showLine, signedScore, stepOf, type Report } from "@/lib/game/report";
 import { fenBefore } from "@/lib/game/review";
+import { judgeRetry } from "@/components/review/retry";
 import { SKILL_CATEGORY, SKILLS, skillOfMove } from "@/lib/game/skills";
 import type { MoveRecord, SavedGame } from "@/lib/game/types";
 import { nodeEngine } from "@/scripts/node-engine";
@@ -92,6 +93,15 @@ describe("отчёт о партии", () => {
     expect(new Set(texts).size).toBe(texts.length);
     for (const text of texts) expect(text.length).toBeLessThan(TEXT_LIMIT);
   });
+  it("разгром: рейтинга нет, и равной борьбой он не назван", () => {
+    const [, loss] = GAMES;
+    const rout = { ...loss, moves: loss.moves.map((move, i): MoveRecord => (i < 6 ? { ...move, cls: "mistake", loss: 0.15 } : { ...move, cls: "good", loss: 0, white: loss.playerColor === "w" ? 0.02 : 0.98 })) };
+    const { rating, headline } = buildReport(rout);
+    expect(rating.player).toBeNull();
+    expect(headline).not.toMatch(/почти равной/);
+    const even = { ...loss, moves: loss.moves.map((move, i): MoveRecord => ({ ...move, white: 0.5, cls: i % 6 < 2 ? "mistake" : "good", loss: i % 6 < 2 ? 0.12 : 0.03 })) };
+    expect(buildReport(even).headline).toMatch(/почти равной/);
+  });
   it("рейтинг растёт вместе с точностью и держится в границах", () => {
     const ratings = Array.from({ length: 101 }, (_, accuracy) => ratingFor(accuracy)!);
     expect(ratings).toEqual([...ratings].sort((a, b) => a - b));
@@ -132,6 +142,26 @@ describe("слова о ходах", () => {
       const step = stepOf(game, own, index);
       if (step.canRetry) expect([game.moves[index].by, step.best !== null]).toEqual(["player", true]);
     });
+  });
+  it("взятие с шахом, за которое отдана фигура, не сводится к «И это шах!»", () => {
+    const fen = "r1bqkb1r/ppppnp1p/2n5/4p2p/2B1P3/5P1P/PPPP2P1/RNB1K1NR w KQkq - 1 6";
+    expect(moveWords({ fen, uci: "c4f7", by: "coach", cls: "excellent", points: 0.03, bot: true })).toBe("Шах, но слона можно забрать.");
+  });
+  it("против голого короля о его пешках не говорят", () => {
+    const words = (fen: string, uci: string) => moveWords({ fen, uci, by: "coach", cls: "excellent", points: 0.99, bot: true });
+    expect(words("8/8/1kP5/BP6/3PP3/4Q1N1/P2K2PN/2R2B2 w - - 0 70", "e4e5")).toBe("Проходная пешка идёт вперёд, к последней линии.");
+    expect(words("8/k1B5/2P5/1P2P3/3P2N1/8/P2K2P1/2R2B1N w - - 0 77", "g4f6")).toBe("Конь встаёт прочно: пешка его держит.");
+    expect(words("8/p7/1kP5/BP6/3PP3/4Q1N1/P2K2PN/2R2B2 w - - 0 70", "e4e5")).toMatch(/твои пешки её уже не остановят/);
+  });
+  it("в варианте видно, о чьём ходе речь", () => {
+    // 1. h3 g5? 2. d4: слова о ходе d4 стоят под заголовком «g5 — ошибка».
+    const fen = "rnbqkbnr/pppppp1p/8/6p1/8/7P/PPPPPPP1/RNBQKBNR w KQkq - 0 2";
+    const line = { pv: ["d2d4", "e7e6", "e2e4"], cp: 140, mate: null };
+    expect(lineStory(fen, line, "coach", "b", 0.62, null, true, true)!.text).toBe("В ответ d4. Пешка занимает центр и открывает дорогу слону. Сопернику играть легче.");
+    // Материал теряет ученик, а перевес у соперника.
+    const poor = { pv: ["c8d7", "g4f5", "g6g5"], cp: -300, mate: null };
+    const long = GAMES[2];
+    expect(lineStory(fenBefore(long, 43), poor, long.moves[43].by, long.playerColor, 0.25, null, true)!.text).toBe("Тебе без потерь уже не обойтись. У соперника заметный перевес.");
   });
   it("оценка со знаком с точки зрения белых", () => {
     expect(signedScore({ white: 0.6, score: "1.1" })).toBe("+1.1");
@@ -193,5 +223,44 @@ describe("оценка ходов", () => {
     const line = (uci: string, cp: number) => ({ depth: 10, cp, mate: null, pv: [uci] });
     expect(isHardToFind(fen, "g2g3", [line("g2g3", 0), line("a1a5", -900)])).toBe(true);
     expect(isHardToFind(fen, "a1a5", [line("a1a5", 300), line("g2g3", 0)])).toBe(false);
+  });
+
+  describe("отданная фигура в решённой позиции", () => {
+    const line = (uci: string, score: { cp: number } | { mate: number }) => ({ depth: 12, cp: null, mate: null, ...score, pv: uci.split(" ") });
+    const NO_BOOK = { has: () => false, name: () => null };
+    /** Движок, который на любой вопрос отвечает этим вариантом. */
+    const says = (answer: ReturnType<typeof line>) => ({ analyse: async (fen: string) => ({ fen, best: null, lines: [answer] }) }) as unknown as UciEngine;
+    const judge = (fen: string, uci: string, lines: ReturnType<typeof line>[], answer: ReturnType<typeof line>) =>
+      judgeMove({ engine: says(answer), fenBefore: fen, move: moveFromUci(fen, uci)!, before: { fen, best: null, lines }, previous: null, previousPoints: null, book: NO_BOOK, by: "player", bot: true });
+    // Ферзя f5 можно было взять ладьёй, а слон просто ушёл.
+    const queen = { fen: "1rb5/1p4k1/p2pp3/5Q1r/2PPP2P/4B1N1/PP3PPR/R3KBN1 b - - 3 23", lines: [line("h5f5 e4f5 e6f5", { cp: -2500 }), line("c8d7", { mate: -3 })], reply: line("g3h5 g7g8 f5f6 b8a8 f6g7", { mate: 3 }) };
+
+    it("не взять ферзя — неточность, и об этом сказано", async () => {
+      const { cls, loss, mistake } = await judge(queen.fen, "c8d7", queen.lines, queen.reply);
+      expect(cls).toBe("inaccuracy");
+      expect(loss).toBeLessThan(0.05);
+      expect(mistake!.notes).toContain("Одну из фигур соперника можно было выгодно забрать.");
+    });
+    it("подставить слона — неточность, а равная по оценке жертва — нет", async () => {
+      const fen = "rnb1kb1r/ppBp3p/4pn2/5p2/3P4/7P/PPP1PPP1/RN1QKBNR b KQkq - 0 5";
+      const answer = line("b1a3 f6g4", { cp: 1800 });
+      const poor = await judge(fen, "f8a3", [line("d7d6 c7b8", { cp: -980 }), line("f8a3", { cp: -1800 })], answer);
+      expect([poor.cls, poor.mistake!.notes[0]]).toEqual(["inaccuracy", "Слон a3 попадает под бой: соперник может забрать его конём."]);
+      expect((await judge(fen, "f8a3", [line("d7d6 c7b8", { cp: -980 }), line("f8a3", { cp: -1000 })], answer)).cls).toBe("excellent");
+    });
+    it("пропущенный мат в один ход отличным не назван", async () => {
+      const fen = "6k1/5ppp/8/8/8/8/5PPP/3RQ1K1 w - - 0 1";
+      const { cls, mistake } = await judge(fen, "h2h3", [line("d1d8", { mate: 1 }), line("h2h3", { mate: 2 })], line("h7h6 d1d8", { mate: -2 }));
+      expect([cls, mistake!.notes.at(-1)]).toEqual(["inaccuracy", "В этой позиции был мат в 1 ход."]);
+    });
+    it("«Ещё раз» такой ход не засчитывает, а близкий к лучшему — да", async () => {
+      const retry = (uci: string, lines = queen.lines) =>
+        judgeRetry({ engine: says(queen.reply), fen: queen.fen, move: moveFromUci(queen.fen, uci)!, before: { fen: queen.fen, best: null, lines }, best: "h5f5", was: "+М3", bot: true, signal: new AbortController().signal });
+      const poor = await retry("c8d7");
+      expect(poor.good).toBe(false);
+      expect(poor.title).toBe("Не совсем: неточность");
+      // Потеря 0,04: обычный ход чуть слабее лучшего.
+      expect(await retry("e6f5", [line("h5f5", { cp: 0 }), line("e6f5", { cp: -40 })])).toMatchObject({ good: true, cls: "good" });
+    });
   });
 });

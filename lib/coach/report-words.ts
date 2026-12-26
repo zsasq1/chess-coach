@@ -120,14 +120,17 @@ function sideJob({ move }: MoveMotifs): string {
   return helped ? ` и поддерживает ${at(helped, "acc")}` : "";
 }
 
+/** Против голого короля говорить о чужих пешках нечего. */
+const facesPawns = ({ after, color }: Move): boolean => piecesOf(new Chess(after), other(color)).some(({ type }) => type === "p");
+
 const SKILL_WORDS: Record<string, (move: Move, by: Mover, voice: Voice) => string> = {
   opposition: (_, by, { me }) => `Короли встали друг против друга, и ходить ${who(by, me("мне", "сопернику"), "тебе")}. Кто-то должен уступить дорогу.`,
-  outpost: (_, by, { me }) => `Конь встаёт прочно: пешка его держит, и ${who(by, me("моим пешкам", "пешкам соперника"), "твоим пешкам")} его не прогнать.`,
+  outpost: (move, by, { me }) => `Конь встаёт прочно: пешка его держит${facesPawns(move) ? `, и ${who(by, me("моим пешкам", "пешкам соперника"), "твоим пешкам")} его не прогнать` : ""}.`,
   rookbehind: () => "Ладья встаёт позади проходной пешки: там она сильнее всего.",
-  seventh: (_, by, { me }) => `Ладья прорывается на предпоследнюю линию, к ${who(by, me("моим пешкам", "пешкам соперника"), "твоим пешкам")}.`,
+  seventh: (move, by, { me }) => `Ладья прорывается на предпоследнюю линию${facesPawns(move) ? `, к ${who(by, me("моим пешкам", "пешкам соперника"), "твоим пешкам")}` : ""}.`,
   double: (move) => `Ладьи встали друг за другом и вместе давят по линии ${move.to[0]}.`,
   blockade: (_, by, { me }) => `Проходная пешка упёрлась: ${who(by, "твоя фигура", me("моя фигура", "фигура соперника"))} встала прямо перед ней.`,
-  passed: (_, by, { me }) => `Проходная пешка идёт вперёд: ${who(by, me("мои пешки", "пешки соперника"), "твои пешки")} её уже не остановят.`,
+  passed: (move, by, { me }) => `Проходная пешка идёт вперёд${facesPawns(move) ? `: ${who(by, me("мои пешки", "пешки соперника"), "твои пешки")} её уже не остановят` : ", к последней линии"}.`,
   king: () => "Король выходит ближе к центру: в эндшпиле это сильная фигура.",
   connect: () => "Между ладьями больше никого нет: теперь они защищают друг друга.",
 };
@@ -146,7 +149,8 @@ export function moveWords({ fen, uci, by, previous, cls, score, points = 0.5, bo
 
   if (m.mate) return `${who(by, `Мат! ${me("Моему королю", "Королю соперника")}`, "Мат. Твоему королю")} некуда отступить.`;
   const recapture = Boolean(previous?.captured && move.captured && previous.to === move.to);
-  if (cls === "brilliant" || ((points >= 0.43 || cls === "best") && m.sacrifice >= 1 && VALUE[type] >= 3 && !recapture && after.moves({ verbose: true }).some((reply) => reply.to === move.to))) {
+  const takeable = m.sacrifice >= 1 && after.moves({ verbose: true }).some((reply) => reply.to === move.to);
+  if (cls === "brilliant" || ((points >= 0.43 || cls === "best") && takeable && VALUE[type] >= 3 && !recapture)) {
     const gift = `${who(by, "Ты отдаёшь", me("Я отдаю", "Соперник отдаёт"))} ${PIECE[type].acc}${move.captured ? ` за ${PIECE[move.captured].acc}` : ""}`;
     if (score?.startsWith("М") && points > 0.5) return `${gift}, и от мата ${who(by, me("мне", "сопернику"), "тебе")} уже не уйти.`;
     return `${gift}, но ${evenly(points, by, words)}.${cls === "brilliant" ? " Верная жертва!" : ""}`;
@@ -158,7 +162,8 @@ export function moveWords({ fen, uci, by, previous, cls, score, points = 0.5, bo
   if (m.skewer) return `Сквозной удар: ${at(m.skewer.front)} уйдёт, и под боем останется ${at(m.skewer.behind)}.`;
   const checks = m.discovered.find((p) => p.type === "k");
   if (checks) return "Вскрытый шах: фигура ушла, и открылась линия на короля.";
-  const taken = move.captured ? fit(captureWords(m, by, previous, before, words), m.check && "И это шах!") : null;
+  const capture = move.captured && captureWords(m, by, previous, before, words);
+  const taken = capture ? fit(capture, m.check && "И это шах!") : m.check && takeable ? `Шах, но ${PIECE[type].acc} можно забрать.` : null;
   if (taken && m.captureGain > 0) return taken;
   if (m.discovered.length) return `Линия открылась, и теперь под боем ${list(m.discovered.map((p) => at(p)))}.`;
   if (m.pin) return pinWords(m.pin);
@@ -290,8 +295,9 @@ const MAX_PLIES = 5;
  * Обрезает вариант движка на понятном месте и говорит, что в нём видно.
  * hero — тот, ради чьего успеха вариант показан, points — его шансы; line.cp и line.mate — с точки зрения того, кто ходит первым.
  * previous — ход перед вариантом: если вариант начинается со взятия в ответ, размен считается с него.
+ * reply — в заголовке стоит ход перед вариантом, а не первый ход варианта.
  */
-export function lineStory(fen: string, line: Pick<EngineLine, "pv" | "cp" | "mate">, hero: Mover, playerColor: Color, points: number, previous: Move | null, bot = false): Story | null {
+export function lineStory(fen: string, line: Pick<EngineLine, "pv" | "cp" | "mate">, hero: Mover, playerColor: Color, points: number, previous: Move | null, bot = false, reply = false): Story | null {
   const moves = lineToMoves(fen, line.pv, 8);
   if (moves.length === 0) return null;
   const heroColor = hero === "player" ? playerColor : other(playerColor);
@@ -327,8 +333,14 @@ export function lineStory(fen: string, line: Pick<EngineLine, "pv" | "cp" | "mat
   const words =
     shown < 0 || shown > cut || (sad && moves[0].captured) ? null
     : moveWords({ fen: moves[shown].before, uci: toUci(moves[shown]), by: hero, previous: shown === 0 ? previous : moves[shown - 1], points, bot });
-  const plain = swing(cut) === 0 ? "Материал не меняется." : sad ? "Без потерь уже не обойтись." : null;
-  return { moves: upTo(cut + 1), text: fit(words ?? plain, `${balanceWords(points, hero, voice(bot))}.`) };
+  const plain =
+    swing(cut) === 0 ? "Материал не меняется."
+    : sad && points < 0.5 ? `${who(hero, "Тебе", voice(bot).me("Мне", "Сопернику"))} без потерь уже не обойтись.`
+    : null;
+  // Без названия хода слова читались бы как похвала тому, что в заголовке.
+  const told = moves[shown];
+  const named = words && (reply || shown > 0) ? `${shown ? "Дальше" : "В ответ"} ${told.piece === "p" && !told.captured ? told.to : spokenMove(told)}. ${words}` : words;
+  return { moves: upTo(cut + 1), text: fit(named ?? plain, `${balanceWords(points, hero, voice(bot))}.`) };
 }
 
 function mateStory(moves: Move[], by: (move: Move) => Mover, { me }: Voice): string {

@@ -15,9 +15,7 @@ export function fightAccuracy(moves: MoveRecord[], side: MoveRecord["by"], isWhi
   const own = moves.filter((move) => move.by === side && move.cls && move.cls !== "book" && move.cls !== "forced");
   const points = (move: MoveRecord) => (isWhite ? move.white : 1 - move.white);
   const open = own.filter((move) => points(move) < 0.9 && points(move) + (move.loss ?? 0) > 0.1);
-  // Всё решилось сразу: судим по остальной партии.
-  const list = open.length >= ENOUGH ? open : own.length >= 2 * ENOUGH ? own : [];
-  return gameAccuracy(list.map((move) => move.loss ?? 0));
+  return open.length < ENOUGH ? null : gameAccuracy(open.map((move) => move.loss ?? 0));
 }
 
 /** Примерный рейтинг, на который похожа игра, 100–2400. Слишком короткая партия его не даёт. */
