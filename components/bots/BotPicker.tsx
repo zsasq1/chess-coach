@@ -1,13 +1,14 @@
 "use client";
 
 import type { Color } from "chess.js";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BOT_GROUPS, BOTS, botOf, type Bot } from "@/lib/bots";
 import { useSettings } from "@/lib/game/settings";
 import { unlockVoice } from "@/lib/voice";
+import { keepImages } from "../keepImages";
 import { PageBody } from "../Page";
 import { PieceImage } from "../PieceImage";
-import { BotFace } from "./BotFace";
+import { BotFace, portrait } from "./BotFace";
 
 const LAST = "last-bot";
 const SIDES: { value: Color | "random"; label: string }[] = [
@@ -46,6 +47,12 @@ export function BotPicker({
     list.current!.scrollTop = group.offsetTop + group.offsetHeight - list.current!.clientHeight;
   }, []);
 
+  // Большие портреты загружаем, когда экран уже появился: тогда выбор другого бота меняет лицо сразу.
+  useEffect(() => {
+    const timer = setTimeout(() => keepImages(BOTS.map((each) => portrait(each, true))), 600);
+    return () => clearTimeout(timer);
+  }, []);
+
   return (
     <PageBody title="Боты" fit>
       <form
@@ -66,7 +73,7 @@ export function BotPicker({
           </div>
         )}
         <section aria-label="Соперник" className="flex shrink-0 gap-3.5 px-4 pt-1 pb-3 tiny:min-h-42 tall:pb-4 low:row-start-2 low:items-center wide:row-start-2 wide:min-h-0 wide:flex-col wide:gap-0 wide:rounded-t-xl wide:bg-panel wide:p-5">
-          <BotFace key={bot.id} bot={bot} className="h-32 w-[5.75rem] low:w-[4.75rem] shrink-0 animate-appear rounded-xl [--from-y:0] tall:h-40 tall:w-[7.25rem] wide:h-auto! wide:min-h-0 wide:w-full! wide:flex-1" />
+          <BotFace key={bot.id} bot={bot} big className="h-32 w-[5.75rem] low:w-[4.75rem] shrink-0 animate-appear rounded-xl [--from-y:0] tall:h-40 tall:w-[7.25rem] wide:h-auto! wide:min-h-0 wide:w-full! wide:flex-1" />
           <div aria-live="polite" className="flex min-w-0 flex-1 flex-col wide:flex-none">
             <h2 className="flex items-baseline justify-between gap-2 text-xl font-bold tiny:text-base low:text-lg wide:mt-4 wide:text-3xl wide:font-extrabold">
               <span className="truncate">{bot.name}</span> <span className="tabular-nums">{bot.rating}</span>

@@ -296,7 +296,7 @@ export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" })
                   className={`max-wide:w-[clamp(4.5rem,100cqh-1.5rem,6rem)] max-wide:rounded-xl wide:w-[5.5rem] tall:wide:w-[4.5rem] ${quiet ? "" : "wide:self-end"}`}
                 >
                   {bot ? (
-                    <BotFace bot={bot} className={`w-full max-wide:h-full ${quiet ? "h-full" : ""}`} />
+                    <BotFace bot={bot} big className={`w-full max-wide:h-full ${quiet ? "h-full" : ""}`} />
                   ) : (
                     <CoachFace mood={mood} className={`w-full max-wide:h-full max-wide:bg-top max-wide:[&>canvas]:object-cover max-wide:[&>canvas]:object-top ${quiet ? "h-full bg-top [&>canvas]:object-cover [&>canvas]:object-top" : ""}`} />
                   )}

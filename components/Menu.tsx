@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type CSSProperties } from "react";
 import { create } from "zustand";
 import { asset } from "@/lib/site";
+import { keepImages } from "./keepImages";
 import { Overlay } from "./Overlay";
 import { BOARD_IMAGE, PieceImage } from "./PieceImage";
+import { preloadPieces } from "./preloadBoard";
 
 /** У каждого раздела своя фигура, у ботов — голова робота. */
 const SECTIONS = [
@@ -18,6 +20,19 @@ const SECTIONS = [
   { href: "/games", label: "Партии", piece: "R" },
   { href: "/settings", label: "Настройки", piece: "Q" },
 ];
+
+/** Стальной робот — ты здесь, бронзовый — нет. */
+const robot = (here: boolean) => `/bots/${here ? "w" : "b"}-menu.webp`;
+
+const bots = () => import("./bots/preloadBots");
+/** Меню открыли: у выбранного раздела фигура сменит цвет сразу, а «Боты» откроются без ожидания. */
+function warm(): void {
+  void preloadPieces();
+  bots().then(({ preloadBots }) => preloadBots(), () => undefined);
+}
+
+/** Сначала загружается открытая страница, потом остальные разделы. */
+const PREFETCH_AFTER_MS = 1500;
 
 type MenuState = {
   open: boolean;
@@ -43,7 +58,10 @@ export function MenuButton() {
       aria-haspopup="dialog"
       aria-expanded={open}
       className="grid size-11 shrink-0 place-items-center rounded-lg wide:hidden"
-      onClick={() => useMenu.setState({ open: true, target: null })}
+      onClick={() => {
+        useMenu.setState({ open: true, target: null });
+        warm();
+      }}
     >
       <Bars />
     </button>
@@ -59,6 +77,23 @@ export function Menu() {
   const current = target ?? sectionOf(path);
   // Новая страница готова: меню складывается уже над ней.
   useEffect(close, [path]);
+
+  // Разделы загружаем заранее. Иначе они начали бы загружаться, только когда открыто меню, и оно ждало бы их после нажатия.
+  const router = useRouter();
+  useEffect(() => {
+    const load = () => {
+      for (const { href } of SECTIONS) router.prefetch(href);
+      bots().then(({ keepPortraits }) => keepPortraits(), () => undefined);
+    };
+    const timer = setTimeout(load, PREFETCH_AFTER_MS);
+    // Сайт долго лежал свёрнутым: загруженное могло устареть.
+    const back = () => document.visibilityState === "visible" && load();
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", back);
+    };
+  }, [router]);
 
   return (
     <Overlay open={open} onClose={close} label="Разделы" id="menu" opener="menu-button">
@@ -82,8 +117,9 @@ export function Menu() {
 
 /** Разделы стоят на крайней вертикали доски. Белая фигура — где ты сейчас. */
 export function Sections({ current, onPick, className = "", cascade = false }: { current?: string; onPick?: (href: string) => void; className?: string; cascade?: boolean }) {
+  useEffect(() => keepImages([robot(true), robot(false)]), []);
   return (
-    <nav aria-label="Разделы" className={className}>
+    <nav aria-label="Разделы" className={className} onPointerEnter={warm}>
       <ul className={cascade ? "cascade" : ""}>
         {SECTIONS.map(({ href, label, piece }, i) => {
           const here = href === current;
@@ -102,7 +138,7 @@ export function Sections({ current, onPick, className = "", cascade = false }: {
                   {piece ? (
                     <PieceImage piece={(here ? "w" : "b") + piece} />
                   ) : (
-                    <span aria-hidden="true" className="block size-full bg-contain" style={{ backgroundImage: `url(${asset(`/bots/${here ? "w" : "b"}-menu.webp`)})` }} />
+                    <span aria-hidden="true" className="block size-full bg-contain" style={{ backgroundImage: `url(${asset(robot(here))})` }} />
                   )}
                 </span>
                 {label}

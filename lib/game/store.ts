@@ -73,6 +73,8 @@ type GameState = {
   saveProblem: string | null;
 
   init(): Promise<void>;
+  /** Заранее узнаёт, что незаконченной партии нет: тогда экран новой партии открывается сразу. Найденную партию не продолжает. */
+  prepare(): Promise<void>;
   start(options: { color: Color; level: number; style?: Style; bot?: string; startFen?: string; opening?: string }): void;
   /** Ход на доске. Не в свою очередь это ход заранее. */
   play(from: string, to: string, promotion?: string): boolean;
@@ -527,6 +529,12 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
     guard(signal, ponder(chess.fen()));
   }
 
+  /** Партия, которую можно продолжить. */
+  async function unfinished(): Promise<SavedGame | null> {
+    const game = await api<SavedGame | null>(`/api/games?active=${withBot ? "bot" : 1}`);
+    return game && game.moves.length > 0 && !(withBot && !botOf(game.bot)) ? game : null;
+  }
+
   /** Убирает последний ход ученика и ответ тренера. Возвращает убранный ход. */
   function undo(): MoveRecord | null {
     const { moves, phase, startFen, opening } = get();
@@ -618,13 +626,20 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
     problem: null,
     saveProblem: null,
 
+    async prepare() {
+      if (get().phase !== "loading") return;
+      // Не вышло — init прочитает ещё раз и скажет, что случилось.
+      const none = await unfinished().then((game) => !game, () => false);
+      if (none && get().phase === "loading") set({ phase: "setup" });
+    },
+
     async init() {
       if (get().phase !== "loading") return;
       try {
         // Без настроек не понять, молчит ли тренер. А форме сразу нужны его уровень и имя: иначе уровень прыгал бы со стандартного.
-        const [game] = await Promise.all([api<SavedGame | null>(`/api/games?active=${withBot ? "bot" : 1}`), useSettings.getState().load()]);
+        const [game] = await Promise.all([unfinished(), useSettings.getState().load()]);
         if (get().phase !== "loading") return;
-        if (!game || game.moves.length === 0 || (withBot && !botOf(game.bot))) {
+        if (!game) {
           if (STATIC && !withBot) settleReturning(settingsChanged(useSettings.getState()));
           return set({ phase: "setup" });
         }

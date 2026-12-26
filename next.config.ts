@@ -52,6 +52,8 @@ const withoutServer: NextConfig = {
   trailingSlash: true,
   // Маршруты сервера и proxy написаны в .ts и в эту сборку не попадают.
   pageExtensions: ["tsx"],
+  // Разделы одинаковы для всех и меняются только с новой версией. Обычные пять минут короче одной партии: после неё меню снова ждало бы загрузку.
+  experimental: { staleTimes: { static: 3600 } },
   env: { NEXT_PUBLIC_STATIC: "1", NEXT_PUBLIC_BASE_PATH: pagesPath ?? "" },
 };
 

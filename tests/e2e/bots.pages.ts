@@ -54,6 +54,27 @@ async function spoilGames(page: Page, how: "slow" | "broken"): Promise<void> {
   }, how);
 }
 
+test("«Боты» из меню открываются сразу и с лицами: всё загружено заранее, и после долгой партии тоже", async ({ page, context }) => {
+  test.skip(Boolean(process.env.PAGES_URL), "на живом сайте загрузка дольше, порядок проверен здесь");
+  await page.clock.install();
+  const loaded: string[] = [], late: string[] = [];
+  page.on("requestfinished", (request) => loaded.push(request.url()));
+  await page.goto("./settings/");
+  await expect(page.getByRole("heading", { name: "Настройки", exact: true })).toBeVisible();
+  for (const file of ["/bots/small/atom.webp", "/bots/w-menu.webp", "/bots/__next.bots.__PAGE__.txt"]) await expect.poll(() => loaded.some((url) => url.includes(file)), file).toBe(true);
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(500);
+
+  // Next сам хранит разделы только пять минут.
+  await page.clock.fastForward("20:00");
+  await context.setOffline(true);
+  page.on("request", (request) => late.push(request.url()));
+  await openBots(page);
+  await expect(bot(page, "Атом")).toBeVisible();
+  // Большие портреты и доска для будущей партии загружаются уже потом: экран их не ждёт.
+  expect(late.filter((url) => /menu\.webp|\/small\/|\/bots\/(?:$|index|__next)/.test(url))).toEqual([]);
+});
+
 test("меню → «Боты»: выбор соперника и цвета, партия и возвращение к ней после перезагрузки", async ({ page }) => {
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(error.message));

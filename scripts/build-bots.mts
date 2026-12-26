@@ -9,6 +9,8 @@ import sharp from "sharp";
 
 const OUT = "public/bots";
 const SIZE = 544;
+/** Для списка: до 357 точек Safari рисует картинку сразу, а больше — с опозданием. */
+const SMALL = 320;
 let uid = 0;
 const INK = "#1c1210";
 const RIM = "#f0a552";
@@ -289,7 +291,7 @@ const BOTS: Record<string, () => string> = {
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: SIZE, height: SIZE } });
-mkdirSync(OUT, { recursive: true });
+mkdirSync(`${OUT}/small`, { recursive: true });
 
 async function bake(name: string, picture: string, size = SIZE): Promise<void> {
   await page.setContent(`<style>*{margin:0}svg{display:block}</style>${picture}`);
@@ -298,7 +300,10 @@ async function bake(name: string, picture: string, size = SIZE): Promise<void> {
   console.log(`${name}.webp ${Math.round(file.length / 1024)} КБ`);
 }
 
-for (const [name, draw] of Object.entries(BOTS)) await bake(name, draw());
+for (const [name, draw] of Object.entries(BOTS)) {
+  await bake(name, draw());
+  await bake(`small/${name}`, draw(), SMALL);
+}
 /** Пункт меню «Боты»: голова робота стоит на клетке, как фигура. Стальная — ты здесь, бронзовая — нет. */
 const piece = (metal: string[], trim: string[]) => svg(`<g transform="translate(160 158) scale(1.1) translate(-160 -129)"><g filter="url(#metal)">${robot(metal, trim)}</g>${SCREEN}</g>`);
 await bake("w-menu", piece(STEEL, BRASS), 224);

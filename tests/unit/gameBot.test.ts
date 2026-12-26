@@ -245,3 +245,29 @@ it("ход сохраняется сразу, а партия без ходов 
   expect(game().phase).toBe("setup");
   await until(() => expect(saves.size).toBe(0));
 });
+
+it("заранее, из меню: без партии сразу готов выбор бота, а найденная партия до захода в раздел не начинается", async () => {
+  const fresh = () => useBotGame.setState({ ...useBotGame.getInitialState(), phase: "loading" });
+  fresh();
+  await game().prepare();
+  expect(game()).toMatchObject({ phase: "setup", saveProblem: null });
+
+  start(["g8f6"]);
+  game().play("e2", "e4");
+  await phase("player");
+  await until(() => expect(saves.get(game().id)?.moves).toHaveLength(2));
+  // Прошлая страница закрыта: её незаконченная работа новой не касается.
+  await sleep(300);
+  fresh();
+  await game().prepare();
+  expect(game()).toMatchObject({ phase: "loading", moves: [] });
+  await game().init();
+  expect(played()).toBe("e2e4 g8f6");
+
+  // База не прочиталась: об этом скажет сам раздел, а не меню.
+  fresh();
+  const fetched = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("нет связи"));
+  await game().prepare();
+  expect(game()).toMatchObject({ phase: "loading", saveProblem: null });
+  fetched.mockRestore();
+});

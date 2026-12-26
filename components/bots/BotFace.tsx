@@ -10,14 +10,21 @@ const BACK: Record<string, string> = {
   vera: BLUE, atom: TEAL,
 };
 
-/** Портрет бота. Картинки рисует scripts/build-bots.mts. */
-export function BotFace({ bot, className = "" }: { bot: Bot; className?: string }) {
+/** Картинки рисует scripts/build-bots.mts. */
+export const portrait = (bot: Bot, big = false): string => `/bots/${big ? "" : "small/"}${bot.id}.webp`;
+
+/**
+ * Портрет бота. big — для крупного места: маленькая картинка видна сразу, большая ложится поверх, когда готова.
+ * Картинки больше 500 КБ в памяти (около 357×357) Safari рисует с опозданием, даже уже загруженные.
+ */
+export function BotFace({ bot, big = false, className = "" }: { bot: Bot; big?: boolean; className?: string }) {
+  const layers = [...(big ? [portrait(bot, true)] : []), portrait(bot)].map((path) => `url(${asset(path)})`);
   return (
     <span
       aria-hidden="true"
       data-testid="bot-face"
       className={`block aspect-square bg-cover bg-center bg-no-repeat ${className}`}
-      style={{ backgroundImage: `url(${asset(`/bots/${bot.id}.webp`)}), radial-gradient(95% 95% at 30% 25%, ${BACK[bot.id] ?? TEAL})` }}
+      style={{ backgroundImage: `${layers.join()}, radial-gradient(95% 95% at 30% 25%, ${BACK[bot.id] ?? TEAL})` }}
     />
   );
 }
