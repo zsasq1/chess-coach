@@ -59,6 +59,8 @@ test("партия: ход, зевок, возврат, подсказки, ча
   await myTurn(page);
   expect(await fen(page)).toBe(position);
 
+  await move(page, "f3", "g5");
+  await myTurn(page);
   await resign(page);
   await page.getByRole("link", { name: "Разобрать партию" }).click();
   await expect(page.getByRole("heading", { name: "Отчёт о партии" })).toBeVisible();
@@ -66,7 +68,7 @@ test("партия: ход, зевок, возврат, подсказки, ча
 
   // Зевок стал задачей, хотя ход вернули.
   await page.goto("/puzzles?view=mistakes");
-  await expect(bubble(page)).toContainText("Эта позиция из твоей партии");
+  await expect(bubble(page)).toContainText("Найди ход сильнее. В партии был ход");
   expect(problems).toEqual([]);
 });
 

@@ -43,9 +43,13 @@ export async function myTurn(page: Page, color: "w" | "b" = "w"): Promise<void> 
   await expect(page.getByRole("button", { name: "Подсказка" })).toBeEnabled();
 }
 
+/** Новая кнопка на месте нажатой оживает не сразу: так двойное касание её не заденет. Человек и сам нажмёт позже. */
+export const calm = (page: Page) => page.waitForTimeout(550);
+
 export async function resign(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Сдаться" }).click();
   await page.getByRole("button", { name: "Сдаться" }).click();
+  await calm(page);
 }
 
 export async function askCoach(page: Page, question: string): Promise<void> {

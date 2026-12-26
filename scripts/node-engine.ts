@@ -12,7 +12,8 @@ export async function nodeEngine(): Promise<UciEngine> {
   return new UciEngine({
     send: (command) => raw.processCommand(command),
     onLine: (listener) => {
-      raw.listener = (line) => String(line).split("\n").forEach(listener);
+      // Как в браузере: ответ приходит отдельной задачей, и новая команда не попадает внутрь ещё не законченного поиска.
+      raw.listener = (line) => void setImmediate(() => String(line).split("\n").forEach(listener));
     },
     onError: () => {},
     close: () => raw.terminate(),

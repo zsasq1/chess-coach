@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { ignoreEcho } from "@/lib/echo";
 import { useSettings } from "@/lib/game/settings";
 import { useBotGame } from "@/lib/game/store";
 import { Loading, PageBody } from "../Page";
@@ -16,6 +17,8 @@ export function BotsScreen() {
   const loaded = useSettings((state) => state.loaded);
   const { init, start } = useBotGame.getState();
   useEffect(() => void init(), [init]);
+  // «Новая партия» убирает экран партии, и её второе касание попадает уже сюда.
+  useEffect(ignoreEcho, []);
   // После «Играть» доска открывается сразу, даже если сеть уже пропала.
   useEffect(() => void preloadBoard(), []);
 

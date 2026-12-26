@@ -3,7 +3,7 @@ import { Chess } from "chess.js";
 import { CLASS_LABEL, type MoveClass } from "@/lib/engine/classify";
 import { buildReport, stepOf } from "@/lib/game/report";
 import type { SavedGame } from "@/lib/game/types";
-import { bubble, move, settled } from "./helpers";
+import { bubble, calm, move, settled } from "./helpers";
 import { openReport, putGame, sample } from "./report";
 
 const board = (page: Page) => page.getByTestId("board");
@@ -130,6 +130,7 @@ test("партия с ботом до конца: зевок стал задач
   await expect(board(page)).toHaveAttribute("data-fen", /^(?!.*Q5\/).* w /, { timeout: 30_000 });
   await button(page, "Сдаться").click();
   await button(page, "Сдаться").click();
+  await calm(page);
   await page.getByRole("link", { name: "Разобрать партию" }).first().click();
   await expect(button(page, "Смотреть отчёт")).toBeVisible({ timeout: 40_000 });
   await expect(page.getByText("Гоша", { exact: true })).toBeVisible();
@@ -140,7 +141,7 @@ test("партия с ботом до конца: зевок стал задач
   await expect(board(page), "законченная партия не открылась снова").toHaveCount(0);
 
   await page.goto("./puzzles/?view=mistakes");
-  await expect(bubble(page)).toContainText("Эта позиция из твоей партии");
+  await expect(bubble(page)).toContainText("Найди ход сильнее. В партии был ход");
   // Соперником был бот: тренер не говорит «я могу забрать».
   await expect(bubble(page)).toContainText(/оперник/);
   await expect(bubble(page)).not.toContainText(/я могу/i);

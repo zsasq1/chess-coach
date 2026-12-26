@@ -59,7 +59,7 @@ test.describe("после входа", () => {
     await page.goto("/puzzles");
     await expect(page.getByText("На сегодня: 1")).toBeVisible();
     await page.getByRole("link", { name: /Задачи из твоих ошибок/ }).click();
-    await expect(bubble(page)).toContainText("из твоей партии");
+    await expect(bubble(page)).toContainText("Найди ход сильнее. В партии был ход");
     await move(page, "h5", "e5", "puzzle");
     // Ферзь e5 под боем: тренер сразу забирает его конём.
     await expect(bubble(page)).toContainText("Не совсем. Ферзь e5 попадает под бой: забираю его конём.");

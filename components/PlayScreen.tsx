@@ -6,6 +6,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useState, t
 import { botOf } from "@/lib/bots";
 import { parseUci } from "@/lib/chess/notation";
 import { lookAhead } from "@/lib/chess/premove";
+import { ignoreEcho } from "@/lib/echo";
 import { CLASS_LABEL } from "@/lib/engine/classify";
 import { syncReturning } from "@/lib/game/returning";
 import { useSettings } from "@/lib/game/settings";
@@ -65,6 +66,8 @@ export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" })
   useEffect(() => {
     void init();
   }, [init]);
+
+  useEffect(ignoreEcho, []);
 
   // При переходе по меню встроенный скрипт в <head> не перезапускается: правило возвращающихся проверяем сами до отрисовки.
   useLayoutEffect(() => {

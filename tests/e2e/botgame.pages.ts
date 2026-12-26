@@ -96,6 +96,9 @@ test("партия с ботом: приветствие, ошибка без о
   await expect(button(page, "Показать ход")).toBeVisible();
   await expect(bubble(page)).toHaveCount(0);
 
+  // Без единого своего хода сдавать нечего: партии как не было.
+  await move(page, "g1", "f3");
+  await myTurn(page);
   await button(page, "Сдаться").click();
   await button(page, "Сдаться").click();
   await expect(bubble(page)).toHaveText(`Поражение. Партия закончилась сдачей.${GOSHA.won}`);
@@ -218,6 +221,8 @@ test("самый узкий телефон: итог и слова бота ви
 
   await button(page, "Новая партия").click();
   await open(page, { ...START, bot: marina.id });
+  await move(page, "g1", "f3");
+  await myTurn(page);
   await button(page, "Сдаться").click();
   await button(page, "Сдаться").click();
   await expect(bubble(page)).toContainText(marina.won);

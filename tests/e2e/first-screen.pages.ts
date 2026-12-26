@@ -181,8 +181,8 @@ test("сразу выбран случайный цвет, и выпадают �
     expect(near, "свои фигуры снизу").toBe(color);
     // Партия белыми без ходов не сохраняется: на следующем круге снова экран новой партии.
   }
+  // Своих ходов ещё нет: сдавать нечего, и сразу снова экран новой партии.
   await resign(page);
-  await page.getByRole("button", { name: "Новая партия" }).filter({ visible: true }).click();
   await expect(page.getByRole("radio", { name: "Случайно" }), "и в следующей партии тоже").toBeChecked();
 });
 
