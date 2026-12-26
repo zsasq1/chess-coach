@@ -36,6 +36,8 @@ async function begin(page: Page): Promise<void> {
   await page.goto("./");
   await newGame(page);
   await myTurn(page);
+  // «Подсказка» стоит там же, где была «Начать партию»: слишком быстрое второе нажатие сайт не засчитывает.
+  await calm(page);
 }
 
 test("без звука тренер молчит: начало, ход, ошибка, возврат и сдача", async ({ page }) => {

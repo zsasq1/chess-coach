@@ -15,7 +15,7 @@ export const portrait = (bot: Bot, big = false): string => `/bots/${big ? "" : "
 
 /**
  * Портрет бота. big — для крупного места: маленькая картинка видна сразу, большая ложится поверх, когда готова.
- * Картинки больше 500 КБ в памяти (около 357×357) Safari рисует с опозданием, даже уже загруженные.
+ * Большие картинки Safari при первом показе рисует с опозданием, даже уже загруженные.
  */
 export function BotFace({ bot, big = false, className = "" }: { bot: Bot; big?: boolean; className?: string }) {
   const layers = [...(big ? [portrait(bot, true)] : []), portrait(bot)].map((path) => `url(${asset(path)})`);
