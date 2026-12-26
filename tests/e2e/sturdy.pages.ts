@@ -104,6 +104,7 @@ test("доска не скачалась: страница по-русски с 
   await page.getByRole("button", { name: /^Играть/ }).click();
   await expect(page.getByRole("heading", { name: "Страница не открылась" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Попробовать снова" })).toBeVisible();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("новая партия с тренером открывает свою доску, даже если прошлую листали", async ({ page }) => {
