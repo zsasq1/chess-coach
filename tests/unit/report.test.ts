@@ -246,7 +246,7 @@ describe("оценка ходов", () => {
       const { cls, loss, mistake } = await judge(queen.fen, "c8d7", queen.lines, queen.reply);
       expect(cls).toBe("inaccuracy");
       expect(loss).toBeLessThan(0.05);
-      expect(mistake!.notes).toContain("Одну из фигур соперника можно было выгодно забрать.");
+      expect(mistake!.notes).toContain("У соперника можно было выгодно забрать ферзя f5.");
     });
     it("подставить слона — неточность, а равная по оценке жертва — нет", async () => {
       const fen = "rnb1kb1r/ppBp3p/4pn2/5p2/3P4/7P/PPP1PPP1/RN1QKBNR b KQkq - 0 5";

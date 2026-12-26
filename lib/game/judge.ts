@@ -148,7 +148,11 @@ export async function judgeMove(input: JudgeInput): Promise<Judgement> {
   const drawn = drawWords(position);
   // О неточности обычно хватает намёка, а о потерянной фигуре говорим прямо.
   const slip = rated.careless && cls === "inaccuracy";
-  const mistake = !isBad(cls) && !slip ? null : drawn ? { notes: [drawn], refutation: null } : explainMistake(fenBefore, uci, before, await look(), { by, bot, missed: cls === "miss" });
+  // Пропущенный мат в один ход важнее всего остального.
+  const missed = cls === "miss" || (slip && top?.mate === 1);
+  if (isBad(cls) || slip) await look();
+  const explain = (vague = false): Mistake => (drawn ? { notes: [drawn], refutation: null } : explainMistake(fenBefore, uci, before, reply!, { by, bot, missed, vague }));
+  const mistake = isBad(cls) || slip ? explain() : null;
   return {
     cls,
     loss,
@@ -157,7 +161,7 @@ export async function judgeMove(input: JudgeInput): Promise<Judgement> {
     bestUci: top?.pv[0] ?? null,
     mistake,
     answer: mistake && reply,
-    puzzle: mistake && loss >= BLUNDER_LOSS ? puzzleFrom(fenBefore, move, before, mistake) : null,
+    puzzle: mistake && loss >= BLUNDER_LOSS ? puzzleFrom(fenBefore, move, before, explain(true)) : null,
   };
 }
 

@@ -177,7 +177,7 @@ function Trainer({
   async function advance(move: Move) {
     const signal = begin();
     const uci = toUci(move);
-    const notes = moveNotes(moveMotifs(position, uci)!);
+    const notes = moveNotes(moveMotifs(position, uci)!, { sound: true });
     setLine([...line, move]);
     setHint(0);
     const reply = task.solution[step + 1];

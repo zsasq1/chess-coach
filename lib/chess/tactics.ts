@@ -91,6 +91,13 @@ export function hangingPieces(fen: string, color: Color): Hanging[] {
     .sort((a, b) => b.gain - a.gain || VALUE[b.type] - VALUE[a.type]);
 }
 
+/** Останется ли задняя фигура добычей, когда передняя уйдёт с линии: её может защищать другая. */
+function leavesPrey(fen: string, { attacker, front, behind }: LinePiece): boolean {
+  const cleared = new Chess(fen);
+  cleared.remove(front.square);
+  return exchangeGain(cleared.fen(), behind.square, attacker.color) >= 2;
+}
+
 /** Чужие фигуры, на которые нападает фигура с поля `from`. */
 export function targetsOf(chess: Chess, from: Square): Placed[] {
   const piece = chess.get(from);
@@ -137,6 +144,8 @@ export type MoveMotifs = {
   check: boolean;
   /** Чистый выигрыш материала от взятия с учётом ответного размена. */
   captureGain: number;
+  /** Взявшую фигуру можно взять в ответ. Выгодно ли это, говорит captureGain. */
+  guarded: boolean;
   /** Ход отдаёт материал: фигуру можно выгодно забрать. */
   sacrifice: number;
   fork: Placed[];
@@ -174,7 +183,7 @@ export function moveMotifs(fen: string, uci: string): MoveMotifs | null {
   const pin = lines.find((l) => l.front.type !== "p" && VALUE[l.behind.type] > VALUE[l.front.type]) ?? null;
   const skewer =
     lines.find(
-      (l) => VALUE[l.front.type] > VALUE[l.behind.type] && VALUE[l.front.type] > VALUE[mover.type] && VALUE[l.behind.type] >= 3,
+      (l) => VALUE[l.front.type] > VALUE[l.behind.type] && VALUE[l.front.type] > VALUE[mover.type] && VALUE[l.behind.type] >= 3 && leavesPrey(afterFen, l),
     ) ?? null;
 
   const discovered = piecesOf(after, us)
@@ -191,17 +200,17 @@ export function moveMotifs(fen: string, uci: string): MoveMotifs | null {
 
   const wasHanging = hangingPieces(fen, us);
   const stillHanging = new Set(hangingPieces(afterFen, us).map((p) => p.square));
-  // Защитник, которого самого заберут даром, никого не спас.
+  // Защитник, которого самого заберут даром, никого не спас. А шах спасает только на один ход: ответят на него — и заберут.
   const rescues =
-    wasHanging.find((p) => p.gain >= 2 && (p.square === move.from || moverSafe) && !stillHanging.has(p.square === move.from ? move.to : p.square)) ?? null;
+    wasHanging.find((p) => p.gain >= 2 && (p.square === move.from || (moverSafe && !after.isCheck())) && !stillHanging.has(p.square === move.from ? move.to : p.square)) ?? null;
 
-  const homeRank = us === "w" ? "1" : "8";
   const fresh = targets.filter((p) => !already.has(p.square) && p.type !== "k");
   return {
     move,
     mate: after.isCheckmate(),
     check: after.isCheck(),
     captureGain: move.captured ? VALUE[move.captured] - moverGain : 0,
+    guarded: Boolean(move.captured) && canCapture(after, move.to),
     sacrifice: Math.max(0, moverGain - (move.captured ? VALUE[move.captured] : 0)),
     fork: targets.length >= 2 && moverSafe ? targets : [],
     pin: moverSafe ? pin : null,
@@ -210,8 +219,8 @@ export function moveMotifs(fen: string, uci: string): MoveMotifs | null {
     attacks: moverSafe && fresh.length ? fresh.sort((a, b) => VALUE[b.type] - VALUE[a.type])[0] : null,
     rescues,
     castles: move.isKingsideCastle() || move.isQueensideCastle(),
-    develops: (move.piece === "n" || move.piece === "b") && move.from[1] === homeRank,
-    center: move.piece === "p" && ["e4", "d4", "e5", "d5", "c4", "c5"].includes(move.to),
+    develops: undevelopedMinors(before, us).some(({ square }) => square === move.from),
+    center: move.piece === "p" && ["e4", "d4", "e5", "d5", "c4", "c5"].includes(move.to) && gamePhase(before) !== "endgame",
     promotes: Boolean(move.promotion),
   };
 }

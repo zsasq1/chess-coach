@@ -219,19 +219,22 @@ describe("гамбиты в дебюте", () => {
 });
 
 describe("слова тренера", () => {
-  const facts = (style: Style | undefined, fenBefore: string, uci: string) =>
-    buildFacts({ fen: moveFromUci(fenBefore, uci)!.after, playerColor: "b", opening: null, playerPoints: 0.5, paused: false, style, coach: { fenBefore, uci, threat: null } });
+  /** loss — сколько шансов ход отдал: настоящая жертва и пешка гамбита стоят недорого. */
+  const facts = (style: Style | undefined, fenBefore: string, uci: string, loss?: number) =>
+    buildFacts({ fen: moveFromUci(fenBefore, uci)!.after, playerColor: "b", opening: null, playerPoints: 0.5, paused: false, style, coach: { fenBefore, uci, threat: null, loss } });
   const OPEN = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2";
   // Конь берёт защищённую пешку e5 и сам попадает под удар.
   const GRAB = "r1bqk1nr/ppp2ppp/2np4/2b1p3/4P3/3P1N2/PPP2PPP/RNBQKB1R w KQkq - 0 8";
 
   it("гамбитёр говорит, зачем отдал пешку, обычный говорит как прежде", () => {
-    expect(templateComment(facts("gambit", OPEN, "f2f4"))).toBe("Мой ход: пешка f4. Отдаю пешку ради быстрой игры.");
+    expect(templateComment(facts("gambit", OPEN, "f2f4", 0.07))).toBe("Мой ход: пешка f4. Отдаю пешку ради быстрой игры.");
+    expect(templateComment(facts("gambit", OPEN, "f2f4", 0.3)), "зевок — не гамбит").toBe("Мой ход: пешка f4.");
     expect(templateComment(facts("normal", OPEN, "f2f4"))).toBe("Мой ход: пешка f4.");
     expect(templateComment(facts(undefined, OPEN, "f2f4"))).toBe("Мой ход: пешка f4.");
   });
   it("жадный не называет свою жадность жертвой ради атаки", () => {
-    expect(templateComment(facts("normal", GRAB, "f3e5"))).toContain("Это жертва");
+    expect(templateComment(facts("normal", GRAB, "f3e5", 0.01))).toContain("Это жертва");
+    for (const loss of [undefined, 0.3]) expect(templateComment(facts("normal", GRAB, "f3e5", loss)), "свой зевок тренер жертвой не называет").not.toContain("жертва");
     const greedy = templateComment(facts("greedy", GRAB, "f3e5"));
     expect(greedy).toBe("Мой ход: конь бьёт на e5. Не удержался, хотя конь теперь под боем.");
   });

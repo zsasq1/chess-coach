@@ -12,7 +12,7 @@ export const PRAISE: Record<MoveClass, string[]> = {
   best: ["Так и надо!", "Точно в цель!", "Да, именно так!"],
   excellent: ["Так держать!", "Мне нравится!", "Молодец!"],
   good: ["Играем дальше.", "Продолжай в том же духе.", "Мне есть над чем подумать."],
-  book: ["Так играют и чемпионы.", "Начало знакомое, молодец.", "Проверено временем."],
+  book: ["Так начинают многие.", "Начало знакомое, молодец.", "Проверено временем."],
   forced: ["Тут всё понятно.", "Идём дальше."],
   inaccuracy: ["Ничего страшного.", "Бывает, идём дальше."],
   mistake: ["Подожди, не спеши.", "Давай посмотрим ещё раз."],
@@ -22,6 +22,10 @@ export const PRAISE: Record<MoveClass, string[]> = {
 
 /** Ход хороший, а положение тяжёлое. Говорится вместо похвалы и один раз, пока положение не выправится. */
 export const HARD_WORDS = ["Позиция трудная, но борьба не окончена.", "Положение непростое, но сдаваться рано."];
+
+/** Хорошие ходы в почти безнадёжном положении: без восторгов, но и без уныния. */
+export const STEADY_WORDS = ["Играем дальше.", "Держись и жди моих ошибок.", "Ищи шахи: вдруг я зевну."];
+const CHEERS: MoveClass[] = ["best", "excellent", "good"];
 
 /** Одинаковая позиция даёт одинаковую фразу, а разные чередуются. */
 function pick(options: string[], seed: string): string {
@@ -34,16 +38,20 @@ function pick(options: string[], seed: string): string {
 export const ROOM = 112;
 
 /** Реплика тренера без ИИ. Если всё не помещается, остаётся самое важное, а порядок не меняется. hello — с чего начать. */
-export function templateComment({ player, coach, paused, hard, board }: TurnFacts, hello?: string | null): string {
+export function templateComment({ player, coach, paused, hard, lost, board }: TurnFacts, hello?: string | null): string {
   /** rank 0 — без этого нельзя; чем больше число, тем раньше фраза уходит. */
   const parts: { text: string; rank: number }[] = [];
   const add = (text: string | null | undefined, rank: number) => text && parts.push({ text, rank });
   add(hello, 0);
   if (player) {
-    add(pick(hard ? HARD_WORDS : PRAISE[player.cls], board), hard ? 0 : 3);
+    const words = hard ? HARD_WORDS : lost && CHEERS.includes(player.cls) ? STEADY_WORDS : PRAISE[player.cls];
+    // О потерянной фигуре не говорят «ничего страшного». А слова о трудной позиции уступают место угрозе.
+    if (hard || !player.slip) add(pick(words, board), hard ? (coach?.threat ? 1 : 0) : 3);
     const [note, more] = player.notes;
-    if (player.better) add(`Сильнее было: ${player.better}.`, 1);
-    else add(note, paused ? 0 : 1);
+    const better = player.better && `Сильнее было: ${player.better}.`;
+    if (player.slip) add(note, 1);
+    if (better) add(better, player.slip ? 2 : 1);
+    else if (!player.slip) add(note, paused ? 0 : 1);
     if (paused && !player.better) add(more, 1);
   }
   // Об ответе на ошибку уже сказано в объяснении, почему ход плохой.
@@ -57,7 +65,9 @@ export function templateComment({ player, coach, paused, hard, board }: TurnFact
     if (fits) room -= text.length + 1;
     return fits;
   });
-  return parts.filter((part) => kept.includes(part)).map(({ text }) => text).join(" ");
+  // Утешение без самого совета ни о чём не говорит.
+  const hollow = Boolean(player?.better) && !kept.some(({ rank }) => rank === 1);
+  return parts.filter((part) => kept.includes(part) && !(hollow && part.rank === 3)).map(({ text }) => text).join(" ");
 }
 
 /** Ход вернули, и прошлая реплика больше не про эту позицию. Если это была ошибка, напоминаем, в чём она. */

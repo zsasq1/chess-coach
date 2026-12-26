@@ -192,8 +192,9 @@ it("движок перезапустила другая партия: бот д
 it("бота больше нет в списке: вместо чужой партии — выбор соперника", async () => {
   start(["e7e5"]);
   game().play("e2", "e4");
-  await until(() => expect(played()).toBe("e2e4 e7e5"));
-  await sleep(100);
+  // Оценка ответа сохраняется последней: она не должна перезаписать подмену.
+  await until(() => expect([...saves.values()].at(-1)?.moves[1]?.cls).toBeDefined());
+  await sleep(30);
   const last = [...saves.values()].at(-1)!;
   saves.set(last.id, { ...last, bot: "nobody" });
   await reload();

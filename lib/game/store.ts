@@ -319,7 +319,9 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
     void updateOpening();
     save();
 
-    const factsWith = (threat: Threat | null, playerPoints: number) =>
+    const before = judged && lastCoachMove(judged.fenBefore);
+    /** weighed — шансы уже посчитаны: видно, не отдал ли тренер что-нибудь этим ходом. */
+    const factsWith = (threat: Threat | null, playerPoints: number, weighed = false) =>
       buildFacts({
         fen: move.after,
         playerColor,
@@ -329,15 +331,15 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
         hard: judged !== null && turnedHard(playerPoints, playerColor, get().moves),
         style,
         player: judged
-          ? { fenBefore: judged.fenBefore, uci: judged.uci, cls: judged.judgement.cls, before: judged.before, mistake: null }
+          ? { fenBefore: judged.fenBefore, uci: judged.uci, cls: judged.judgement.cls, before: judged.before, mistake: judged.judgement.mistake, previous: before }
           : undefined,
-        coach: { fenBefore, uci, threat },
+        coach: { fenBefore, uci, threat, loss: weighed && judged ? playerPoints - judged.judgement.after : undefined },
       });
     const answered = judged && moveFromUci(judged.fenBefore, judged.uci);
     const mood = turnMood({
       cls: judged?.judgement.cls,
       captured: answered?.captured,
-      traded: Boolean(answered && (tookOn(move, answered.to) || tookOn(lastCoachMove(judged.fenBefore), answered.to))),
+      traded: Boolean(answered && (tookOn(move, answered.to) || tookOn(before, answered.to))),
       playerChecks: answered?.san.includes("+"),
     });
     // Партию начал тренер: сначала он говорит, как будет играть. Обычный сразу называет ход.
@@ -366,10 +368,10 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
     setLastMove({ arrows }, move.after);
     if (hello && !hushed) {
       owed = null;
-      say(templateComment(factsWith(threat, playerPoints), hello), { arrows }, { aside: hinted });
+      say(templateComment(factsWith(threat, playerPoints, true), hello), { arrows }, { aside: hinted });
       return save();
     }
-    await comment(factsWith(threat, playerPoints), [judged?.fenBefore ?? fenBefore, fenBefore, move.after], mood, signal, arrows);
+    await comment(factsWith(threat, playerPoints, true), [judged?.fenBefore ?? fenBefore, fenBefore, move.after], mood, signal, arrows);
   }
 
   /**
