@@ -123,6 +123,11 @@ export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" })
   };
 
   const go = (to: number) => setView(to >= last ? null : Math.max(-1, to));
+  const resign = () => {
+    // Итог относится к последней позиции, а не к той, которую листали.
+    setView(null);
+    game.resign();
+  };
   const ask = (text: string) => {
     unlockVoice();
     void game.ask(text);
@@ -229,7 +234,7 @@ export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" })
   ) : resigning === game.id ? (
     <Fragment key="resign">
       <button type="button" className={BIG} onClick={() => setResigning(null)}>Играть дальше</button>
-      <button type="button" className={`${BIG} bg-alarm text-[#2a0a05]`} onClick={game.resign}>Сдаться</button>
+      <button type="button" className={`${BIG} bg-alarm text-[#2a0a05]`} onClick={resign}>Сдаться</button>
     </Fragment>
   ) : pending ? (
     <Fragment key="confirm">
@@ -492,7 +497,7 @@ export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" })
           </div>
         )}
         {!bot && <AskForm onAsk={ask} busy={game.answering} placeholder="Спроси: почему не конь f3?" />}
-        {!over && <Resign onResign={game.resign} />}
+        {!over && <Resign onResign={resign} />}
       </aside>
 
       <Overlay open={chatting} onClose={closeChat} label={`${name}, разговор`} id="chat" opener="chat-button">
