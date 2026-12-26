@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { HttpError, readJson, route } from "@/lib/api";
 import { MOODS } from "@/lib/coach/emotions";
@@ -77,8 +77,17 @@ export const PUT = route<Context>(async (request, { params }) => {
     .values({ id: gameId, ...data, updatedAt })
     .onConflictDoUpdate({
       target: games.id,
+      // В другой вкладке партию уже закончили: поражение не должно снова стать начатой партией.
+      setWhere: data.outcome ? undefined : isNull(games.outcome),
       // Отчёт дополняет законченную партию, но дату игры не меняет.
       set: { ...data, updatedAt: sql`case when ${games.outcome} is null then ${updatedAt.toISOString()}::timestamptz else ${games.updatedAt} end` },
     });
+  return Response.json({ ok: true });
+});
+
+/** Все ходы отменены: партии как не было. */
+export const DELETE = route<Context>(async (_request, { params }) => {
+  const db = await getDb();
+  await db.delete(games).where(eq(games.id, id.parse((await params).id)));
   return Response.json({ ok: true });
 });

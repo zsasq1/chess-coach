@@ -16,7 +16,9 @@ const day = new Intl.DateTimeFormat("ru", { day: "numeric", month: "long", hour:
 const TONE = { win: "text-go", loss: "text-alarm", draw: "text-brass" } as const;
 
 export function GamesScreen() {
-  const { data, error, reload } = useData<Row[]>("/api/games");
+  const { data: all, error, reload } = useData<Row[]>("/api/games");
+  // Раньше партия, где все ходы отменены, оставалась в списке.
+  const data = all?.filter(({ plies }) => plies > 0);
   // Продолжить можно только последнюю незаконченную партию: одну с тренером и одну с ботом.
   const active = [false, true].map((bot) => data?.find((game) => !game.outcome && Boolean(game.bot) === bot)?.id);
   const list = data?.filter((game) => game.outcome || active.includes(game.id));

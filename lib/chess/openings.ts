@@ -236,6 +236,8 @@ let book: Promise<OpeningBook> | null = null;
 /** База подгружается отдельно, чтобы не утяжелять первую загрузку страницы. */
 export function loadBook(): Promise<OpeningBook> {
   book ??= Promise.all([import("@/data/openings-book.json"), import("@/data/openings")]).then(([names, { COURSES }]) => createBook(names.default as never, COURSES));
+  // Не скачалось — в следующий раз попробуем снова, а не вернём ту же неудачу.
+  book.catch(() => (book = null));
   return book;
 }
 

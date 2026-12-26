@@ -132,7 +132,7 @@ export default function Board({
   }
   const canMove = movable !== null && (Boolean(early) || chess.turn() === movable);
   const selected = canMove ? picked : null;
-  const promoting = promotion?.fen === fen ? promotion : null;
+  const promoting = canMove && promotion?.fen === fen ? promotion : null;
 
   const targets = useMemo(() => (selected ? movesFrom(chess, selected, early) : []), [chess, selected, early]);
 

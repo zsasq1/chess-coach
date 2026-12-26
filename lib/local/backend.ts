@@ -28,7 +28,13 @@ async function loadAi(): Promise<typeof import("./ai")> {
 async function games({ method, params, id, json }: Call): Promise<unknown> {
   if (id) {
     const saved = await read<Game>("games", id);
+    if (method === "DELETE") {
+      await erase("games", id);
+      return { ok: true };
+    }
     if (method === "PUT") {
+      // В другой вкладке партию уже закончили: поражение не должно снова стать начатой партией.
+      if (saved?.outcome && !(json as SavedGame).outcome) return { ok: true };
       // Не передан итог — прежний остаётся. Отчёт дополняет законченную партию, но дату игры не меняет.
       const updatedAt = saved?.outcome ? saved.updatedAt : new Date().toISOString();
       await write("games", { summary: saved?.summary ?? null, ...(json as object), id, updatedAt });

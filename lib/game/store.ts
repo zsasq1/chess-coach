@@ -119,6 +119,7 @@ const queening = ({ from, to, promotion = "q" }: UciMove): UciMove => ({ from, t
 const isAbort = (error: unknown): boolean => (error as Error)?.name === "AbortError";
 /** Пауза тренера перед ходом: мгновенный ответ выглядит странно. */
 const coachPause = (ms = 550) => pause(useSettings.getState().fastAnimation ? 250 : ms);
+const forgetGame = (id: string): Promise<unknown> => api(`/api/games/${id}`, { method: "DELETE" }).catch(() => undefined);
 const messageId = (): string => crypto.randomUUID().slice(0, 12);
 
 /** Ученик ушёл от тренера на другую страницу. Партия идёт дальше, но вслух тренер уже не говорит. */
@@ -139,6 +140,8 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
   /** Ответ на вопрос в чате, который ещё не дописан. */
   let answerId: string | null = null;
   const thinking = new Map<string, Promise<Analysis>>();
+  /** Позиция, над которой ученик думает после отмены или загрузки. */
+  let pondered = { fen: "", stop: new AbortController() };
   let saving: Promise<unknown> = Promise.resolve();
 
   /** Звук у тренера выключен: он молчит и на экране, а отвечает, только когда его спросили. */
@@ -157,15 +160,24 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
   }
 
   /** Анализ позиции игрока идёт заранее и хранится, чтобы оценка появлялась мгновенно. */
-  function think(fen: string): Promise<Analysis> {
+  function think(fen: string, signal?: AbortSignal): Promise<Analysis> {
     let analysis = thinking.get(fen);
     if (!analysis) {
-      analysis = getEngine().analyse(fen, THINK);
+      analysis = getEngine().analyse(fen, { ...THINK, signal });
       analysis.catch(() => thinking.delete(fen));
       thinking.set(fen, analysis);
       if (thinking.size > 12) thinking.delete(thinking.keys().next().value!);
     }
     return analysis;
+  }
+
+  /** Отменили ещё ход — прежняя позиция не нужна. Иначе после десяти отмен соперник ждал бы, пока движок досмотрит все. */
+  function ponder(fen: string): Promise<Analysis> {
+    if (pondered.fen !== fen) {
+      pondered.stop.abort();
+      pondered = { fen, stop: new AbortController() };
+    }
+    return think(fen, pondered.stop.signal);
   }
 
   function guard(signal: AbortSignal, work: Promise<unknown>): void {
@@ -182,6 +194,8 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
   function save(): void {
     const { id, playerColor, level, style, bot, startFen, moves, chat, outcome, reason, opening, phase } = get();
     if (!id || phase === "setup" || phase === "loading") return;
+    // Все ходы отменены: такой партии ещё нет, и в списке ей не место.
+    if (!moves.length) return void (saving = saving.then(() => forgetGame(id)));
     const losses = moves.filter((move) => move.by === "player").map((move) => move.loss ?? 0);
     const body: Omit<SavedGame, "id" | "summary"> = {
       playerColor, level, style, bot, startFen, moves, outcome, reason, opening,
@@ -417,6 +431,8 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
         { uci: toUci(move), san: move.san, by: "player", fen: move.after, white: last?.white ?? 0.5, score: last?.score ?? "0.0" },
       ],
     });
+    // Не ждём оценки: если сейчас закрыть страницу, ход не пропадёт.
+    save();
     guard(signal, playerTurn(signal, currentFen(state), move));
     remark?.();
   }
@@ -486,7 +502,7 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
       return guard(signal, coachTurn(signal, null));
     }
     set({ phase: last?.undecided ? "mistake" : "player" });
-    guard(signal, think(chess.fen()).then(() => undefined));
+    guard(signal, ponder(chess.fen()));
   }
 
   /** Убирает последний ход ученика и ответ тренера. Возвращает убранный ход. */
@@ -727,7 +743,8 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
         const previousFen = beforeLastMove(state);
         const focus = state.phase === "mistake" && previousFen ? previousFen : fen;
         const over = new Chess(focus).isGameOver();
-        const analysis = over ? null : await think(focus);
+        // Пока отвечаем, ход могли отменить, и движок бросил эту позицию.
+        const analysis = over ? null : await think(focus).catch((error) => (isAbort(error) ? think(focus) : Promise.reject(error)));
         const lines = (analysis?.lines ?? []).slice(0, 3).map((line) => {
           const points = expectedPoints(line);
           const mine = new Chess(focus).turn() === state.playerColor;
@@ -793,7 +810,12 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
 
     resign() {
       if (["setup", "loading", "over"].includes(get().phase)) return;
-      if (get().moves.length === 0) return get().leave();
+      // Ученик ещё не ходил: сдавать нечего.
+      if (!get().moves.some(({ by }) => by === "player")) {
+        const { id } = get();
+        saving = saving.then(() => forgetGame(id));
+        return get().leave();
+      }
       newTurn();
       stopSpeaking();
       finish({ outcome: "loss", reason: "Партия закончилась сдачей." });

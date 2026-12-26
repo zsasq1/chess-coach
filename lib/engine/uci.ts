@@ -47,12 +47,18 @@ export function parseInfo(line: string): (EngineLine & { index: number }) | null
   };
 }
 
+/** Сколько секунд движок может молчать. Сначала ещё качается его файл, поэтому первого слова ждём дольше. */
+const PATIENCE = { first: 40, later: 10 };
+
 /** Один движок, одна очередь: запросы выполняются по порядку, устаревшие можно отменить. */
 export class UciEngine {
   private queue: Job[] = [];
   private current: Job | null = null;
   private failure: Error | null = null;
   private options = new Map<string, string>();
+  private heard = false;
+  private silence = 0;
+  private watch: ReturnType<typeof setInterval> | undefined;
 
   constructor(private transport: EngineTransport) {
     transport.onLine((line) => this.handle(line));
@@ -97,7 +103,7 @@ export class UciEngine {
   private next(): void {
     if (this.current) return;
     const job = this.queue.shift();
-    if (!job) return;
+    if (!job) return this.rest();
     this.current = job;
     const { multiPv = 1, depth, movetime, elo } = job.options;
     this.setOption("MultiPV", String(multiPv));
@@ -106,9 +112,23 @@ export class UciEngine {
     this.transport.send(`position fen ${job.fen}`);
     const limits = [depth && `depth ${depth}`, movetime && `movetime ${movetime}`].filter(Boolean).join(" ");
     this.transport.send(`go ${limits || "depth 12"}`);
+    this.silence = 0;
+    this.watch ??= setInterval(() => this.tick(), 1000);
+  }
+
+  /** Сбой внутри движка снаружи не виден: он просто молчит. Считаем тики, а не часы: пока телефон спит, время не идёт. */
+  private tick(): void {
+    if (++this.silence >= (this.heard ? PATIENCE.later : PATIENCE.first)) this.fail(new Error("Шахматный движок не отвечает"));
+  }
+
+  private rest(): void {
+    clearInterval(this.watch);
+    this.watch = undefined;
   }
 
   private handle(line: string): void {
+    this.heard = true;
+    this.silence = 0;
     const job = this.current;
     if (!job) return;
     if (line.startsWith("bestmove")) {
@@ -131,6 +151,7 @@ export class UciEngine {
 
   private fail(error: Error): void {
     this.failure = error;
+    this.rest();
     this.current?.reject(error);
     this.queue.forEach((job) => job.reject(error));
     this.current = null;

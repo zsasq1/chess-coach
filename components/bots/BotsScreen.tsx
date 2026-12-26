@@ -5,6 +5,7 @@ import { useSettings } from "@/lib/game/settings";
 import { useBotGame } from "@/lib/game/store";
 import { Loading, PageBody } from "../Page";
 import { PlayScreen } from "../PlayScreen";
+import { preloadBoard } from "../preloadBoard";
 import { BotPicker } from "./BotPicker";
 
 /** Раздел «Боты»: выбор соперника или начатая партия с ним. */
@@ -15,6 +16,8 @@ export function BotsScreen() {
   const loaded = useSettings((state) => state.loaded);
   const { init, start } = useBotGame.getState();
   useEffect(() => void init(), [init]);
+  // После «Играть» доска открывается сразу, даже если сеть уже пропала.
+  useEffect(() => void preloadBoard(), []);
 
   if (phase === "loading" || (phase === "setup" && !loaded)) return <PageBody title="Боты"><Loading /></PageBody>;
   if (phase !== "setup") return <PlayScreen against="bot" />;

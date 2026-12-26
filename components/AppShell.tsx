@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
+import { ignoreEcho } from "@/lib/echo";
 import { useSettings } from "@/lib/game/settings";
 import { useLook } from "@/lib/look";
 import { useVoice } from "@/lib/voice/neural";
@@ -24,6 +25,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     addEventListener("click", unlock);
     return () => removeEventListener("click", unlock);
   }, [bare, load, loadLook, loadVoice]);
+
+  useEffect(ignoreEcho, []);
 
   if (bare) return <>{children}</>;
 

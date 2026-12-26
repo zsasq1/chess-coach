@@ -10,7 +10,7 @@ beforeAll(() => {
 
 it("сервер: партии с тренером и с ботом хранятся вместе, а продолжаются и считаются отдельно", async () => {
   const { GET } = await import("@/app/api/games/route");
-  const { PUT } = await import("@/app/api/games/[id]/route");
+  const { DELETE, PUT } = await import("@/app/api/games/[id]/route");
   const move = { uci: "e2e4", san: "e4", by: "coach", fen: "f", white: 0.5, score: "0.0", arrows: [{ from: "e4", to: "d5", kind: "idea" }] };
   const put = (id: string, bot: string | null | undefined, outcome: string | null) =>
     PUT(new Request("http://local", {
@@ -37,4 +37,13 @@ it("сервер: партии с тренером и с ботом хранят
   expect(await get("score=1&bot=gosha&except=gosha-won")).toEqual({ player: 0, coach: 0 });
   expect(await get("score=1&bot=sonya")).toEqual({ player: 0.5, coach: 0.5 });
   expect((await get("")).find(({ id }: { id: string }) => id === "gosha-won")).toMatchObject({ bot: "gosha", plies: 1 });
+
+  // Вторая вкладка с той же партией не отменяет итог, а отчёт дополнить его может.
+  await put("gosha-won", "gosha", null);
+  expect(await get("score=1&bot=gosha")).toEqual({ player: 1, coach: 0 });
+  await put("gosha-won", "gosha", "draw");
+  expect(await get("score=1&bot=gosha")).toEqual({ player: 0.5, coach: 0.5 });
+
+  expect((await DELETE(new Request("http://local", { method: "DELETE" }), { params: Promise.resolve({ id: "gosha-now" }) })).status).toBe(200);
+  expect(await get("active=bot")).toBeNull();
 });

@@ -37,6 +37,7 @@ beforeAll(async () => {
     const id = /^\/api\/games\/(.+)$/.exec(path)?.[1];
     if (id) {
       saves.delete(id);
+      if (init!.method === "DELETE") return Response.json({ ok: true });
       saves.set(id, { ...JSON.parse(init!.body as string), id, summary: null });
     }
     if (path === "/api/coach/move") remarks++;
@@ -225,4 +226,21 @@ it("после отмены сохраняется и название дебю�
   await until(() => expect(game().opening).toBe("Открытый дебют"));
   await reload();
   expect(game().opening).toBe("Открытый дебют");
+});
+
+it("ход сохраняется сразу, а партия без ходов не остаётся в списке", async () => {
+  start(["e7e5"]);
+  expect(game().play("e2", "e4")).toBe(true);
+  await until(() => expect([...saves.values()].map(({ moves }) => moves.length)).toEqual([1]));
+  await phase("player");
+  game().takeBack();
+  await until(() => expect(saves.size).toBe(0));
+
+  // Чёрными: бот сходил, а ученик ещё нет — это не поражение.
+  start(["e2e4"], DEFAULT_POSITION, "b");
+  await phase("player");
+  await until(() => expect(saves.size).toBe(1));
+  game().resign();
+  expect(game().phase).toBe("setup");
+  await until(() => expect(saves.size).toBe(0));
 });

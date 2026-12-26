@@ -46,6 +46,12 @@ export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" })
   const bot = against === "bot" ? botOf(game.bot) : null;
   const name = bot?.name ?? settings.coachName;
   const [view, setView] = useState<number | null>(null);
+  // Началась новая партия: просмотр прошлой закрыл бы её доску.
+  const [viewed, setViewed] = useState(game.id);
+  if (viewed !== game.id) {
+    setViewed(game.id);
+    setView(null);
+  }
   const [chatting, setChatting] = useState(false);
   const closeChat = useCallback(() => setChatting(false), []);
   const [tuning, setTuning] = useState({ open: false, opener: "" });
@@ -379,6 +385,8 @@ export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" })
                 planned={planned.slice(pending ? 1 : 0).flatMap(({ from, to }) => [from, to])}
                 onMove={(from, to, promotion) => {
                   setView(null);
+                  // Сходил — значит, играет дальше.
+                  setResigning(null);
                   return game.play(from, to, promotion);
                 }}
                 lastMove={pending ? planned[0] : move ? parseUci(move.uci) : null}
@@ -436,10 +444,10 @@ export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" })
               {!live ? (
                 <button type="button" className="btn px-3" onClick={() => setView(null)}>К текущей позиции</button>
               ) : pending ? (
-                <>
+                <Fragment key="confirm">
                   <button type="button" className="btn min-h-13 px-5" onClick={game.forget}>Отменить</button>
                   <button type="button" className="btn btn-go min-h-13 px-8" onClick={game.confirm}>Подтвердить</button>
-                </>
+                </Fragment>
               ) : over ? (
                 <Fragment key="over">
                   <button type="button" className="btn px-3" onClick={game.leave}>Новая партия</button>
