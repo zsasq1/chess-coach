@@ -102,6 +102,13 @@ describe("отчёт о партии", () => {
     const even = { ...loss, moves: loss.moves.map((move, i): MoveRecord => ({ ...move, white: 0.5, cls: i % 6 < 2 ? "mistake" : "good", loss: i % 6 < 2 ? 0.12 : 0.03 })) };
     expect(buildReport(even).headline).toMatch(/почти равной/);
   });
+  it("за фигуры, отданные в проигранной позиции, звезду не дают", () => {
+    const calm = { ...GAMES[2], moves: GAMES[2].moves.map((move): MoveRecord => ({ ...move, cls: "excellent", loss: 0, notes: undefined })) };
+    const given = { ...calm, moves: calm.moves.map((move, i): MoveRecord => (i % 6 < 2 ? { ...move, cls: "inaccuracy", notes: ["Слон попадает под бой."] } : move)) };
+    const grades = (game: SavedGame) => Object.values(buildReport(game).phases).map(({ player }) => player);
+    expect(new Set(grades(calm))).toEqual(new Set(["best"]));
+    expect(grades(given)).not.toContain("best");
+  });
   it("рейтинг растёт вместе с точностью и держится в границах", () => {
     const ratings = Array.from({ length: 101 }, (_, accuracy) => ratingFor(accuracy)!);
     expect(ratings).toEqual([...ratings].sort((a, b) => a - b));

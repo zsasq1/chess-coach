@@ -128,6 +128,9 @@ function keyMoves(game: SavedGame, graded: Graded[], skills: SkillPoint[]): numb
 function phaseGrade(moves: Graded[]): MoveClass | null {
   const accuracy = gameAccuracy(moves.map(({ loss }) => loss));
   if (accuracy === null) return null;
+  // В решённой позиции точность высокая у любых ходов, даже если фигуры отдаются даром: такая неточность — с объяснением.
+  const given = moves.filter(({ cls, move }) => cls === "inaccuracy" && move.notes?.length).length / moves.length;
+  if (given >= 0.2 && accuracy >= 65) return given >= 0.4 ? "mistake" : "inaccuracy";
   return accuracy >= 90 ? "best" : accuracy >= 78 ? "good" : accuracy >= 65 ? "inaccuracy" : accuracy >= 50 ? "mistake" : "blunder";
 }
 
