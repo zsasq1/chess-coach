@@ -71,6 +71,8 @@ for (const screen of SCREENS) {
     const all = replies();
     expect(all.length).toBeGreaterThan(200);
     await openGame(page, all.toSorted((a, b) => b.text.length - a.text.length)[0]);
+    // На медленной сети доска и счёт появляются позже портрета.
+    for (const late of [page.getByTestId("board"), page.getByTitle("Счёт всех партий").first()]) await expect(late).toBeAttached();
 
     const seen = await page.locator(".stage").evaluate((stage) => {
       const coach = stage.querySelector(".stage-coach")!;
