@@ -49,7 +49,7 @@ type JudgeInput = {
 };
 
 /** Ничья сразу после хода. Движок о ней не знает, и об ошибке говорим сами. */
-function drawWords(position: Chess): string | null {
+export function drawWords(position: Chess): string | null {
   if (!position.isDraw()) return null;
   if (position.isStalemate()) return "Это пат: ходить нечем, а шаха нет. Партия сразу кончается ничьей.";
   if (position.isThreefoldRepetition()) return "Позиция повторилась в третий раз, а это сразу ничья.";

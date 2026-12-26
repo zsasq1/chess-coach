@@ -81,6 +81,12 @@ export function pickWeakMove(
 /** Как часто соперник такой силы видит простой мат. С уровня 1300 всегда. */
 export const seesMate = (level: number): number => Math.min(1, 0.5 + level / 2600);
 
+/** Мат в один ход, если соперник такой силы его заметил. Настройка силы движка ставит его в ряд с любым другим выигрышем и часто проходит мимо. */
+export const spotMate = (chess: Chess, level: number, random: () => number): string | null => {
+  const mate = chess.moves({ verbose: true }).find(({ san }) => san.endsWith("#"));
+  return mate && random() < seesMate(level) ? toUci(mate) : null;
+};
+
 /** У соперника остался один король. */
 export const isBareKing = (chess: Chess): boolean => piecesOf(chess, other(chess.turn())).length === 1;
 
@@ -106,6 +112,8 @@ export async function chooseOpponentMove(
   const legal = chess.moves({ verbose: true });
   if (legal.length === 0) throw new Error("В этой позиции нет ходов");
   if (legal.length === 1) return toUci(legal[0]);
+  const mate = spotMate(chess, level, random);
+  if (mate) return mate;
 
   // Загнать короля в угол — техника, её учат первой. Иначе лишний ферзь гонял бы его пятьдесят ходов до ничьей.
   if (isBareKing(chess) && random() < seesMate(level)) {

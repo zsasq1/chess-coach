@@ -132,13 +132,23 @@ describe("выбор хода", () => {
   it("от 1400: характер не исправляет ошибок уровня и не тянет с матом", async () => {
     // Уровень проглядел, что пешка e5 отдана даром: жадный проглядит её вместе с ним.
     expect((await shares("greedy", 1600, POISON, [["f3e5", 200], ["f1e2", 30], ["h2h3", 10]], "h2h3")).f3e5).toBe(0);
-    const mate = "6k1/5ppp/8/8/8/8/5PPP/3QR1K1 w - - 0 30";
-    const { engine } = fakeEngine([["e1e8", 0], ["d1d8", 0]]);
+    const { engine } = fakeEngine([["f3e5", 0], ["h2h3", 0]], "h2h3");
     const analyse = async (fen: string, options: SearchOptions) => {
       const result = await engine.analyse(fen, options);
-      return { ...result, lines: result.lines.map((found) => ({ ...found, cp: null, mate: 1 })) };
+      return { ...result, lines: result.lines.map((found) => ({ ...found, cp: null, mate: 2 })) };
     };
-    expect(await chooseOpponentMove({ analyse } as unknown as UciEngine, mate, 1600, { style: "attack" })).toBe("e1e8");
+    expect(await chooseOpponentMove({ analyse } as unknown as UciEngine, POISON, 1600, { style: "greedy" })).toBe("h2h3");
+  });
+
+  it("мат в один ход: сильный тренер ставит всегда, слабый — чаще, чем пропускает", async () => {
+    // Движку с ограничением силы все выигрыши равны, и он часто проходил мимо мата.
+    const fen = "6k1/p4ppp/8/8/8/8/5PPP/3Q2K1 w - - 0 30";
+    for (const style of STYLES) {
+      const rate = async (level: number) => (await shares(style, level, fen, [["d1d8", 9000], ["d1d7", 1500], ["d1a4", 1500], ["g2g3", 1400]], "g2g3")).d1d8;
+      expect(await rate(1300), style).toBe(1);
+      expect(await rate(2000), style).toBe(1);
+      expect(await rate(700), style).toBeGreaterThan(0.6);
+    }
   });
 
   it("движок не вернул вариантов: ход всё равно есть", async () => {
@@ -155,8 +165,8 @@ describe("выбор хода", () => {
   });
 
   it.each([1000, 1600])("с характером позиции не повторяются: вечного шаха не будет, уровень %i", async (level) => {
-    const fen = "k7/pp6/8/8/Q7/8/8/6K1 w - - 0 30";
-    const { engine } = fakeEngine([["a4e8", 0], ["a4d7", 0], ["g1f2", 0]]);
+    const fen = "k7/p7/8/8/Q7/8/8/6K1 w - - 0 30";
+    const { engine } = fakeEngine([["g1f2", 0], ["a4d7", 0], ["g1h1", 0]]);
     const played = [moveFromUci(fen, "a4d7")!.after];
     const times = async (played: string[]) => {
       const random = seeded(3);

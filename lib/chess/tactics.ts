@@ -231,7 +231,7 @@ export function offersPawn({ before, after, color, to }: Move): boolean {
   const them = other(color);
   return piecesOf(next, color).some(
     ({ type, square }) =>
-      type === "p" && next.attackers(square, them).length > 0 && exchangeGain(after, square, them) >= 1 &&
+      type === "p" && canCapture(next, square) && exchangeGain(after, square, them) >= 1 &&
       (square === to || exchangeGain(before, square, them) < 1),
   );
 }

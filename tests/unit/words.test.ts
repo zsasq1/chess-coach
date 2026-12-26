@@ -3,10 +3,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import data from "@/data/openings-book.json";
 import { moveFromUci } from "@/lib/chess/notation";
 import { createBook } from "@/lib/chess/openings";
-import { moveMotifs } from "@/lib/chess/tactics";
-import { buildFacts, moveNotes, type Known } from "@/lib/coach/facts";
+import { moveMotifs, offersPawn } from "@/lib/chess/tactics";
+import { buildFacts, describeThreat, explainMistake, moveNotes, type Known } from "@/lib/coach/facts";
 import { buildHints } from "@/lib/coach/hints";
-import { ROOM, templateComment } from "@/lib/coach/templates";
+import { ROOM, takeBackComment, templateComment } from "@/lib/coach/templates";
 import type { UciEngine } from "@/lib/engine/uci";
 import { judgeMove } from "@/lib/game/judge";
 import type { Style } from "@/lib/game/styles";
@@ -66,6 +66,40 @@ describe("о ходе не говорится лишнего", () => {
     const fen = "4k3/8/2b5/3P4/8/8/8/4K3 w - - 0 1";
     expect(notes(fen, "d5c6")).toContain("Взятие выигрывает слона");
     expect(notes(fen, "d5c6", { lost: "n" })).toBe("Это ответное взятие.");
+  });
+});
+
+describe("угроза и ошибка названы точно", () => {
+  it("фигурой, которую саму сейчас заберут, тренер не грозит", async () => {
+    // Ферзь на a4 нападает на ладью a8, а она на него. Ход здесь «ещё раз тренера»: так ищется угроза.
+    const threat = async (fen: string) => describeThreat(fen, await look(fen));
+    expect(await threat("rn1q1rk1/4ppbp/3p1np1/2pP4/Q3P3/2N2NP1/1P3P1P/2B2K1R w - - 0 1")).toBeNull();
+    expect((await threat("n5k1/5p1p/6p1/8/8/8/6PP/R5K1 w - - 0 1"))?.text).toBe("Я угрожаю забрать коня a8.");
+  });
+  it("при взятии на проходе названо поле, где пешка стоит", async () => {
+    const fen = "2kr4/1pp5/8/8/3pr3/8/2P1P1PP/3RR1K1 w - - 0 1";
+    const after = moveFromUci(fen, "c2c4")!.after;
+    const taken = { fen: after, best: "d4c3", lines: [{ multipv: 1, depth: 12, cp: 300, mate: null, pv: ["d4c3"] }] };
+    const text = explainMistake(fen, "c2c4", await look(fen), taken as never).notes.join(" ");
+    expect(text).not.toMatch(/пешк\S* c3/);
+  });
+  it("после отмены о мате говорится как о том, чего уже нет", () => {
+    expect(takeBackComment({ move: "конь a5", note: "Теперь у меня есть мат в 1 ход." })).toBe("Ход вернули, спешить некуда. Почему не «конь a5»? После него у меня был бы мат в 1 ход.");
+  });
+  it("пешка, которую нельзя взять по правилам, не отдана", () => {
+    // Слон связан ладьёй: взять на d4 он не может.
+    const give = (fen: string) => offersPawn(moveFromUci(fen, "d2d4")!);
+    expect(give("4k3/8/8/4b3/8/8/3P4/4R1K1 w - - 0 1")).toBe(false);
+    expect(give("4k3/8/8/4b3/8/8/3P4/6K1 w - - 0 1")).toBe(true);
+  });
+  it("приветствие уступает угрозе, если вместе они не помещаются", () => {
+    const fenBefore = "4k3/8/8/8/8/8/3P4/3QK3 w - - 0 1";
+    const text = (threat: string | null) => templateComment(buildFacts({
+      fen: moveFromUci(fenBefore, "d2d4")!.after, playerColor: "b", opening: null, playerPoints: 0.5, paused: false,
+      coach: { fenBefore, uci: "d2d4", threat: threat ? { text: threat, arrow: { from: "d1", to: "d4", kind: "threat" } } : null },
+    }), "Сегодня я хватаю всё, что плохо лежит. Подумай, не отдать ли мне пешку, чтобы обогнать в развитии.");
+    expect(text(null)).toContain("Сегодня я хватаю");
+    expect(text("Я угрожаю забрать ладью a8.")).toBe("Мой ход: пешка d4. Я угрожаю забрать ладью a8.");
   });
 });
 

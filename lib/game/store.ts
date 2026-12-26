@@ -35,7 +35,7 @@ import { buzz } from "../haptics";
 import { speak, stopSpeaking } from "../voice";
 import { STATIC } from "../site";
 import { gradeMove } from "./grade";
-import { judgeMove, THINK, type Judgement } from "./judge";
+import { drawWords, judgeMove, THINK, type Judgement } from "./judge";
 import { replay } from "./review";
 import { markReturning, settleReturning, settingsChanged } from "./returning";
 import { useSettings } from "./settings";
@@ -73,7 +73,7 @@ type GameState = {
   saveProblem: string | null;
 
   init(): Promise<void>;
-  start(options: { color: Color; level: number; style?: Style; bot?: string; startFen?: string }): void;
+  start(options: { color: Color; level: number; style?: Style; bot?: string; startFen?: string; opening?: string }): void;
   /** Ход на доске. Не в свою очередь это ход заранее. */
   play(from: string, to: string, promotion?: string): boolean;
   confirm(): void;
@@ -111,6 +111,10 @@ function finished(chess: Chess, playerColor: Color): { outcome: GameOutcome; rea
   if (chess.isInsufficientMaterial()) return { outcome: "draw", reason: "Фигур не хватает, чтобы поставить мат." };
   return { outcome: "draw", reason: "Пятьдесят ходов без взятий и ходов пешками." };
 }
+
+/** Ответ тренера на ошибку закончил партию. Ход ещё можно вернуть, а играть дальше уже нечего. */
+export const endOf = (game: Snapshot & Pick<GameState, "phase">): ReturnType<typeof finished> =>
+  game.phase === "mistake" ? finished(replay(game), game.playerColor) : null;
 
 const tookOn = (move: Move | null, square: string): boolean => Boolean(move?.captured && move.to === square);
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -384,9 +388,13 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
     const [before, after] = await Promise.all([think(fenBefore), answer ?? think(move.after)]);
     if (signal.aborted) return;
     const { playerColor, style, opening, moves } = get();
-    const { white, notes = [] } = moves.at(-1)!;
+    const { white } = moves.at(-1)!;
     const uci = toUci(move);
     const punishment = punish(fenBefore, uci, before, after, { missed: cls === "miss" });
+    const next = replay(get());
+    if (punishment) next.move(punishment.reply.san);
+    const drawn = punishment && drawWords(next);
+    const notes = drawn ? [`Мой ответ: ${spokenMove(punishment.reply)}.`, drawn] : (punishment?.notes ?? moves.at(-1)!.notes ?? []);
     const fens = [fenBefore, move.after, ...(punishment ? [punishment.reply.after] : [])];
     const facts = buildFacts({
       fen: fens.at(-1)!,
@@ -395,7 +403,7 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
       playerPoints: playerColor === "w" ? white : 1 - white,
       paused: true,
       style,
-      player: { fenBefore, uci, cls, before, mistake: { notes: punishment?.notes ?? notes, refutation: null } },
+      player: { fenBefore, uci, cls, before, mistake: { notes, refutation: null } },
       coach: punishment ? { fenBefore: move.after, uci: toUci(punishment.reply), threat: null } : undefined,
     });
     owed = hushed ? null : () => say(templateComment(facts), { mood: seldom(mistakeMood(cls), recentMoods()), cls });
@@ -517,12 +525,12 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
 
   /** Убирает последний ход ученика и ответ тренера. Возвращает убранный ход. */
   function undo(): MoveRecord | null {
-    const { moves, phase } = get();
+    const { moves, phase, startFen, opening } = get();
     if (phase === "over" || phase === "setup" || phase === "loading") return null;
     const index = moves.findLastIndex((move) => move.by === "player");
     if (index === -1) return null;
     stopSpeaking();
-    set({ moves: moves.slice(0, index), opening: null, arrows: [], hintSquare: null, hintStep: 0, ...hush() });
+    set({ moves: moves.slice(0, index), opening: startFen === DEFAULT_POSITION ? null : opening, arrows: [], hintSquare: null, hintStep: 0, ...hush() });
     // Название дебюта тоже меняется, поэтому сохраняем после него.
     void updateOpening().finally(save);
     carryOn();
@@ -630,7 +638,7 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
       }
     },
 
-    start({ color, level, style = "normal", bot: botId, startFen = DEFAULT_POSITION }) {
+    start({ color, level, style = "normal", bot: botId, startFen = DEFAULT_POSITION, opening }) {
       const signal = newTurn();
       talk?.abort();
       answerId = null;
@@ -639,7 +647,7 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
       const bot = botOf(botId);
       set({
         id: crypto.randomUUID(), playerColor: color, level, style, bot: bot?.id ?? null, startFen, moves: [], planned: [], chat: [], shown: null, outcome: null, reason: null,
-        opening: null, typing: false, answering: false, arrows: [], hintSquare: null, hintStep: 0, problem: null, saveProblem: null,
+        opening: opening ?? null, typing: false, answering: false, arrows: [], hintSquare: null, hintStep: 0, problem: null, saveProblem: null,
       });
       void updateOpening();
       if (bot) say(bot.hello);
@@ -666,7 +674,7 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
       }
       const legal = canMove(state) && tryMove(new Chess(currentFen(state)), move);
       // Ответ тренера мог закончить партию вничью: ходы ещё есть, а играть уже нечего.
-      if (!legal || (phase === "mistake" && finished(replay(state), state.playerColor))) return false;
+      if (!legal || endOf(state)) return false;
       buzz(legal);
       if (confirmMoves) set({ planned: [move] });
       else make(legal);
@@ -694,13 +702,13 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
     playOn() {
       const state = get();
       if (state.phase !== "mistake") return;
+      const end = endOf(state);
       const signal = newTurn();
       stopSpeaking();
       set({ typing: false, arrows: [], planned: [] });
       // Тренер ещё не успел ответить: пусть ходит как обычно.
       if (!canMove(state)) return guard(signal, coachTurn(signal, null));
       decide();
-      const end = finished(replay(state), state.playerColor);
       if (end) return finish(end);
       set({ phase: "player" });
       say("Хорошо, играем дальше. Твой ход.");
@@ -840,9 +848,11 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
         saving = saving.then(() => forgetGame(id));
         return get().leave();
       }
+      // Мат или ничья уже на доске: сдача её не отменит.
+      const end = endOf(get());
       newTurn();
       stopSpeaking();
-      finish({ outcome: "loss", reason: "Партия закончилась сдачей." });
+      finish(end ?? { outcome: "loss", reason: "Партия закончилась сдачей." });
     },
 
     leave() {

@@ -2,7 +2,7 @@ import { DEFAULT_POSITION } from "chess.js";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import type { UciEngine } from "@/lib/engine/uci";
 import { useSettings } from "@/lib/game/settings";
-import { currentFen, useGame } from "@/lib/game/store";
+import { currentFen, endOf, useGame } from "@/lib/game/store";
 import { DEFAULT_SETTINGS, type SavedGame } from "@/lib/game/types";
 import { nodeEngine } from "@/scripts/node-engine";
 
@@ -218,9 +218,32 @@ it("ответ, после которого ничья: играть уже не
   game().play("a4", "d4");
   await answered("a4d4 d5d4");
   expect(game()).toMatchObject({ phase: "mistake", outcome: null });
+  await until(() => expect(says().at(-1)).toContain("Мой ответ: король бьёт на d4. Фигур для мата больше не хватает, а это сразу ничья."));
+  expect(endOf(game())).toMatchObject({ outcome: "draw" });
   expect(game().play("g1", "f1")).toBe(false);
   game().playOn();
   expect(game()).toMatchObject({ phase: "over", outcome: "draw" });
+});
+
+it("ничья уже на доске: сдача её не превращает в поражение", async () => {
+  start("8/8/8/3k4/R7/8/8/6K1 w - - 0 1");
+  game().play("a4", "d4");
+  await answered("a4d4 d5d4");
+  game().resign();
+  expect(game()).toMatchObject({ phase: "over", outcome: "draw" });
+});
+
+it("партия из дебюта сразу названа, и отмена хода имя не стирает", async () => {
+  start(QUEEN, "w", ["f8g7"]);
+  expect(game().opening).toBeNull();
+  shared.replies = ["f8g7"];
+  game().start({ color: "w", level: 700, startFen: QUEEN, opening: "Современная защита" });
+  expect(game().opening).toBe("Современная защита");
+  game().play("h2", "h4");
+  await answered("h2h4 f8g7");
+  game().takeBack();
+  expect(played()).toBe("");
+  expect(game().opening).not.toBeNull();
 });
 
 it("перезагрузка в любой момент безопасна", async () => {

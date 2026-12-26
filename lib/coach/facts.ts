@@ -260,17 +260,19 @@ export function explainMistake(fenBefore: string, uci: string, before: Analysis,
       ));
     } else if (replyMove.captured && motifs.captureGain >= 1 && swing >= 1) {
       const victim = PIECE[replyMove.captured];
-      const name = `${victim.nom} ${replyMove.to}`;
+      // При взятии на проходе пешка стоит не там, куда приходит взявшая.
+      const spot = (replyMove.isEnPassant() ? replyMove.to[0] + replyMove.from[1] : replyMove.to) as Square;
+      const name = `${victim.nom} ${spot}`;
       const it = victim.fem ? "её" : "его";
       const byWhom = `${PIECE[replyMove.piece].ins}${motifs.check ? " с шахом" : ""}`;
-      const wasHanging = hangingPieces(fenBefore, us).some((p) => p.square === replyMove.to);
-      const undefended = new Chess(fenAfter).attackers(replyMove.to, us).length === 0;
-      const stays = new Chess(fenBefore).attackers(replyMove.to, us).length === 0 ? "стоит" : "остаётся";
-      if (move.to === replyMove.to) {
+      const wasHanging = hangingPieces(fenBefore, us).some((p) => p.square === spot);
+      const undefended = new Chess(fenAfter).attackers(spot, us).length === 0;
+      const stays = new Chess(fenBefore).attackers(spot, us).length === 0 ? "стоит" : "остаётся";
+      if (move.to === spot) {
         danger.push(say(
           `${cap(name)} попадает под бой: ${take} ${it} ${byWhom}.`,
-          `Я подставил ${victim.acc} ${replyMove.to}: ${it} можно забрать ${byWhom}.`,
-          `Соперник подставляет ${victim.acc} ${replyMove.to}: ${it} можно забрать ${byWhom}.`,
+          `Я подставил ${victim.acc} ${spot}: ${it} можно забрать ${byWhom}.`,
+          `Соперник подставляет ${victim.acc} ${spot}: ${it} можно забрать ${byWhom}.`,
         ));
       } else if (wasHanging) {
         danger.push(say(
@@ -513,6 +515,8 @@ export function describeThreat(fen: string, analysis: Analysis): Threat | null {
     return { text: `Я угрожаю поставить ${mateWords(line.mate)}.`, arrow };
   }
   if (lineSwing(fen, line.pv, move.color) < 2) return null;
+  // Фигуру, которая грозит, саму можно забрать: важнее это, а не угроза.
+  if (exchangeGain(fen, move.from, other(move.color)) >= 3) return null;
   if (motifs.captureGain >= 2) {
     return { text: `Я угрожаю забрать ${PIECE[move.captured!].acc} ${move.to}.`, arrow };
   }

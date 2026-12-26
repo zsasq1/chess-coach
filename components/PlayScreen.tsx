@@ -10,7 +10,7 @@ import { ignoreEcho } from "@/lib/echo";
 import { CLASS_LABEL } from "@/lib/engine/classify";
 import { syncReturning } from "@/lib/game/returning";
 import { useSettings } from "@/lib/game/settings";
-import { canMove, planFrom, setAway, useBotGame, useGame } from "@/lib/game/store";
+import { canMove, endOf, planFrom, setAway, useBotGame, useGame } from "@/lib/game/store";
 import { STYLE_WORDS } from "@/lib/game/styles";
 import { STATIC } from "@/lib/site";
 import { useData } from "@/lib/useData";
@@ -60,7 +60,7 @@ export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" })
   const [tuning, setTuning] = useState({ open: false, opener: "" });
   const tune = useCallback((opener: string) => setTuning({ open: true, opener }), []);
   const settingsSheet = <SettingsSheet bot={against === "bot"} open={tuning.open} opener={tuning.opener} onClose={() => setTuning((now) => ({ ...now, open: false }))} />;
-  const { init, startFen, moves } = game;
+  const { init, startFen, moves, phase, playerColor } = game;
   const { data: series } = useData<{ player: number; coach: number }>(`/api/games?score=1&except=${game.id}${game.bot ? `&bot=${game.bot}` : ""}`);
 
   useEffect(() => {
@@ -97,6 +97,9 @@ export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" })
       stop.abort();
     };
   }, [setup, against]);
+
+  // Ответ на ошибку поставил мат или свёл партию вничью: ход можно вернуть, а продолжать нечего.
+  const ended = useMemo(() => endOf({ phase, startFen, moves, playerColor }) !== null, [phase, startFen, moves, playerColor]);
 
   const over = game.phase === "over";
   // Партия, в которой нажали «Сдаться» и ещё не подтвердили.
@@ -181,6 +184,7 @@ export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" })
   }
 
   const paused = live && game.phase === "mistake" && !pending;
+  const onward = ended ? "Закончить" : "Играть дальше";
   const yourTurn = live && game.phase === "player" && !pending;
   // Пока тренер думает, можно ходить заранее.
   const ahead = live && settings.premove !== "off" && (game.phase === "judging" || game.phase === "coach");
@@ -393,7 +397,7 @@ export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" })
                 id="play"
                 fen={fen}
                 orientation={game.playerColor}
-                movable={yourTurn || ahead || (paused && canMove(game)) ? game.playerColor : null}
+                movable={yourTurn || ahead || (paused && !ended && canMove(game)) ? game.playerColor : null}
                 premove={ahead ? { from: planFrom(game), onCancel: game.forget } : null}
                 planned={planned.slice(pending ? 1 : 0).flatMap(({ from, to }) => [from, to])}
                 onMove={(from, to, promotion) => {
@@ -418,7 +422,7 @@ export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" })
           />
           <ToolRow label="Кнопки партии" choice={choice} className="wide:hidden">
             {paused ? (
-              <Tool big act="on" glyph="show" label="Играть дальше" onClick={game.playOn} />
+              <Tool big act="on" glyph={ended ? "last" : "show"} label={onward} onClick={game.playOn} />
             ) : (
               <Tool big act="resign" glyph="flag" label="Сдаться" onClick={() => setResigning(game.id)} />
             )}
@@ -439,7 +443,7 @@ export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" })
                 <Icon name="undo" /> Вернуть ход
               </button>
               <button type="button" className="btn px-2" onClick={() => void game.hint()}>Подсказка</button>
-              <button type="button" className="btn px-2" onClick={game.playOn}>Играть дальше</button>
+              <button type="button" className="btn px-2" onClick={game.playOn}>{onward}</button>
             </div>
           ) : (
             <>

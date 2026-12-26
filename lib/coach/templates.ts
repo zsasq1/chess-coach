@@ -42,7 +42,8 @@ export function templateComment({ player, coach, paused, hard, lost, board }: Tu
   /** rank 0 — без этого нельзя; чем больше число, тем раньше фраза уходит. */
   const parts: { text: string; rank: number }[] = [];
   const add = (text: string | null | undefined, rank: number) => text && parts.push({ text, rank });
-  add(hello, 0);
+  // Угроза важнее знакомства, если вместе они не помещаются.
+  add(hello, coach?.threat ? 1 : 0);
   if (player) {
     const words = hard ? HARD_WORDS : lost && CHEERS.includes(player.cls) ? STEADY_WORDS : PRAISE[player.cls];
     // О потерянной фигуре не говорят «ничего страшного». А слова о трудной позиции уступают место угрозе.
@@ -74,7 +75,8 @@ export function templateComment({ player, coach, paused, hard, lost, board }: Tu
 export function takeBackComment(mistake: { move: string; note?: string } | null): string {
   if (!mistake) return "Ход вернули. Попробуй другую идею.";
   if (!mistake.note) return "Ход вернули. Подумай ещё раз, спешить некуда.";
-  return `Ход вернули, спешить некуда. Почему не «${mistake.move}»? ${mistake.note}`;
+  const note = mistake.note.replace(/^Теперь у меня есть /, "После него у меня был бы ");
+  return `Ход вернули, спешить некуда. Почему не «${mistake.move}»? ${note}`;
 }
 
 export type GameOutcome = "win" | "loss" | "draw";

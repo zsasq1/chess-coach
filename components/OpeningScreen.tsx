@@ -144,7 +144,7 @@ export function OpeningScreen({ course }: { course: OpeningCourse }) {
 
   function startGame() {
     unlockVoice();
-    useGame.getState().start({ color: course.side, level, style, startFen: fen });
+    useGame.getState().start({ color: course.side, level, style, startFen: fen, opening: course.name });
     router.push("/");
   }
 

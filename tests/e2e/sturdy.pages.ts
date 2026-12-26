@@ -194,3 +194,27 @@ test("ушли со страницы: тренер замолкает", async ({
   await expect(page).toHaveURL(/lessons/);
   await expect(async () => expect((await calls()).at(-1)).toBe("cancel")).toPass();
 });
+
+test("ответ на ошибку свёл партию вничью: об этом сказано, и дальше её можно только закончить", async ({ page }) => {
+  // Последнюю ладью заберёт король.
+  await putGame(page, { ...COACH, startFen: "8/8/8/8/R2k4/8/8/6K1 b - - 0 1", moves: [{ ...START.moves[0], uci: "d4d5", san: "Kd5", fen: "8/8/8/3k4/R7/8/8/6K1 w - - 1 2" }] });
+  await page.goto("./");
+  await myTurn(page);
+  await move(page, "a4", "d4");
+  await expect(bubble(page)).toContainText("Мой ответ: король бьёт на d4. Фигур для мата больше не хватает, а это сразу ничья.");
+  await expect(button(page, "Играть дальше")).toHaveCount(0);
+  await button(page, "Закончить").click();
+  await expect(bubble(page)).toContainText("Ничья");
+  await expect(page.getByRole("link", { name: "Разобрать партию" }).filter({ visible: true })).toBeVisible();
+});
+
+test("длинный разговор не растягивает страницу вниз", async ({ page, isMobile }) => {
+  test.skip(isMobile, "на телефоне разговор открывается отдельно");
+  const text = "Играем дальше. Конь выходит в игру. Мой ответ: пешка d5. Пешка борется за центр.";
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await putGame(page, { ...COACH, chat: Array.from({ length: 20 }, (_, i) => ({ id: `m${i}`, from: "coach" as const, text, at: 2 })) });
+  await page.goto("./");
+  await myTurn(page);
+  await expect(page.getByRole("log").getByText(text).last()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBe(0);
+});
