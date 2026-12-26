@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { Chess, DEFAULT_POSITION } from "chess.js";
 import { READY_SOURCE } from "../../lib/look-source";
-import { askCoach, backButton, bubble, face, fen, move, myTurn, newGame, resign, undoButton } from "./helpers";
+import { askCoach, backButton, bubble, calm, face, fen, move, myTurn, newGame, resign, undoButton } from "./helpers";
 import { solve } from "./puzzles";
 import { expectStage, PHONES } from "./stage";
 
@@ -464,6 +464,7 @@ for (const { width, height, control } of PHONES) {
     await expect(page.getByText("Твой ход", { exact: true }).filter({ visible: true })).toBeVisible();
     await steady("играем дальше");
 
+    await calm(page);
     await resign(page);
     await expect(page.getByRole("link", { name: "Разобрать партию" })).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -497,6 +498,7 @@ test("под доской: съеденные фигуры, лента ходо�
   await expect(current).toContainText("g4");
 
   // «Отменить» возвращает и ход, и фигуру.
+  await calm(page);
   await page.getByRole("button", { name: "Отменить" }).click();
   await expect(won).toHaveText("Взято у тренера: пешка");
 

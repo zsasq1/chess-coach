@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { askCoach, bubble, fen, move, myTurn, newGame, settled, undoButton } from "./helpers";
+import { askCoach, bubble, calm, fen, move, myTurn, newGame, settled, undoButton } from "./helpers";
 import { putGame, sample } from "./report";
 import { expectStage, PHONES } from "./stage";
 
@@ -60,6 +60,7 @@ test("без звука тренер молчит: начало, ход, оши�
   await expect(status(page)).toHaveText("Зевок. Твой выбор");
   await page.getByRole("button", { name: "Играть дальше" }).click();
   await expectQuiet(page, "Твой ход");
+  await calm(page);
   await page.getByRole("button", { name: "Сдаться" }).click();
   await page.getByRole("button", { name: "Сдаться" }).click();
   await expectQuiet(page, "ПоражениеПартия закончилась сдачей.");
@@ -198,6 +199,7 @@ for (const { width, height, control } of PHONES) {
     await expect(status(page)).toHaveText("Зевок. Твой выбор");
     expect(await expectStage(page, control, "ошибка")).toEqual(board);
     await page.getByRole("button", { name: "Играть дальше" }).click();
+    await calm(page);
     await page.getByRole("button", { name: "Сдаться" }).click();
     await page.getByRole("button", { name: "Сдаться" }).click();
     await expect(status(page)).toHaveText("ПоражениеПартия закончилась сдачей.");
