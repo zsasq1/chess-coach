@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { SavedGame } from "@/lib/game/types";
 import { botOf } from "@/lib/bots";
-import { bubble, fen, move, myTurn, newGame, settled, undoButton } from "./helpers";
+import { bubble, fen, hidden, move, myTurn, newGame, settled, undoButton } from "./helpers";
 import { putGame, sample } from "./report";
 import { expectStage, PHONES } from "./stage";
 
@@ -190,9 +190,40 @@ for (const { width, height, control } of PHONES) {
     await settled(page);
     expect(await expectStage(page, control, "конец партии")).toEqual(board);
     // Длинный итог и слова бота видны без прокрутки.
-    expect(await bubble(page).evaluate((box) => box.scrollHeight - box.clientHeight)).toBeLessThanOrEqual(1);
+    expect(await hidden(page)).toBe(0);
   });
 }
+
+test("самый узкий телефон: итог и слова бота видны целиком, «Разобрать партию» помещается в кнопку", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  // Самый длинный итог: пятьдесят ходов.
+  const [lev, marina] = [botOf("lev")!, botOf("marina")!];
+  const rook = coachMove("h1h2", "Rh2", "8/8/3k4/8/8/3K4/7r/R7 w - - 99 91");
+  await open(page, { ...botGame("8/8/3k4/8/8/3K4/8/R6r b - - 98 90", [rook]), bot: lev.id });
+  const board = await page.getByTestId("board").boundingBox();
+  await move(page, "a1", "a5");
+  await expect(bubble(page)).toHaveText(`Ничья. Пятьдесят ходов без взятий и ходов пешками.${lev.draw}`);
+  await settled(page);
+  expect(await hidden(page)).toBe(0);
+  expect(await page.getByTestId("board").boundingBox(), "доска на месте").toEqual(board);
+  for (const name of ["Новая партия", "Разобрать партию"]) {
+    const gap = await page.getByText(name, { exact: true }).filter({ visible: true }).evaluate((node) => {
+      const text = document.createRange();
+      text.selectNodeContents(node);
+      const [own, box] = [text.getBoundingClientRect(), node.getBoundingClientRect()];
+      return Math.min(own.left - box.left, box.right - own.right);
+    });
+    expect(gap, name).toBeGreaterThanOrEqual(6);
+  }
+
+  await button(page, "Новая партия").click();
+  await open(page, { ...START, bot: marina.id });
+  await button(page, "Сдаться").click();
+  await button(page, "Сдаться").click();
+  await expect(bubble(page)).toContainText(marina.won);
+  await settled(page);
+  expect(await hidden(page)).toBe(0);
+});
 
 test("настройки в партии с ботом: только то, что в ней работает", async ({ page }) => {
   await open(page);

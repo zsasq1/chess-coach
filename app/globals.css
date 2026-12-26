@@ -54,6 +54,10 @@
 
 /* Высокий экран телефона: хватает места на шапку. */
 @custom-variant tall (@media (min-height: 46rem));
+/* Телефон боком: места по высоте нет, зато хватает на две колонки. */
+@custom-variant low (@media (40rem <= width < 62rem) and (height < 30rem));
+/* Самый узкий телефон, 320 точек. */
+@custom-variant tiny (@media (width < 22rem));
 /* Телефон: высоты блока тренера хватает на крупный шрифт. Если нет, шрифт мельче, зато реплика видна целиком. */
 @custom-variant coach-md (@container coach (height >= 7.875rem));
 @custom-variant coach-lg (@container coach (height >= 9.5rem));

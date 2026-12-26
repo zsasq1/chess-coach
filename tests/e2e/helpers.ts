@@ -29,6 +29,9 @@ export const settled = (page: Page) =>
 /** Лицо тренера: подпись видимого портрета. */
 export const face = (page: Page) => page.getByTestId("coach-face").filter({ visible: true }).first();
 
+/** Сколько точек реплики не поместилось в облачко: их видно, только если прокрутить. */
+export const hidden = (page: Page) => bubble(page).filter({ visible: true }).evaluate((box) => Math.max(0, box.scrollHeight - box.clientHeight - 1));
+
 /** На телефоне подписи короче. */
 export const undoButton = (page: Page) => page.getByRole("button", { name: /^(Вернуть ход|Отменить)$/ });
 export const backButton = (page: Page) => page.getByRole("button", { name: /^(Назад|Предыдущий ход)$/ });

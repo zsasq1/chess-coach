@@ -15,6 +15,12 @@ import { RunStrip } from "./RunStrip";
 
 const WHEN = ["завтра", "через 3 дня", "через неделю", "через 3 недели"];
 
+/**
+ * Одно предложение пояснения: больше в облачко рядом с просьбой не входит.
+ * «Это вскрытый шах…» и «Откроется линия…» продолжают ответ соперника, без них он непонятен.
+ */
+const brief = (note: string): string => /^.+?[.!?](?: (?:Это|Откроется) .+?[.!?])?(?=\s|$)/.exec(note)?.[0] ?? note;
+
 /** Позиции из партий ученика, где был зевок. Возвращаются через 1, 3, 7 и 21 день. */
 export function Mistakes() {
   const { data, error, reload } = useData<{ due: Puzzle[]; total: number }>("/api/puzzles");
@@ -32,7 +38,8 @@ export function Mistakes() {
             fen: puzzle.fen,
             solution: puzzle.solution,
             accepted: puzzle.accepted,
-            intro: `Эта позиция из твоей партии. Тогда был ход ${figurine(puzzle.played)}. ${puzzle.note} Найди ход сильнее.`,
+            // Просьба первой: пояснение бывает длинным.
+            intro: `Найди ход сильнее. В\u00a0партии был ход ${figurine(puzzle.played)}. ${brief(puzzle.note)}`,
           }
         : null,
     [puzzle],

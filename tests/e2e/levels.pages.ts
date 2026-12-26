@@ -1,7 +1,8 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { backButton, bubble, face, fen, move, nextButton } from "./helpers";
+import { backButton, bubble, face, fen, hidden, move, nextButton } from "./helpers";
 import { currentPuzzle, mistake, solve } from "./puzzles";
 import { expectStage, PHONES } from "./stage";
+import type { NewPuzzle } from "@/lib/game/types";
 
 // Подход — десять задач, и у каждой свои паузы.
 test.slow();
@@ -221,19 +222,17 @@ test("слишком легко: после пяти подряд можно с�
   expect((await currentPuzzle(page)).rating).toBeGreaterThanOrEqual(800);
 });
 
-test("задачи из своих ошибок: число на сегодня и вход с того же экрана", async ({ page }) => {
-  await page.goto("./puzzles/");
-  await expect(page.getByText("Появятся после партий")).toBeVisible();
-  await page.evaluate(
-    () =>
+/** Кладёт в браузер задачи из партий ученика. Страница с задачами уже открыта: базу создаёт она. */
+const putMistakes = (page: Page, puzzles: (Pick<NewPuzzle, "fen" | "solution" | "played" | "note"> & { stage?: number })[]) =>
+  page.evaluate(
+    (puzzles) =>
       new Promise<void>((resolve, reject) => {
         const request = indexedDB.open("chess-coach", 1);
         request.onsuccess = () => {
           const transaction = request.result.transaction("puzzles", "readwrite");
-          transaction.objectStore("puzzles").put({
-            gameId: "test", fen: "r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 0 4", solution: ["h5f7"], accepted: [],
-            played: "Nf3", note: "В этой позиции был мат в 1 ход.", stage: 0, dueAt: "2020-01-01T00:00:00.000Z",
-          });
+          for (const [day, puzzle] of puzzles.entries()) {
+            transaction.objectStore("puzzles").put({ gameId: "test", accepted: [], stage: 1, dueAt: `2020-01-0${day + 1}T00:00:00.000Z`, ...puzzle });
+          }
           transaction.oncomplete = () => {
             request.result.close();
             resolve();
@@ -241,11 +240,19 @@ test("задачи из своих ошибок: число на сегодня 
           transaction.onabort = () => reject(transaction.error);
         };
       }),
+    puzzles,
   );
+
+test("задачи из своих ошибок: число на сегодня и вход с того же экрана", async ({ page }) => {
+  await page.goto("./puzzles/");
+  await expect(page.getByText("Появятся после партий")).toBeVisible();
+  await putMistakes(page, [{
+    fen: "r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 0 4", solution: ["h5f7"], played: "Nf3", note: "В этой позиции был мат в 1 ход.", stage: 0,
+  }]);
   await page.reload();
   await expect(page.getByText("На сегодня: 1")).toBeVisible();
   await page.getByRole("link", { name: /Задачи из твоих ошибок/ }).click();
-  await expect(bubble(page)).toContainText("из твоей партии");
+  await expect(bubble(page)).toHaveText("Найди ход сильнее. В партии был ход ♞f3. В этой позиции был мат в 1 ход.");
   await move(page, "h5", "f7", "puzzle");
   await expect(bubble(page)).toContainText("Верно! Это мат!");
   await expect(bubble(page)).toContainText("Задача вернётся завтра");
@@ -254,6 +261,40 @@ test("задачи из своих ошибок: число на сегодня 
   await page.getByRole("link", { name: "Решать по уровням" }).click();
   await expect(page.getByText("На сегодня всё решено")).toBeVisible();
 });
+
+/** Позиции и пояснения из настоящих партий: одно предложение, длинное и самое длинное. Ходы разные, чтобы реплики после решения тоже были разной длины. */
+const FROM_GAMES = [
+  { fen: "r1bqkbr1/ppp2pp1/3p1n1p/n3p3/2B1P3/3P1N2/1PP2PPP/RNBQ1RK1 w q - 0 8", solution: ["a1a5"], played: "Nxe5", note: "Выгоднее было забрать другую фигуру соперника. Конь e5 попадает под бой: соперник может забрать его пешкой.", says: "Выгоднее было забрать другую фигуру соперника." },
+  { fen: "rnb2b1r/pp1k2p1/1n5p/2P1p1N1/2q1P2P/PP3P2/2PK2P1/RNB2B1R b - - 0 12", solution: ["c4d4"], played: "Ke8", note: "Ферзь c4 под боем, и этот ход его не спасает: соперник может взять его пешкой.", says: "Ферзь c4 под боем, и этот ход его не спасает: соперник может взять его пешкой." },
+  { fen: "r1n2b1r/pp1nk3/q3b1p1/1PPNp2p/P3P1PP/4KP2/2P1B2R/RNB5 b - - 1 24", solution: ["e6d5"], played: "Qxa4+", note: "Соперник может ответить: слон b5 с шахом. Откроется линия, и под боем окажутся ферзь d8 и ладья h8. Здесь можно было выиграть ферзя.", says: "Соперник может ответить: слон b5 с шахом. Откроется линия, и под боем окажутся ферзь d8 и ладья h8." },
+];
+
+for (const { width, height, control } of [...PHONES, { width: 393, height: 852, control: 56 }]) {
+  test(`твои ошибки на телефоне ${width}×${height}: просьба, ход и пояснение видны целиком, срок после решения тоже`, async ({ page }, info) => {
+    test.skip(info.project.name !== "iphone", "Только для телефона");
+    await page.setViewportSize({ width, height });
+    await page.goto("./puzzles/");
+    await expect(page.getByText("Появятся после партий")).toBeVisible();
+    await putMistakes(page, FROM_GAMES.map(({ fen, solution, played, note }) => ({ fen, solution, played, note })));
+    await page.goto("./puzzles/?view=mistakes");
+    let place: number[] | null = null;
+    for (const [i, { fen, solution: [answer], says }] of FROM_GAMES.entries()) {
+      await expect(page.getByTestId("board")).toHaveAttribute("data-fen", fen);
+      await expect(bubble(page)).toHaveText(/^Найди ход сильнее\. В\sпартии был ход \S+\. /);
+      expect((await bubble(page).innerText()).endsWith(says), "одно предложение пояснения").toBe(true);
+      expect(await hidden(page), `задание ${i}: видно целиком`).toBe(0);
+      const board = await expectStage(page, control, `задание ${i}`);
+      expect(board).toEqual((place ??= board));
+      // Второе задание решаем с подсказкой: реплика тогда длиннее.
+      if (i === 1) await page.getByRole("button", { name: "Подсказка" }).click();
+      await move(page, answer.slice(0, 2), answer.slice(2, 4), "puzzle");
+      await expect(bubble(page)).toContainText(i === 1 ? "Задача скоро вернётся, чтобы закрепить." : "Задача вернётся через 3 дня.");
+      expect(await hidden(page), `решено ${i}: срок виден`).toBe(0);
+      expect(await expectStage(page, control, `решено ${i}`)).toEqual(place);
+      if (i < 2) await next(page).click();
+    }
+  });
+}
 
 for (const { width, height, control } of PHONES) {
   test(`экран задачи на телефоне ${width}×${height}: ровные промежутки, крупные кнопки, доска на месте`, async ({ page }, info) => {

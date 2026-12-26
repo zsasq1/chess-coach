@@ -38,6 +38,8 @@ const RESULT = { win: "Победа", draw: "Ничья", loss: "Поражен�
 /** Облачко в партии на телефоне. Пока в него входит пять обычных строк, шрифт крупнее; над облачком стоит строка с именем. */
 const SPEECH =
   "speech max-wide:h-(--fits) max-wide:shrink-0 max-wide:text-sm/[1.09rem] max-wide:[--above:1.25rem] max-wide:[--edge:0.375rem] coach-md:text-[0.9375rem]/[1.21875rem] coach-md:[--edge:0.5rem]";
+/** Самый узкий телефон, партия с ботом закончена: итогу и словам бота нужны пять строк, поэтому имя уступает им место. */
+const LAST_WORDS = "tiny:mt-auto tiny:text-sm/[1.05rem] tiny:[--above:0rem]";
 
 /** Экран партии. against — с кем играем: у тренера и у бота партии разные. */
 export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" }) {
@@ -186,6 +188,7 @@ export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" })
   /** Соперник молчит: бот или тренер без звука. Состояние тогда видно рядом с именем, а не под доской. */
   const silent = bot !== null || !settings.voice;
   const outcome = over && game.outcome ? RESULT[game.outcome] : null;
+  const farewell = bot !== null && outcome !== null;
   // На телефоне рядом с именем длинная надпись не поместится. Итог партии с ботом стоит в самом облачке.
   const shortStatus = !live
     ? "Просмотр"
@@ -281,7 +284,7 @@ export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" })
                 {quiet ? (
                   // Место то же, что у облачка: доска не двигается.
                   <div className="flex min-w-0 flex-1 animate-appear flex-col justify-center py-1 pr-3 [--from-blur:4px] [--from-y:0] [animation-duration:220ms]">
-                    <p className={`flex items-center gap-1.5 text-lg/6 tall:text-xl/7 ${bot ? "" : "pr-8"}`}>{title}</p>
+                    <p className={`flex items-center gap-1.5 text-lg/6 tall:text-xl/7 tiny:text-base/6 ${bot ? "" : "pr-8"}`}>{title}</p>
                     <div aria-live="polite" data-testid="rival-status">
                       <p className={`tall:text-lg/6 ${yourTurn || pending || paused || outcome ? "font-semibold" : "text-muted"}`}>
                         {outcome ?? (!slip ? status : canMove(game) ? `${slip}. ${status}` : slip)}
@@ -293,7 +296,7 @@ export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" })
                 ) : (
                   <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                     {/* На телефоне строке с именем достаётся то, что осталось от целых строк облачка. */}
-                    <div className={`flex min-h-0 flex-1 items-center gap-1.5 wide:h-7 wide:flex-none ${bot ? "" : "pr-7.5 wide:pr-9"}`}>
+                    <div className={`flex min-h-0 flex-1 items-center gap-1.5 wide:h-7 wide:flex-none ${bot ? "tiny:[&>.tabular-nums]:hidden" : "pr-7.5 wide:pr-9"} ${farewell ? "tiny:hidden" : ""}`}>
                       {title}
                       <p aria-live="polite" className={`ml-auto shrink-0 text-sm ${silent ? "" : "wide:hidden"} ${yourTurn || pending ? "font-semibold" : "text-muted"}`}>{shortStatus}</p>
                     </div>
@@ -304,7 +307,7 @@ export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" })
                         <button type="button" className="btn px-3 max-wide:hidden" onClick={game.recover}>Продолжить</button>
                       </div>
                     ) : (
-                      <div className={`relative flex flex-col rounded-xl rounded-bl-none bg-paper text-paper-ink wide:mt-0.5 wide:min-h-0 wide:flex-1 wide:text-base/snug ${SPEECH}`}>
+                      <div className={`relative flex flex-col rounded-xl rounded-bl-none bg-paper text-paper-ink wide:mt-0.5 wide:min-h-0 wide:flex-1 wide:text-base/snug ${SPEECH} ${farewell ? LAST_WORDS : ""}`}>
                         <svg viewBox="0 0 12 14" className="absolute bottom-0 -left-[0.6875rem] w-3 text-paper" aria-hidden="true">
                           <path d="M12 14V0C10 7 6 12 0 14z" fill="currentColor" />
                         </svg>
@@ -363,7 +366,7 @@ export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" })
           </div>
 
           {/* На низком экране сначала сжимается тренер, и только потом доска. */}
-          <div className="mx-auto flex w-full max-w-[max(18rem,min(27rem,calc(var(--screen)-15.75rem)),calc(var(--screen)-24rem))] flex-col wide:max-w-none wide:flex-row wide:gap-2">
+          <div className="mx-auto flex w-full max-w-[max(18rem,min(27rem,calc(var(--screen)-15.75rem)),calc(var(--screen)-24rem))] tiny:max-w-[max(18rem,calc(var(--screen)-16.375rem))] flex-col wide:max-w-none wide:flex-row wide:gap-2">
             {settings.evalBar && (
               <div className="wide:w-7 wide:shrink-0">
                 <EvalBar white={move?.white ?? 0.5} score={move?.score ?? "0.0"} orientation={game.playerColor} />

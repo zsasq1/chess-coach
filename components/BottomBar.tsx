@@ -2,8 +2,8 @@ import { Fragment, type ReactNode } from "react";
 import { MoveList } from "./MoveList";
 import { StepButton } from "./review/Stage";
 
-/** Большая кнопка в ToolRow: подпись всегда в одну строку. */
-export const BIG = "btn btn-big min-w-0 flex-1 px-1.5 whitespace-nowrap max-[24rem]:text-base";
+/** Большая кнопка в ToolRow: подпись всегда в одну строку. На самом узком экране ширина зависит от подписи: в половину ряда «Разобрать партию» не входит. */
+export const BIG = "btn btn-big min-w-0 flex-1 px-1.5 whitespace-nowrap max-[24rem]:text-base tiny:flex-auto tiny:text-[0.9375rem]";
 
 const NONE: number[] = [];
 
