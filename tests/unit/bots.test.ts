@@ -65,6 +65,15 @@ describe("сила", () => {
     expect(marina).toBeLessThan(0.03);
   });
 
+  it("мат в один ход слабые видят чаще, чем пропускают, а сильные не пропускают", async () => {
+    // Лишний ферзь: Гошу манит пешка a7, а мат — на восьмой линии.
+    const fen = "6k1/p4ppp/8/8/8/8/5PPP/Q3R1K1 w - - 0 30";
+    const moves: [string, number][] = [["e1e8", 9000], ["a1a7", 1200], ["a1b1", 1100], ["g2g3", 1100], ["h2h3", 1100]];
+    const rates = await Promise.all(BOTS.map(async ({ id }) => (await shares(id, fen, moves)).e1e8));
+    for (const [i, rate] of rates.entries()) expect(rate, BOTS[i].id).toBeGreaterThan(0.5);
+    for (const [i, { rating, id }] of BOTS.entries()) if (rating >= 1300) expect(rates[i], id).toBeCloseTo(1);
+  });
+
   it("сильным силу ограничивает сам движок, а Атому никто: не дольше секунды на ход", async () => {
     const ask = async (id: string) => {
       const { engine, calls } = fakeEngine(MOVES);

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { COURSES } from "@/data/openings";
 import data from "@/data/openings-book.json";
 import { positionKey } from "@/lib/chess/notation";
-import { createBook, openingOf } from "@/lib/chess/openings";
+import { createBook, openingOf, russianOpening } from "@/lib/chess/openings";
 import { buildFacts, describeThreat, explainMistake, moveNotes, punish, threatPosition, turnedHard, type TurnFacts } from "@/lib/coach/facts";
 import { buildHints } from "@/lib/coach/hints";
 import { writeMove, type Ai } from "@/lib/coach/ai";
@@ -222,6 +222,12 @@ describe("дебюты", () => {
     expect(openingOf(book, after("e4 e5 Nc3 Nf6 f4"))).toBe("Венский гамбит");
     expect(openingOf(book, after("d4 d5 c4 e5"))).toBe("Контргамбит Альбина");
     expect(openingOf(book, after("e4 e5 Nc3 Nf6"))).toBe("Венская партия");
+  });
+
+  it("у каждого дебюта из базы русское название", () => {
+    // Латиницей пишутся только поля.
+    const english = Object.values((data as unknown as { names: Record<string, string> }).names).map(russianOpening).filter((name) => /[A-Za-z]{2}/.test(name));
+    expect([...new Set(english)]).toEqual([]);
   });
   it("тренер не ругает за ход, которому учит сам, даже если движок его недооценил", async () => {
     const chess = new Chess();

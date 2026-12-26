@@ -1,5 +1,6 @@
+import { Chess } from "chess.js";
 import { botOf } from "../bots";
-import { moveFromUci, spokenMove } from "../chess/notation";
+import { moveFromUci, parseUci, spokenMove } from "../chess/notation";
 import { moveMotifs } from "../chess/tactics";
 import { moveNotes } from "../coach/facts";
 import type { ReviewRequest, ReviewSummary } from "../coach/schema";
@@ -17,6 +18,13 @@ export type Moment = {
 };
 
 type Moves = Pick<SavedGame, "moves" | "startFen">;
+
+/** Полная партия с историей: нужна для троекратного повторения. */
+export function replay({ startFen, moves }: Moves): Chess {
+  const chess = new Chess(startFen);
+  for (const move of moves) chess.move(parseUci(move.uci));
+  return chess;
+}
 
 export const fenBefore = (game: Moves, index: number): string => (index === 0 ? game.startFen : game.moves[index - 1].fen);
 

@@ -1,6 +1,6 @@
 import { Chess, DEFAULT_POSITION, type Color, type Move } from "chess.js";
 import { create } from "zustand";
-import { lineToMoves, moveFromUci, parseUci, spokenMove, toUci, tryMove, type UciMove } from "../chess/notation";
+import { lineToMoves, moveFromUci, spokenMove, toUci, tryMove, type UciMove } from "../chess/notation";
 import { loadBook, openingOf } from "../chess/openings";
 import { lookAhead, premoveTargets } from "../chess/premove";
 import { moveMotifs } from "../chess/tactics";
@@ -36,6 +36,7 @@ import { speak, stopSpeaking } from "../voice";
 import { STATIC } from "../site";
 import { gradeMove } from "./grade";
 import { judgeMove, THINK, type Judgement } from "./judge";
+import { replay } from "./review";
 import { markReturning, settleReturning, settingsChanged } from "./returning";
 import { useSettings } from "./settings";
 import { STYLE_WORDS, type Style } from "./styles";
@@ -101,13 +102,6 @@ export const canMove = ({ phase, moves }: Pick<GameState, "phase" | "moves">): b
   phase === "player" || (phase === "mistake" && moves.at(-1)?.by === "coach");
 
 const fenAt = (game: Snapshot, index: number): string => (index < 0 ? game.startFen : game.moves[index].fen);
-
-/** Полная партия с историей: нужна для троекратного повторения. */
-export function replay(game: Snapshot): Chess {
-  const chess = new Chess(game.startFen);
-  for (const move of game.moves) chess.move(parseUci(move.uci));
-  return chess;
-}
 
 function finished(chess: Chess, playerColor: Color): { outcome: GameOutcome; reason: string } | null {
   if (!chess.isGameOver()) return null;
@@ -434,6 +428,7 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
     if (signal.aborted) return;
     const coachMove = moves.at(-2);
     const mine = moves.slice(0, -1).findLast((m) => m.by === "player");
+    const position = replay(get());
     const judgement = await judgeMove({
       engine: getEngine(),
       fenBefore,
@@ -444,6 +439,7 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
       book,
       signal,
       bot: withBot,
+      position,
     });
     if (signal.aborted) return;
     setLastMove(
@@ -458,7 +454,7 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
       move.after,
     );
     void updateOpening();
-    const end = finished(replay(get()), playerColor);
+    const end = finished(position, playerColor);
     if (end) return finish(end);
 
     if (judgement.puzzle) {
@@ -501,7 +497,8 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
     if (index === -1) return null;
     stopSpeaking();
     set({ moves: moves.slice(0, index), opening: null, arrows: [], hintSquare: null, hintStep: 0, ...hush() });
-    void updateOpening();
+    // Название дебюта тоже меняется, поэтому сохраняем после него.
+    void updateOpening().finally(save);
     carryOn();
     return moves[index];
   }
@@ -664,7 +661,6 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
       if (!move) return;
       const spoken = spokenMove(moveFromUci(currentFen(get()), move.uci)!);
       if (!withBot) say(takeBackComment(move.cls && isBad(move.cls) ? { move: spoken, note: move.notes?.[0] } : null));
-      save();
     },
 
     playOn() {

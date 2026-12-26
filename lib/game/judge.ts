@@ -44,7 +44,17 @@ type JudgeInput = {
   by?: MoveRecord["by"];
   /** Соперник — бот, а не тренер. */
   bot?: boolean;
+  /** Позиция после хода вместе с историей партии: без неё не видно троекратного повторения. */
+  position?: Chess;
 };
+
+/** Ничья сразу после хода. Движок о ней не знает, и об ошибке говорим сами. */
+function drawWords(position: Chess): string | null {
+  if (!position.isDraw()) return null;
+  if (position.isStalemate()) return "Это пат: ходить нечем, а шаха нет. Партия сразу кончается ничьей.";
+  if (position.isThreefoldRepetition()) return "Позиция повторилась в третий раз, а это сразу ничья.";
+  return position.isInsufficientMaterial() ? "Фигур для мата больше не хватает, а это сразу ничья." : "Прошло пятьдесят ходов без взятий и ходов пешками, а это сразу ничья.";
+}
 
 function finalScore(chess: Chess): Score | null {
   if (chess.isCheckmate()) return { cp: null, mate: 1 };
@@ -79,7 +89,7 @@ export function isHardToFind(fen: string, uci: string, lines: Analysis["lines"])
 export async function judgeMove(input: JudgeInput): Promise<Judgement> {
   const { engine, fenBefore, move, before, previous, previousPoints, book, signal, reply: limits = REPLY, by, bot } = input;
   const uci = toUci(move);
-  const position = new Chess(move.after);
+  const position = input.position ?? new Chess(move.after);
   const final = finalScore(position);
   let reply: Analysis | null = final ? { fen: move.after, best: null, lines: [] } : null;
   const look = async (): Promise<Analysis> => (reply ??= await engine.analyse(move.after, { ...limits, signal }));
@@ -95,7 +105,8 @@ export async function judgeMove(input: JudgeInput): Promise<Judgement> {
   const score = mistaken ? { cp: top.cp, mate: top.mate } : seen;
   const isMate = position.isCheckmate();
   const after = isMate ? 1 : expectedPoints(score);
-  const isBest = isMate || top?.pv[0] === uci;
+  // Лучший ход движка может повторить позицию в третий раз: тогда он уже не лучший.
+  const isBest = isMate || (top?.pv[0] === uci && (!final || after >= beforePoints));
   const motifs = moveMotifs(fenBefore, uci)!;
   const second = before.lines.find((line) => line.pv[0] !== uci && line !== top) ?? null;
 
@@ -115,7 +126,8 @@ export async function judgeMove(input: JudgeInput): Promise<Judgement> {
       ? classifyMove({ ...rated, isHard: true })
       : plain;
   const loss = moveLoss(summary);
-  const mistake = isBad(cls) ? explainMistake(fenBefore, uci, before, await look(), { by, bot, missed: cls === "miss" }) : null;
+  const drawn = drawWords(position);
+  const mistake = !isBad(cls) ? null : drawn ? { notes: [drawn], refutation: null } : explainMistake(fenBefore, uci, before, await look(), { by, bot, missed: cls === "miss" });
   return {
     cls,
     loss,

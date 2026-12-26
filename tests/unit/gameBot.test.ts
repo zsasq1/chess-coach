@@ -2,6 +2,7 @@ import { DEFAULT_POSITION } from "chess.js";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { botOf } from "@/lib/bots";
 import { AbortedError, type UciEngine } from "@/lib/engine/uci";
+import { gradeMove } from "@/lib/game/grade";
 import { useSettings } from "@/lib/game/settings";
 import { useBotGame, useGame } from "@/lib/game/store";
 import { DEFAULT_SETTINGS, type SavedGame } from "@/lib/game/types";
@@ -196,4 +197,32 @@ it("бота больше нет в списке: вместо чужой пар
   saves.set(last.id, { ...last, bot: "nobody" });
   await reload();
   expect(game()).toMatchObject({ phase: "setup", moves: [] });
+});
+
+it("третье повторение с лишней ладьёй — ошибка, и шкала с отчётом показывают ничью", async () => {
+  start(["g8f8", "f8g8", "g8f8", "f8g8"], "6k1/5ppp/8/8/8/8/R4PPP/6K1 b - - 0 40");
+  for (const uci of ["a2b2", "b2a2", "a2b2", "b2a2"]) {
+    await phase("player");
+    expect(game().play(uci.slice(0, 2), uci.slice(2, 4))).toBe(true);
+  }
+  await phase("over");
+  expect(game()).toMatchObject({ outcome: "draw", reason: "Позиция повторилась три раза." });
+  const ended = { by: "player", white: 0.5, score: "0.0", cls: "blunder", notes: [expect.stringContaining("третий раз")] };
+  expect(game().moves.at(-1)).toMatchObject(ended);
+  const { startFen, bot, moves } = game();
+  const last = moves.length - 1;
+  expect(await gradeMove({ startFen, bot, moves }, last, { engine: shared.engine!, book: { has: () => false, name: () => null } })).toMatchObject(ended);
+});
+
+it("после отмены сохраняется и название дебюта", async () => {
+  start(["e7e5", "b8c6"]);
+  for (const uci of ["e2e4", "g1f3"]) {
+    expect(game().play(uci.slice(0, 2), uci.slice(2, 4))).toBe(true);
+    await phase("player");
+  }
+  await until(() => expect(game().opening).toBe("Дебют королевского коня"));
+  game().takeBack();
+  await until(() => expect(game().opening).toBe("Открытый дебют"));
+  await reload();
+  expect(game().opening).toBe("Открытый дебют");
 });

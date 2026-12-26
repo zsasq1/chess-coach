@@ -1,13 +1,21 @@
 import { Chess } from "chess.js";
-import { moveFromUci } from "../chess/notation";
+import { moveFromUci, toUci } from "../chess/notation";
 import { appeal, chooseOpponentMove, pickWeakMove, weaknessFor, type ChooseOptions } from "../engine/opponent";
 import type { UciEngine } from "../engine/uci";
 import { HABITS } from "./habits";
 import type { Bot } from "./index";
 
+/**
+ * Как часто бот замечает мат в один ход. С рейтинга 1300 всегда.
+ * Без этого повадки и характер перевешивали: лишняя пешка нравилась Гоше больше, чем победа.
+ */
+const seesMate = (rating: number): number => Math.min(1, 0.5 + rating / 2600);
+
 /** Ход бота: любимый, если он есть и обходится недорого, иначе обычный для его силы. */
 export async function chooseBotMove(engine: UciEngine, fen: string, bot: Bot, options: ChooseOptions = {}): Promise<string> {
   const chess = new Chess(fen);
+  const mate = chess.moves({ verbose: true }).find(({ san }) => san.endsWith("#"));
+  if (mate && (options.random ?? Math.random)() < seesMate(bot.rating)) return toUci(mate);
   const habit = HABITS[bot.id];
   const level = habit?.level ?? bot.rating;
   if (habit && chess.moveNumber() <= (habit.until ?? Infinity)) {

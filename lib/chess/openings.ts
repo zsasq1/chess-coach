@@ -3,7 +3,7 @@ import type { OpeningCourse } from "@/data/openings";
 import { bookHash } from "./hash";
 import { positionKey, toUci } from "./notation";
 
-/** Русские названия дебютов. Чего здесь нет, показываем по-английски. */
+/** Русские названия дебютов. Перевести нужно все семейства из базы: за этим следит тест. */
 const RUSSIAN: Record<string, string> = {
   "Sicilian Defense": "Сицилианская защита",
   "Ruy Lopez": "Испанская партия",
@@ -90,6 +90,62 @@ const RUSSIAN: Record<string, string> = {
   "Ware Opening": "Дебют Уэйра",
   "Anderssen's Opening": "Дебют Андерсена",
   "Saragossa Opening": "Дебют Сарагоса",
+  // Редкие начала. На сильном уровне их почти не бывает, а слабые боты играют так часто.
+  "Pterodactyl Defense": "Защита «Птеродактиль»",
+  "Kádas Opening": "Дебют Кадаса",
+  "Englund Gambit Declined": "Отказанный гамбит Энглунда",
+  "Lion Defense": "Защита «Лев»",
+  "Rubinstein Opening": "Дебют Рубинштейна",
+  "Borg Defense": "Защита Борга",
+  "Sodium Attack": "Дебют Дуркина",
+  "Mikenas Defense": "Защита Микенаса",
+  "Amar Opening": "Дебют Амара",
+  "Blumenfeld Countergambit": "Гамбит Блюменфельда",
+  "Blumenfeld Countergambit Accepted": "Принятый гамбит Блюменфельда",
+  "Clemenz Opening": "Дебют Клеменца",
+  "Zukertort Defense": "Защита Цукерторта",
+  "English Orangutan": "Английское начало",
+  "Horwitz Defense": "Защита Горвица",
+  "Kangaroo Defense": "Защита Кереса",
+  "Slav Indian": "Славяно-индийская защита",
+  "Amazon Attack": "Атака «Амазонка»",
+  "Marienbad System": "Мариенбадская система",
+  "Pseudo Queen's Indian Defense": "Новоиндийская защита",
+  "Queen's Indian Accelerated": "Новоиндийская защита",
+  "East Indian Defense": "Восточноиндийская защита",
+  "Mexican Defense": "Мексиканская защита",
+  "Carr Defense": "Защита Карра",
+  "Goldsmith Defense": "Защита Голдсмита",
+  "Hippopotamus Defense": "Защита «Гиппопотам»",
+  "Ware Defense": "Защита Уэйра",
+  "Amsterdam Attack": "Амстердамская атака",
+  "Valencia Opening": "Валенсийский дебют",
+  "Australian Defense": "Австралийская защита",
+  "Montevideo Defense": "Защита Монтевидео",
+  "Zaire Defense": "Заирская защита",
+  "Robatsch Defense": "Защита Робача",
+  "Wade Defense": "Защита Уэйда",
+  "Basque Opening": "Баскский дебют",
+  "Canard Opening": "Дебют ферзевых пешек",
+  "Queen's Pawn": "Дебют ферзевых пешек",
+  "Paleface Attack": "Индийская защита",
+  "Döry Defense": "Защита Дёри",
+  "Yusupov-Rubinstein System": "Система Юсупова-Рубинштейна",
+  "Vulture Defense": "Защита «Гриф»",
+  "Barnes Defense": "Защита Барнса",
+  "Duras Gambit": "Гамбит Дураса",
+  "Fried Fox Defense": "Защита «Жареная лиса»",
+  "Lemming Defense": "Защита «Лемминг»",
+  "Czech Defense": "Чешская защита",
+  "Bongcloud Attack": "Атака «Бонгклауд»",
+  "Gunderam Defense": "Защита Гундерама",
+  "Dresden Opening": "Дрезденский дебют",
+  "Irish Gambit": "Ирландский гамбит",
+  "Semi-Slav Defense Accepted": "Полуславянская защита",
+  "Formation": "Необычное начало",
+  "Creepy Crawly Formation": "Необычное начало",
+  "Global Opening": "Необычное начало",
+  "Lasker Simul Special": "Необычное начало",
 };
 
 /** Гамбиты внутри больших дебютов: «Итальянская партия» вместо «Гамбит Эванса» сбивала бы с толку. */
@@ -119,7 +175,7 @@ export type OpeningBook = {
 export function russianOpening(name: string): string {
   const gambit = Object.keys(GAMBITS).find((part) => name.includes(part));
   if (gambit) return GAMBITS[gambit];
-  const family = name.split(":")[0].split(", with")[0].trim();
+  const family = name.split(":")[0].split(",")[0].trim();
   return RUSSIAN[family] ?? family;
 }
 

@@ -4,7 +4,7 @@ import type { OpeningBook } from "../chess/openings";
 import { isBad } from "../engine/classify";
 import type { UciEngine } from "../engine/uci";
 import { judgeMove } from "./judge";
-import { fenBefore } from "./review";
+import { fenBefore, replay } from "./review";
 import type { MoveRecord, SavedGame } from "./types";
 
 type Moves = Pick<SavedGame, "moves" | "startFen" | "bot">;
@@ -34,6 +34,8 @@ export async function gradeMove(game: Moves, index: number, { engine, book, sign
     before: await engine.analyse(fen, { ...LOOK, signal }),
     previous: played(index - 1),
     previousPoints: own ? (white ? own.white : 1 - own.white) : null,
+    // Кончиться партия может только последним ходом.
+    position: index === game.moves.length - 1 ? replay(game) : undefined,
   });
   return {
     ...record,

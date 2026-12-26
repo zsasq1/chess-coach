@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import type { UciEngine } from "@/lib/engine/uci";
-import { currentFen, replay, useGame } from "@/lib/game/store";
+import { replay } from "@/lib/game/review";
+import { currentFen, useGame } from "@/lib/game/store";
 import { nodeEngine } from "@/scripts/node-engine";
 
 const shared = vi.hoisted(() => ({ engine: null as UciEngine | null }));
