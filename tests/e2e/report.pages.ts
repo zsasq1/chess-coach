@@ -51,6 +51,18 @@ for (const name of ["win", "loss", "long"] as const) {
   });
 }
 
+test("после отменённых ошибок рейтинг ниже, и под ним сказано почему", async ({ page }) => {
+  const game = sample("long");
+  const own = game.moves.flatMap((move, i) => (move.by === "player" && move.cls !== "book" ? [i] : [])).slice(0, 5);
+  const retried = { ...game, moves: game.moves.map((move, i) => (own.includes(i) ? { ...move, first: { cls: "blunder" as const, loss: 0.35, white: 0.5 } } : move)) };
+  const [was, now] = [buildReport(game).rating.player!, buildReport(retried).rating.player!];
+  expect(now).toBeLessThan(was);
+  await openReport(page, retried);
+  await expect(page.getByText("с учётом отмен")).toBeVisible();
+  await expect(page.getByText(String(now), { exact: true }).first()).toBeVisible();
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+});
+
 test("итог, который написал DeepSeek, стоит в облачке и в совете", async ({ page }) => {
   await openReport(page, { ...sample("win"), summary: { good: "Атака на короля удалась.", mistake: "Долго стоял ферзь.", practice: "Реши задачи на вилки." } });
   await expect(page.getByTestId("coach-bubble")).toHaveText("Атака на короля удалась.");

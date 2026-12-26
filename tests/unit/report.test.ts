@@ -8,7 +8,7 @@ import { CLASS_LABEL, isBad } from "@/lib/engine/classify";
 import type { UciEngine } from "@/lib/engine/uci";
 import { ungraded } from "@/lib/game/grade";
 import { isHardToFind, judgeMove } from "@/lib/game/judge";
-import { ratingFor } from "@/lib/game/rating";
+import { gameRating, ratingFor } from "@/lib/game/rating";
 import { bestLine, buildReport, showLine, signedScore, stepOf, type Report } from "@/lib/game/report";
 import { fenBefore } from "@/lib/game/review";
 import { judgeRetry } from "@/components/review/retry";
@@ -110,11 +110,47 @@ describe("отчёт о партии", () => {
     expect(grades(given)).not.toContain("best");
   });
   it("рейтинг растёт вместе с точностью и держится в границах", () => {
-    const ratings = Array.from({ length: 101 }, (_, accuracy) => ratingFor(accuracy)!);
-    expect(ratings).toEqual([...ratings].sort((a, b) => a - b));
-    expect([ratings[0], ratings[100]]).toEqual([100, 2400]);
-    expect(ratings.every((rating) => rating % 50 === 0)).toBe(true);
-    expect(buildReport({ ...GAMES[0], moves: GAMES[0].moves.slice(0, 12) }).rating).toEqual({ player: null, coach: null });
+    for (const side of ["player", "coach"] as const) {
+      for (const level of [250, 700, 2000, 3000]) {
+        const ratings = Array.from({ length: 101 }, (_, accuracy) => ratingFor(side, level, accuracy, 20));
+        expect(ratings).toEqual([...ratings].sort((a, b) => a - b));
+        expect(ratings[0]).toBeGreaterThanOrEqual(100);
+        expect(ratings[100]).toBeLessThanOrEqual(Math.max(2400, level));
+        expect(ratings.every((rating) => rating % 50 === 0)).toBe(true);
+      }
+    }
+    const short = buildReport({ ...GAMES[0], moves: GAMES[0].moves.slice(0, 12) });
+    expect(short.rating).toEqual({ player: null, coach: null });
+  });
+  it("обычная игра даёт рейтинг около своего уровня, а не вдвое выше", () => {
+    // Точность 71 в борьбе — столько у людей с рейтингом 700 на chess.com. Раньше выходило 1300.
+    expect(ratingFor("player", 700, 71, 20)).toBe(700);
+    expect(ratingFor("player", 1000, 71, 20)).toBeLessThan(1000);
+    expect(ratingFor("player", 400, 71, 20)).toBeGreaterThan(400);
+    // Одна безошибочная партия не делает мастером, а проигрыш сильному боту — игроком его силы.
+    expect(ratingFor("player", 700, 97, 20)).toBeLessThan(1600);
+    expect(ratingFor("player", 3000, 71, 20)).toBeLessThan(1000);
+    // Короткая партия говорит о силе меньше длинной.
+    expect(ratingFor("player", 700, 80, 6)).toBeLessThan(ratingFor("player", 700, 80, 40));
+    expect(ratingFor("coach", 3000, 99, 30)).toBe(3000);
+  });
+  it("отменённая ошибка рейтинг снижает, а ход по подсказке не повышает", () => {
+    const [, , long] = GAMES;
+    const own = long.moves.flatMap((move, i) => (move.by === "player" && move.cls !== "book" && i < 60 ? [i] : []));
+    const change = (list: number[], extra: Partial<MoveRecord>) => ({ ...long, moves: long.moves.map((move, i): MoveRecord => (list.includes(i) ? { ...move, ...extra } : move)) });
+    const even = long.moves[own[0]].white;
+    const retried = change(own.slice(0, 5), { first: { cls: "blunder", loss: 0.35, white: even } });
+    expect(gameRating(retried, "player")!).toBeLessThan(gameRating(long, "player")!);
+    expect(gameRating(retried, "coach")).toBe(gameRating(long, "coach"));
+    expect([buildReport(long).retried, buildReport(retried).retried]).toEqual([false, true]);
+    // Точность в отчёте остаётся точностью сделанных ходов.
+    expect(buildReport(retried).accuracy).toEqual(buildReport(long).accuracy);
+
+    const hinted = change(own.slice(0, 5), { helped: true, cls: "best", loss: 0, white: 0.5 });
+    const alone = change(own.slice(0, 5), { cls: "best", loss: 0, white: 0.5 });
+    expect(gameRating(hinted, "player")!).toBeLessThan(gameRating(alone, "player")!);
+    // Все ходы по подсказкам: судить не о чем.
+    expect(gameRating(change(long.moves.map((_, i) => i), { helped: true }), "player")).toBeNull();
   });
 });
 

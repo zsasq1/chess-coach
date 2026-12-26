@@ -9,7 +9,7 @@ import { isBad, type MoveClass } from "../engine/classify";
 import { expectedPoints, flipScore, gameAccuracy } from "../engine/score";
 import type { UciEngine } from "../engine/uci";
 import { headlineOf } from "./headline";
-import { fightAccuracy, ratingFor } from "./rating";
+import { gameRating } from "./rating";
 import { fenBefore } from "./review";
 import { skillOfMove, skillRank } from "./skills";
 import type { MoveRecord, SavedGame } from "./types";
@@ -34,6 +34,8 @@ export type Report = {
   counts: Record<Side, Partial<Record<MoveClass, number>>>;
   /** Примерный рейтинг, на который похожа игра. */
   rating: Record<Side, number | null>;
+  /** Ученик отменял ходы: рейтинг считается по первым попыткам. */
+  retried: boolean;
   /** Значок за каждую часть партии; null — до неё не дошло или ходов слишком мало. */
   phases: Record<ReportPhase, Record<Side, MoveClass | null>>;
   skills: SkillPoint[];
@@ -156,7 +158,8 @@ export function buildReport(game: SavedGame): Report {
       for (const { cls } of of(side, graded)) counts[cls] = (counts[cls] ?? 0) + 1;
       return counts;
     }),
-    rating: bySide((side) => ratingFor(fightAccuracy(game.moves, side, (side === "player") === (game.playerColor === "w")))),
+    rating: bySide((side) => gameRating(game, side)),
+    retried: game.moves.some((move) => move.first),
     phases: {
       opening: bySide((side) => phaseGrade(of(side, parts.opening))),
       tactics: bySide((side) => phaseGrade(of(side, parts.tactics))),

@@ -4,6 +4,9 @@ import type { SquareArrow } from "../coach/facts";
 import type { ReviewSummary } from "../coach/schema";
 import type { Style } from "./styles";
 
+/** Как ученик сходил сначала, до «Отменить». */
+export type Attempt = { cls: MoveClass; loss: number; white: number };
+
 export type MoveRecord = {
   uci: string;
   san: string;
@@ -19,6 +22,10 @@ export type MoveRecord = {
   /** Лучший ход вместо сделанного. */
   best?: string;
   notes?: string[];
+  /** Первая попытка на этом ходу, до «Отменить»: рейтинг партии считается по ней. */
+  first?: Attempt;
+  /** Ход сделан после подсказки, и о силе ученика он не говорит. */
+  helped?: true;
   /** Ответ на ошибку: ученик ещё не решил, вернуть свой ход или играть дальше. */
   undecided?: boolean;
   /** Ход тренера, после которого он сказал, что позиция у ученика трудная. */

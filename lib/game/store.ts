@@ -40,7 +40,7 @@ import { replay } from "./review";
 import { markReturning, settleReturning, settingsChanged } from "./returning";
 import { useSettings } from "./settings";
 import { STYLE_WORDS, type Style } from "./styles";
-import type { ChatMessage, MoveRecord, SavedGame } from "./types";
+import type { Attempt, ChatMessage, MoveRecord, SavedGame } from "./types";
 
 export type Phase = "loading" | "setup" | "player" | "judging" | "mistake" | "coach" | "over";
 
@@ -143,6 +143,8 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
   /** Короткая реплика о прошлом ходе. Звучит, если новый ход обогнал полную: иначе разбор прошлого потерялся бы. */
   let owed: (() => void) | null = null;
   let talk: AbortController | null = null;
+  /** Первые попытки в этой партии по номеру хода: после «Отменить» они переходят к новому ходу. */
+  const tried = new Map<number, Attempt>();
   /** Ответ на вопрос в чате, который ещё не дописан. */
   let answerId: string | null = null;
   const thinking = new Map<string, Promise<Analysis>>();
@@ -442,11 +444,13 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
     const signal = newTurn();
     stopSpeaking();
     const last = moves.at(-1);
+    const first = tried.get(moves.length);
+    const helped = state.hintStep > 0 || undefined;
     set({
       phase: "judging", typing: !withBot && !hushed, planned, arrows: [], hintSquare: null, hintStep: 0, ...hush(),
       moves: [
         ...moves,
-        { uci: toUci(move), san: move.san, by: "player", fen: move.after, white: last?.white ?? 0.5, score: last?.score ?? "0.0" },
+        { uci: toUci(move), san: move.san, by: "player", fen: move.after, white: last?.white ?? 0.5, score: last?.score ?? "0.0", first, helped },
       ],
     });
     // Не ждём оценки: если сейчас закрыть страницу, ход не пропадёт.
@@ -530,6 +534,9 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
     const index = moves.findLastIndex((move) => move.by === "player");
     if (index === -1) return null;
     stopSpeaking();
+    const { cls, loss, white, first, helped } = moves[index];
+    const attempt = first ?? (cls && !helped ? { cls, loss: loss ?? 0, white } : null);
+    if (attempt) tried.set(index, attempt);
     set({ moves: moves.slice(0, index), opening: startFen === DEFAULT_POSITION ? null : opening, arrows: [], hintSquare: null, hintStep: 0, ...hush() });
     // Название дебюта тоже меняется, поэтому сохраняем после него.
     void updateOpening().finally(save);
@@ -642,6 +649,7 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
       const signal = newTurn();
       talk?.abort();
       answerId = null;
+      tried.clear();
       if (!withBot) away = false;
       stopSpeaking();
       const bot = botOf(botId);
@@ -859,6 +867,7 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
       newTurn();
       talk?.abort();
       answerId = null;
+      tried.clear();
       stopSpeaking();
       set({ phase: "setup", arrows: [], typing: false, answering: false, moves: [], planned: [], chat: [], shown: null, bot: null, startFen: DEFAULT_POSITION, id: "", opening: null, outcome: null });
     },

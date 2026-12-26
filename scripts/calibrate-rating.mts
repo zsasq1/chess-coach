@@ -1,7 +1,7 @@
 /**
- * Рейтинг партии: соперники известной силы играют между собой, ходы оцениваются так же, как в отчёте.
+ * Рейтинг партии тренера и ботов: уровни играют между собой, ходы оцениваются так же, как в отчёте.
  * npx tsx scripts/calibrate-rating.mts play  — сыграть партии (4 процесса, около 4 минут) и сложить их в /tmp/chess-rating
- * npx tsx scripts/calibrate-rating.mts       — таблица «точность → уровень» по сыгранным партиям для lib/game/rating.ts
+ * npx tsx scripts/calibrate-rating.mts       — таблица «точность → уровень» по сыгранным партиям для ENGINE в lib/game/rating.ts
  */
 import { spawn } from "node:child_process";
 import { appendFileSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
@@ -10,7 +10,7 @@ import { createBook } from "../lib/chess/openings.ts";
 import { toUci } from "../lib/chess/notation.ts";
 import { chooseOpponentMove } from "../lib/engine/opponent.ts";
 import { gradeGame } from "../lib/game/grade.ts";
-import { fightAccuracy, ratingFor } from "../lib/game/rating.ts";
+import { fightAccuracy, gameRating } from "../lib/game/rating.ts";
 import type { MoveRecord } from "../lib/game/types.ts";
 import { nodeEngine } from "./node-engine.ts";
 
@@ -49,11 +49,14 @@ if (mode === "play") {
 }
 
 const games = readdirSync(DIR).flatMap((file) => readFileSync(`${DIR}/${file}`, "utf8").trim().split("\n").map((line) => JSON.parse(line) as Played));
-const samples = games.flatMap(({ white, black, moves }) => [
-  { level: white, accuracy: fightAccuracy(moves, "player", true) },
-  { level: black, accuracy: fightAccuracy(moves, "coach", false) },
-]);
-const known = samples.flatMap(({ level, accuracy }) => (accuracy === null ? [] : [{ level, accuracy, rating: ratingFor(accuracy)! }]));
+// Рейтинг тренера: каждая сторона по очереди за него.
+const flipped = (moves: MoveRecord[]) => moves.map((move): MoveRecord => ({ ...move, by: move.by === "player" ? "coach" : "player" }));
+const known = games.flatMap(({ white, black, moves }) =>
+  ([[white, flipped(moves), "b"], [black, moves, "w"]] as const).flatMap(([level, own, playerColor]) => {
+    const [accuracy, rating] = [fightAccuracy(own, "coach", playerColor === "b"), gameRating({ moves: own, level, playerColor }, "coach")];
+    return accuracy === null || rating === null ? [] : [{ level, accuracy, rating }];
+  }),
+);
 const at = (list: number[], share: number) => [...list].sort((x, y) => x - y)[Math.min(list.length - 1, Math.floor(share * list.length))];
 for (const level of [...new Set(known.map((sample) => sample.level))].sort((x, y) => x - y)) {
   const own = known.filter((sample) => sample.level === level);

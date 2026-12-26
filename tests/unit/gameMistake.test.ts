@@ -298,3 +298,32 @@ it("сданная партия после сбоя движка не ожива
   game().recover();
   expect(game()).toMatchObject({ phase: "over", outcome: "loss" });
 });
+
+it("первая попытка остаётся у хода после отмены, а ход с подсказкой помечен", async () => {
+  start(QUEEN, "w", ["f8g7", "b8c6"]);
+  game().play("d1", "h5");
+  await answered("d1h5 g6h5");
+  const { cls, loss, white } = game().moves[0];
+  game().takeBack();
+  game().play("d2", "d4");
+  await answered("d2d4 f8g7");
+  await until(() => expect(game().moves[0].cls).toBeDefined());
+  expect(game().moves[0].first).toEqual({ cls, loss, white });
+  expect(game().moves[0].helped).toBeUndefined();
+
+  // Второй раз отменили хороший ход: первой остаётся та же ошибка. И после перезагрузки тоже.
+  game().takeBack();
+  await phase("player");
+  await game().hint();
+  game().play("d2", "d4");
+  await answered("d2d4 b8c6");
+  await until(() => expect(game().moves[0].cls).toBeDefined());
+  await reload();
+  expect(game().moves[0]).toMatchObject({ first: { cls, loss, white }, helped: true });
+
+  // Новая партия прошлых попыток не помнит.
+  start(QUEEN, "w", ["f8g7"]);
+  game().play("d2", "d4");
+  await answered("d2d4 f8g7");
+  expect(game().moves[0].first).toBeUndefined();
+});

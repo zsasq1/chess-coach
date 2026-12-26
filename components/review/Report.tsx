@@ -156,7 +156,7 @@ export function Report({
 
         <div>
           <Pair
-            label={<>Рейтинг партии <span className="block text-sm font-normal text-muted">примерно</span></>}
+            label={<>Рейтинг партии <span className="block text-sm font-normal text-muted">{report.retried ? "с учётом отмен" : "примерно"}</span></>}
             cell={plate(report.rating, 0)}
           />
         </div>

@@ -32,6 +32,8 @@ const gameSchema = z.object({
         loss: z.number().optional(),
         best: z.string().max(5).optional(),
         notes: z.array(z.string().max(400)).max(12).optional(),
+        first: z.object({ cls: z.any(), loss: z.number(), white: z.number() }).optional(),
+        helped: z.literal(true).optional(),
         undecided: z.boolean().optional(),
         hard: z.boolean().optional(),
         arrows: z.array(arrow).max(4).optional(),
