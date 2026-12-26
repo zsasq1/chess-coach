@@ -274,3 +274,47 @@ it("когда ученик ушёл на другую страницу, реп�
   await until(() => expect(bubble()).toMatch(/Мой ответ: пешка e5/));
   expect(shared.spoken).toEqual([]);
 });
+
+it("подсказку попросили раньше, чем тренер договорил: она остаётся в облачке, а реплика ждёт в разговоре", async () => {
+  useSettings.setState({ voice: true });
+  let release!: (text: string) => void;
+  ai = () => new Promise((resolve) => (release = resolve));
+  start(DEFAULT_POSITION, ["e7e5"]);
+  game().play("e2", "e4");
+  await until(() => expect(asked).toBe(1));
+  await Promise.all([game().hint(), game().hint()]);
+  expect(game(), "двойное нажатие не перескочило через слова").toMatchObject({ hintStep: 1, typing: false });
+  const hint = bubble();
+  await game().hint();
+  await game().hint();
+  const { arrows } = game();
+  expect(arrows).toMatchObject([{ kind: "hint" }]);
+  const words = bubble();
+  expect(words).not.toBe(hint);
+  shared.spoken = [];
+  release("Опоздавшая реплика.");
+  await until(() => expect(game().chat.at(-1)!.text).toBe("Опоздавшая реплика."));
+  expect(bubble()).toBe(words);
+  expect(game().arrows).toBe(arrows);
+  expect(shared.spoken).toEqual([]);
+});
+
+it("спросили и пошли дальше: ответ не закрывает слова о новом ходе и помнит свой вопрос", async () => {
+  useSettings.setState({ voice: true });
+  start(DEFAULT_POSITION, ["e7e5"]);
+  let release!: (text: string) => void;
+  answer = () => new Promise((resolve) => (release = resolve));
+  const asking = game().ask("С чего начать?");
+  await until(() => expect(release).toBeDefined());
+  game().play("e2", "e4");
+  await until(() => expect(bubble()).toMatch(/Мой ответ: пешка e5/));
+  const words = bubble();
+  shared.spoken = [];
+  release("С центра.");
+  await asking;
+  expect(bubble()).toBe(words);
+  expect(shared.spoken).toEqual([]);
+  const { chat } = game();
+  expect(chat.at(-1)).toMatchObject({ text: "С центра.", answers: chat.find(({ from }) => from === "player")!.id });
+  expect(chat.filter(({ answers }) => answers)).toHaveLength(1);
+});

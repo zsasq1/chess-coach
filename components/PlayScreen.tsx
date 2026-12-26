@@ -78,7 +78,10 @@ export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" })
     // Тренер мог не договорить: в партии с ботом голоса нет.
     if (against === "bot") return stopSpeaking();
     setAway(false);
-    return () => setAway(true);
+    return () => {
+      stopSpeaking();
+      setAway(true);
+    };
   }, [against]);
 
   const loading = game.phase === "loading";
@@ -109,9 +112,8 @@ export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" })
   const planned = live ? game.planned : [];
   const pending = canMove(game) && planned.length > 0;
   const fen = planned.length ? lookAhead(move?.fen ?? game.startFen, planned) : (move?.fen ?? game.startFen);
-  const said = game.chat.findIndex(({ id }) => id === game.shown);
-  const message = said < 0 ? null : game.chat[said];
-  const question = said > 0 && game.chat[said - 1].from === "player" ? game.chat[said - 1] : null;
+  const message = game.chat.find(({ id }) => id === game.shown) ?? null;
+  const question = message?.answers && game.chat.find(({ id }) => id === message.answers);
   const lastMessage = game.chat.at(-1);
   const judged = game.moves.findLast((m) => m.by === "player");
   const waiting = (game.typing && !game.answering) || (game.answering && !(lastMessage?.from === "coach" && lastMessage.text));
@@ -416,15 +418,15 @@ export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" })
           />
           <ToolRow label="Кнопки партии" choice={choice} className="wide:hidden">
             {paused ? (
-              <Tool big glyph="show" label="Играть дальше" onClick={game.playOn} />
+              <Tool big act="on" glyph="show" label="Играть дальше" onClick={game.playOn} />
             ) : (
-              <Tool big glyph="flag" label="Сдаться" onClick={() => setResigning(game.id)} />
+              <Tool big act="resign" glyph="flag" label="Сдаться" onClick={() => setResigning(game.id)} />
             )}
             <Tool big glyph="hint" label={hintLabel} disabled={!paused && !yourTurn} onClick={() => void game.hint()} />
             {live ? (
-              <Tool big glyph="undo" label="Отменить" go={paused} disabled={!judged || game.phase === "judging"} onClick={game.takeBack} />
+              <Tool big act={paused ? "fix" : "undo"} glyph="undo" label="Отменить" go={paused} disabled={!judged || game.phase === "judging"} onClick={game.takeBack} />
             ) : (
-              <Tool big glyph="last" label="К партии" go onClick={() => setView(null)} />
+              <Tool big act="last" glyph="last" label="К партии" go onClick={() => setView(null)} />
             )}
           </ToolRow>
         </div>

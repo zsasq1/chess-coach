@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { SavedGame } from "@/lib/game/types";
-import { fen, move, myTurn, newGame, undoButton } from "./helpers";
+import { bubble, fen, move, myTurn, newGame, undoButton } from "./helpers";
 import { putGame, sample } from "./report";
 
 /** Партия с ботом, в которой ход ученика белыми. */
@@ -120,4 +120,77 @@ test("новая партия с тренером открывает свою д
   await newGame(page, "Чёрные");
   await expect(page.getByTestId("board")).not.toHaveAttribute("data-fen", /PPPPPPPP\/RNBQKBNR w /);
   await myTurn(page, "b");
+});
+
+/** Партия с тренером после 1. e4 e5: ход ученика белыми. */
+const COACH: SavedGame = {
+  ...START, id: "sturdy-coach", bot: null, level: 700, style: "normal", startFen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+  moves: [
+    { uci: "e2e4", san: "e4", by: "player", fen: START.startFen, white: 0.5, score: "0.0", cls: "book", loss: 0 },
+    START.moves[0],
+  ],
+};
+const boardFen = (page: Page) => expect(page.getByTestId("board"));
+
+test("двойное касание под доской: кнопка на том же месте уже делает другое", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "на компьютере это разные кнопки на разных местах");
+  await putGame(page, COACH);
+  await page.goto("./");
+  await myTurn(page);
+  await move(page, "f1", "a6");
+  await expect(button(page, "Играть дальше")).toBeVisible();
+  await boardFen(page).toHaveAttribute("data-fen", / w /);
+  await twice(page, button(page, "Отменить"));
+  await boardFen(page).toHaveAttribute("data-fen", COACH.moves[1].fen);
+
+  await move(page, "f1", "a6");
+  await boardFen(page).toHaveAttribute("data-fen", / w .* 3$/);
+  await twice(page, button(page, "Играть дальше"));
+  await myTurn(page);
+  await expect(button(page, "Сдаться"), "вопроса о сдаче нет").toHaveCount(1);
+  await expect(button(page, "Подсказка")).toBeVisible();
+
+  const now = (await fen(page))!;
+  await button(page, "Предыдущий ход").click();
+  await twice(page, button(page, "К партии"));
+  await boardFen(page).toHaveAttribute("data-fen", now);
+});
+
+test("база дебютов не скачалась: партия идёт дальше", async ({ page }) => {
+  let missing = 0;
+  await page.route(/_next\/static\/chunks\/.*\.js/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.text();
+    const book = body.includes(`JSON.parse('{"names":{`);
+    if (book) missing++;
+    await (book ? route.fulfill({ status: 404, body: "" }) : route.fulfill({ response, body }));
+  });
+  await putGame(page, COACH);
+  await page.goto("./");
+  await myTurn(page);
+  await move(page, "g1", "f3");
+  await boardFen(page).toHaveAttribute("data-fen", / w .* 3$/);
+  await expect(bubble(page)).toContainText("Мой ответ");
+  await expect(button(page, "Продолжить")).toHaveCount(0);
+  expect(missing).toBeGreaterThan(0);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("ушли со страницы: тренер замолкает", async ({ page, isMobile }) => {
+  await page.addInitScript(() => {
+    const calls: string[] = ((window as unknown as { calls: string[] }).calls = []);
+    const engine = { speaking: false, getVoices: () => [], speak: () => calls.push("speak"), cancel: () => calls.push("cancel") };
+    Object.defineProperty(window, "speechSynthesis", { value: engine, configurable: true });
+    window.SpeechSynthesisUtterance = class {} as never;
+  });
+  const calls = () => page.evaluate(() => (window as unknown as { calls: string[] }).calls);
+  await putGame(page, COACH);
+  await page.goto("./");
+  await myTurn(page);
+  await move(page, "f1", "a6");
+  await expect(async () => expect((await calls()).at(-1)).toBe("speak")).toPass();
+  if (isMobile) await page.locator("#menu-button").filter({ visible: true }).click();
+  await page.getByRole("link", { name: "Уроки" }).filter({ visible: true }).first().click();
+  await expect(page).toHaveURL(/lessons/);
+  await expect(async () => expect((await calls()).at(-1)).toBe("cancel")).toPass();
 });

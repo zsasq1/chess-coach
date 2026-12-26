@@ -264,3 +264,14 @@ it("после сбоя движка вопрос об ошибке остаёт
   game().takeBack();
   expect(played()).toBe("");
 });
+
+it("сданная партия после сбоя движка не оживает", async () => {
+  start(QUEEN);
+  game().play("d1", "h5");
+  await answered("d1h5 g6h5");
+  useGame.setState({ problem: "Шахматный движок остановился." });
+  game().resign();
+  expect(game()).toMatchObject({ phase: "over", outcome: "loss", problem: null });
+  game().recover();
+  expect(game()).toMatchObject({ phase: "over", outcome: "loss" });
+});

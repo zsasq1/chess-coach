@@ -48,6 +48,7 @@ const gameSchema = z.object({
         cls: z.enum(Object.keys(CLASS_LABEL) as MoveClass[]).optional(),
         arrows: z.array(arrow).max(4).optional(),
         at: z.number().int().optional(),
+        answers: z.string().max(40).optional(),
         unsure: z.boolean().optional(),
       }),
     )

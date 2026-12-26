@@ -18,10 +18,14 @@ export function numberWords(n: number): string {
   return parts.join(" ");
 }
 
+/** Слова женского рода, которые тренер считает: «две фигуры», а не «два фигуры». */
+const SHE = /(\d+)(?=\s+(?:фигур|пеш|лад|задач|ошиб|парти|минут|секунд))/g;
+
 /** «конь f3» → «конь эф три»: иначе голос читает поля и числа по-английски. */
 export function speakable(text: string): string {
   return text
     .replace(/\b([a-h])([1-8])\b/g, (_, file: string, rank: string) => `${FILES[file]} ${UNITS[Number(rank)]}`)
+    .replace(SHE, (digits) => (digits.length > 4 ? digits : numberWords(Number(digits)).replace(/один$/, "одна").replace(/два$/, "две")))
     .replace(/\d+/g, (digits) => (digits.length > 4 ? digits : numberWords(Number(digits))));
 }
 

@@ -1,7 +1,7 @@
 import { Chess, DEFAULT_POSITION, type Color, type Move } from "chess.js";
 import { create } from "zustand";
 import { lineToMoves, moveFromUci, spokenMove, toUci, tryMove, type UciMove } from "../chess/notation";
-import { loadBook, openingOf } from "../chess/openings";
+import { loadBook, openingOf, type OpeningBook } from "../chess/openings";
 import { lookAhead, premoveTargets } from "../chess/premove";
 import { moveMotifs } from "../chess/tactics";
 import { api, apiFetch, ApiError } from "../client";
@@ -120,6 +120,8 @@ const isAbort = (error: unknown): boolean => (error as Error)?.name === "AbortEr
 /** Пауза тренера перед ходом: мгновенный ответ выглядит странно. */
 const coachPause = (ms = 550) => pause(useSettings.getState().fastAnimation ? 250 : ms);
 const forgetGame = (id: string): Promise<unknown> => api(`/api/games/${id}`, { method: "DELETE" }).catch(() => undefined);
+/** Не скачалась база дебютов — партия идёт дальше, не будет только названий. */
+const library = (): Promise<OpeningBook> => loadBook().catch(() => ({ has: () => false, name: () => null }));
 const messageId = (): string => crypto.randomUUID().slice(0, 12);
 
 /** Ученик ушёл от тренера на другую страницу. Партия идёт дальше, но вслух тренер уже не говорит. */
@@ -148,6 +150,8 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
   const silent = (): boolean => !withBot && !useSettings.getState().voice;
   /** О нынешнем ходе тренер промолчит. Звук включили посреди хода — он заговорит со следующего. */
   let hushed = false;
+  /** Подсказку уже попросили, а движок ещё считает: второе нажатие не должно перескочить через её слова. */
+  let hinting: AbortSignal | null = null;
   /** Дело пошло дальше: у бота и без звука облачко исчезает. Остаётся только ответ, которого ещё ждут. */
   const hush = (): Partial<GameState> => (withBot || silent() ? { shown: answerId } : {});
 
@@ -212,10 +216,11 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
       .catch((error: Error) => set({ saveProblem: `Партия пока не сохранена. ${error.message}` }));
   }
 
-  /** asked — об этом спросили: такие слова видны и без звука. */
-  function say(text: string, extra: Partial<ChatMessage> = {}, asked = false): void {
+  /** asked — об этом спросили: такие слова видны и без звука. aside — только в разговор: в облачке уже то, о чём спросили. */
+  function say(text: string, extra: Partial<ChatMessage> = {}, { asked = false, aside = false } = {}): void {
     if (hushed && !asked) return set({ typing: false });
     const message: ChatMessage = { id: messageId(), from: "coach", text, at: get().moves.length, ...extra };
+    if (aside) return set((state) => ({ chat: [...state.chat, message] }));
     set((state) => ({ chat: [...state.chat, message], shown: message.id, typing: false }));
     if (!withBot) aloud(text);
   }
@@ -228,7 +233,8 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
 
   async function comment(facts: TurnFacts, fens: string[], mood: Mood, signal: AbortSignal, arrows: SquareArrow[]): Promise<void> {
     if (hushed) return save();
-    set({ typing: true });
+    const hinted = () => get().hintStep > 0;
+    if (!hinted()) set({ typing: true });
     let text: string | null = null;
     try {
       const recent = get().chat.filter((m) => m.from === "coach").slice(-2).map((m) => m.text.slice(0, 500));
@@ -244,12 +250,12 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
     if (signal.aborted || hushed) return;
     owed = null;
     if (facts.hard) setLastMove({ hard: true }, fens.at(-1)!);
-    say(text ?? templateComment(facts), { mood: seldom(mood, recentMoods()), cls: facts.player?.cls, arrows });
+    say(text ?? templateComment(facts), { mood: seldom(mood, recentMoods()), cls: facts.player?.cls, arrows }, { aside: hinted() });
     save();
   }
 
   function finish(result: { outcome: GameOutcome; reason: string }): void {
-    set({ phase: "over", outcome: result.outcome, reason: result.reason, arrows: [], hintSquare: null, typing: false, planned: [], ...hush() });
+    set({ phase: "over", outcome: result.outcome, reason: result.reason, arrows: [], hintSquare: null, typing: false, planned: [], problem: null, ...hush() });
     const bot = botOf(get().bot);
     if (bot) say({ win: bot.lost, loss: bot.won, draw: bot.draw }[result.outcome]);
     else say(outcomeComment(result.outcome, result.reason), { mood: outcomeMood(result.outcome, replay(get()).isCheckmate()) });
@@ -257,7 +263,7 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
   }
 
   async function updateOpening(): Promise<void> {
-    const book = await loadBook();
+    const book = await library();
     const { startFen, moves } = get();
     const opening = openingOf(book, [startFen, ...moves.map((move) => move.fen)]);
     if (opening) set({ opening });
@@ -300,7 +306,7 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
     set({ phase: "coach", hintStep: 0, hintSquare: null, typing: !withBot && !hushed });
     const { level, style, playerColor, startFen, moves } = get();
     const bot = botOf(get().bot);
-    const book = await loadBook();
+    const book = await library();
     const options = { signal, isBook: book.has, style, gambits: book, played: [startFen, ...moves.map((move) => move.fen)] };
     const [uci] = await Promise.all([
       bot ? chooseBotMove(getEngine(), fenBefore, bot, options) : chooseOpponentMove(getEngine(), fenBefore, level, options),
@@ -354,11 +360,13 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
     const playerPoints = await weigh(signal, move.after);
     if (signal.aborted) return;
     const arrows = threat ? [threat.arrow] : ideaArrows(fenBefore, uci);
-    set({ arrows });
+    // Ученик уже попросил подсказку: её стрелку не стираем.
+    const hinted = get().hintStep > 0;
+    if (!hinted) set({ arrows });
     setLastMove({ arrows }, move.after);
     if (hello && !hushed) {
       owed = null;
-      say(templateComment(factsWith(threat, playerPoints), hello), { arrows });
+      say(templateComment(factsWith(threat, playerPoints), hello), { arrows }, { aside: hinted });
       return save();
     }
     await comment(factsWith(threat, playerPoints), [judged?.fenBefore ?? fenBefore, fenBefore, move.after], mood, signal, arrows);
@@ -404,7 +412,7 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
   async function gradeCoachMove(signal: AbortSignal, fen: string): Promise<void> {
     const state = get();
     const index = state.moves.findLastIndex((move) => move.fen === fen);
-    const { cls, loss, best, notes } = await gradeMove(state, index, { engine: getEngine(), book: await loadBook(), signal });
+    const { cls, loss, best, notes } = await gradeMove(state, index, { engine: getEngine(), book: await library(), signal });
     if (signal.aborted) return;
     setLastMove({ cls, loss, best, notes }, fen);
     save();
@@ -440,7 +448,7 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
   async function playerTurn(signal: AbortSignal, fenBefore: string, move: Move): Promise<void> {
     const { playerColor, moves } = get();
     const uci = toUci(move);
-    const [before, book] = await Promise.all([think(fenBefore), loadBook()]);
+    const [before, book] = await Promise.all([think(fenBefore), library()]);
     if (signal.aborted) return;
     const coachMove = moves.at(-2);
     const mine = moves.slice(0, -1).findLast((m) => m.by === "player");
@@ -612,6 +620,8 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
           moves: game.moves, chat: game.chat, shown: (fresh && said?.id) || null, opening: game.opening, outcome: null, reason: null,
           arrows: (fresh && said?.arrows) || game.moves.at(-1)!.arrows || [],
         });
+        // Заранее, пока есть сеть: на первом ходу её может уже не быть.
+        void library();
         carryOn();
       } catch (error) {
         set({ phase: "setup", saveProblem: `Не удалось загрузить партию. ${(error as Error).message}` });
@@ -700,23 +710,29 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
       if (get().phase === "mistake") undo();
       if (get().phase !== "player") return;
       const fen = currentFen(get());
-      const signal = turn.signal;
+      const { signal } = turn;
+      if (hinting === signal) return;
+      hinting = signal;
+      if (!withBot) set({ typing: true });
       let hints: Hint[];
       try {
         hints = buildHints(fen, await think(fen));
         // Бот не подсказывает словами: видны только фигура и стрелка.
         if (withBot) hints = hints.filter(({ square, arrow }) => square || arrow);
       } catch (error) {
-        if (!isAbort(error)) set({ problem: "Подсказка не готова: движок остановился. Нажми «Продолжить»." });
+        if (!isAbort(error)) set({ problem: "Подсказка не готова: движок остановился. Нажми «Продолжить».", typing: false });
         return;
+      } finally {
+        if (hinting === signal) hinting = null;
       }
-      if (signal.aborted || currentFen(get()) !== fen || hints.length === 0) return;
+      if (signal.aborted || currentFen(get()) !== fen) return;
+      if (hints.length === 0) return set({ typing: false });
       const step = Math.min(get().hintStep, hints.length - 1);
       const hint = hints[step];
       set({ hintStep: step + 1, hintSquare: hint.square ?? null, arrows: hint.arrow ? [hint.arrow] : [] });
       // Подсказка из трёх ступеней — одна мысль: лицо меняется только на первой.
       const recent = recentMoods();
-      if (!withBot) say(hint.text, { mood: step === 0 ? seldom("hint", recent) : recent.at(-1), arrows: hint.arrow ? [hint.arrow] : undefined }, true);
+      if (!withBot) say(hint.text, { mood: step === 0 ? seldom("hint", recent) : recent.at(-1), arrows: hint.arrow ? [hint.arrow] : undefined }, { asked: true });
       save();
     },
 
@@ -729,12 +745,17 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
       const gameId = get().id;
       const dialogue = get().chat.slice(-6).map((m) => ({ from: m.from, text: m.text.slice(0, 1500) }));
       const id = (answerId = messageId());
-      set((state) => ({ answering: true, chat: [...state.chat, { id: messageId(), from: "player", text }] }));
+      const questionId = messageId();
+      const at = get().moves.length;
+      const about = turn.signal;
+      /** Спросили — и пошли дальше: в облачке уже слова о новом ходе, а ответ ждёт в разговоре. */
+      const late = () => about.aborted && !silent();
+      set((state) => ({ answering: true, chat: [...state.chat, { id: questionId, from: "player", text }] }));
       const update = (patch: Partial<ChatMessage>) =>
         set((state) =>
           state.chat.some((m) => m.id === id)
             ? { chat: state.chat.map((m) => (m.id === id ? { ...m, ...patch } : m)) }
-            : { chat: [...state.chat, { id, from: "coach", text: "", at: state.moves.length, ...patch }], shown: id },
+            : { chat: [...state.chat, { id, from: "coach", text: "", at, answers: questionId, ...patch }], shown: late() ? state.shown : id },
         );
       let answer = "";
       try {
@@ -783,7 +804,7 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
               }
               steps.push({ reasoning: event.reasoning, content: event.content, calls });
               answer = "";
-              update({ text: "" });
+              if (!late()) update({ text: "" });
               more = true;
             }
           }
@@ -794,11 +815,12 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
         const possible = possibleMentions(fens);
         const unsure = mentions(answer).some((m) => !possible.has(m.piece + m.square));
         update({ text: answer, ...(unsure && { unsure, mood: "embarrassed" }) });
-        aloud(answer);
+        if (!late()) aloud(answer);
       } catch (error) {
         if (signal.aborted || get().id !== gameId) return;
         const message = error instanceof ApiError ? error.message : "Не получилось ответить";
-        update({ mood: "embarrassed", text: `Сейчас не могу ответить. ${message}.${error instanceof ApiError && error.code === "no_key" ? " Добавь его в разделе «Настройки»." : " Попробуй спросить ещё раз."}` });
+        const advice = { no_key: " Добавь его в разделе «Настройки».", no_money: "" }[(error as ApiError).code ?? ""] ?? " Попробуй спросить ещё раз.";
+        update({ mood: "embarrassed", text: `Сейчас не могу ответить. ${message}.${advice}` });
       } finally {
         if (get().id === gameId) {
           answerId = null;
@@ -830,6 +852,7 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
     },
 
     recover() {
+      if (get().phase === "over") return set({ problem: null });
       resetEngine();
       thinking.clear();
       carryOn();
