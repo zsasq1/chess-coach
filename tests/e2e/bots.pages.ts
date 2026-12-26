@@ -160,3 +160,68 @@ test("телефон: «Играть» на виду, прокручиваетс
     for (const target of [play(page), ...(await page.locator("label").all())]) expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
 });
+
+/** Имена под портретами: видны целиком и не налезают друг на друга. */
+async function expectNames(page: Page): Promise<void> {
+  const names = await page.getByRole("radiogroup", { name: "Кто играет" }).evaluate((list) =>
+    [...list.querySelectorAll("label")].map((label) => {
+      const text = document.createRange();
+      text.selectNodeContents(label.querySelector("input ~ span ~ span")!);
+      const { left, right, top } = text.getBoundingClientRect();
+      return { name: text.toString(), left, right, top, edges: [list.getBoundingClientRect().left, list.getBoundingClientRect().right] };
+    }));
+  expect(names).toHaveLength(BOTS.length);
+  for (const [i, { name, left, right, top, edges }] of names.entries()) {
+    expect(left, `${name}: левый край`).toBeGreaterThanOrEqual(edges[0]);
+    expect(right, `${name}: правый край`).toBeLessThanOrEqual(edges[1]);
+    const before = names[i - 1];
+    if (before?.top === top) expect(left - before.right, `${before.name} и ${name}`).toBeGreaterThanOrEqual(4);
+  }
+}
+
+for (const [width, height] of [[874, 402], [667, 375]]) {
+  test(`телефон боком ${width}×${height}: у выбранного бота и всего его ряда видны и лицо, и имя`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("./bots/");
+    await settled(page);
+    const list = page.getByRole("radiogroup", { name: "Кто играет" });
+    for (const name of ["Соня", "Рустам", "Атом", "Гоша"]) {
+      await page.evaluate((id) => localStorage.setItem("last-bot", id), BOTS.find((each) => each.name === name)!.id);
+      await page.reload();
+      await expect(bot(page, name)).toBeChecked();
+      await settled(page);
+      const [box, row] = await list.evaluate((node) => {
+        const cards = [...node.querySelector("section:has(:checked)")!.querySelectorAll("label")].map((card) => card.getBoundingClientRect());
+        const { top, bottom } = node.getBoundingClientRect();
+        return [[top, bottom], [Math.min(...cards.map((card) => card.top)), Math.max(...cards.map((card) => card.bottom))]];
+      });
+      expect(row[0], `${name}: лица`).toBeGreaterThanOrEqual(box[0] - 1);
+      expect(row[1], `${name}: имена`).toBeLessThanOrEqual(box[1] + 1);
+    }
+    await expectNames(page);
+    for (const { name } of BOTS) {
+      await bot(page, name).click();
+      const [title, box] = await chosen(page).getByText(name, { exact: true }).evaluate((node) => [node.scrollWidth, node.clientWidth]);
+      expect(title, `${name}: имя целиком`).toBeLessThanOrEqual(box);
+      const [text, button] = [await chosen(page).getByText(BOTS.find((each) => each.name === name)!.hello).boundingBox(), await play(page).boundingBox()];
+      expect(text!.y + text!.height, `${name}: реплика над кнопками`).toBeLessThan(button!.y - 48);
+    }
+    await expect(play(page)).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => [document.documentElement.scrollHeight - innerHeight, document.documentElement.scrollWidth - innerWidth])).toEqual([0, 0]);
+  });
+}
+
+test("самый узкий телефон: имена не слипаются и не обрезаны, список на месте", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("./bots/");
+  await settled(page);
+  await expectNames(page);
+  const list = page.getByRole("radiogroup", { name: "Кто играет" });
+  const { y } = (await list.boundingBox())!;
+  for (const { name } of BOTS) {
+    await bot(page, name).click();
+    const [title, box] = await chosen(page).getByText(name, { exact: true }).evaluate((node) => [node.scrollWidth, node.clientWidth]);
+    expect(title, `${name}: имя целиком`).toBeLessThanOrEqual(box);
+    expect((await list.boundingBox())!.y, `${name}: список на месте`).toBe(y);
+  }
+});
