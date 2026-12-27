@@ -8,6 +8,12 @@ export type SearchOptions = {
   depth?: number;
   /** Ограничение по времени в миллисекундах. */
   movetime?: number;
+  /** Ограничение по числу позиций. Вместе с fresh ответ одинаков на любом устройстве: по времени быстрый телефон успел бы больше. */
+  nodes?: number;
+  /** Забыть прошлые поиски: они тоже влияют на ответ. */
+  fresh?: boolean;
+  /** Неспешная работа: ждёт, пока нет другой, а начатая уступает место и потом делается заново. */
+  background?: boolean;
   /** Ограничить силу игры (1320…3190). */
   elo?: number;
   signal?: AbortSignal;
@@ -24,6 +30,8 @@ type Job = {
   fen: string;
   options: SearchOptions;
   lines: Map<number, EngineLine>;
+  /** Уступил место на полпути. */
+  yielded?: boolean;
   resolve: (analysis: Analysis) => void;
   reject: (error: Error) => void;
 };
@@ -73,9 +81,19 @@ export class UciEngine {
       if (options.signal?.aborted) return reject(new AbortedError("Анализ отменён"));
       const job: Job = { fen, options, lines: new Map(), resolve, reject };
       options.signal?.addEventListener("abort", () => this.abort(job), { once: true });
-      this.queue.push(job);
+      this.enqueue(job);
+      if (!options.background && this.current?.options.background && !this.current.yielded) {
+        this.current.yielded = true;
+        this.transport.send("stop");
+      }
       this.next();
     });
+  }
+
+  /** Обычная работа встаёт впереди неспешной, уступившая — первой среди неспешных. */
+  private enqueue(job: Job): void {
+    const later = job.options.background && !job.yielded ? -1 : this.queue.findIndex(({ options }) => options.background);
+    this.queue.splice(later === -1 ? this.queue.length : later, 0, job);
   }
 
   close(): void {
@@ -91,6 +109,7 @@ export class UciEngine {
 
   private abort(job: Job): void {
     if (this.current === job) {
+      job.yielded = false;
       this.transport.send("stop");
     } else {
       const index = this.queue.indexOf(job);
@@ -105,12 +124,13 @@ export class UciEngine {
     const job = this.queue.shift();
     if (!job) return this.rest();
     this.current = job;
-    const { multiPv = 1, depth, movetime, elo } = job.options;
+    const { multiPv = 1, depth, movetime, nodes, elo, fresh } = job.options;
+    if (fresh) this.transport.send("ucinewgame");
     this.setOption("MultiPV", String(multiPv));
     this.setOption("UCI_LimitStrength", elo ? "true" : "false");
     if (elo) this.setOption("UCI_Elo", String(elo));
     this.transport.send(`position fen ${job.fen}`);
-    const limits = [depth && `depth ${depth}`, movetime && `movetime ${movetime}`].filter(Boolean).join(" ");
+    const limits = [depth && `depth ${depth}`, movetime && `movetime ${movetime}`, nodes && `nodes ${nodes}`].filter(Boolean).join(" ");
     this.transport.send(`go ${limits || "depth 12"}`);
     this.silence = 0;
     this.watch ??= setInterval(() => this.tick(), 1000);
@@ -134,11 +154,17 @@ export class UciEngine {
     if (line.startsWith("bestmove")) {
       const best = line.split(/\s+/)[1];
       this.current = null;
-      job.resolve({
-        fen: job.fen,
-        best: best && best !== "(none)" ? best : null,
-        lines: [...job.lines.entries()].sort(([a], [b]) => a - b).map(([, value]) => value),
-      });
+      if (job.yielded) {
+        this.enqueue(job);
+        job.yielded = false;
+        job.lines.clear();
+      } else {
+        job.resolve({
+          fen: job.fen,
+          best: best && best !== "(none)" ? best : null,
+          lines: [...job.lines.entries()].sort(([a], [b]) => a - b).map(([, value]) => value),
+        });
+      }
       this.next();
       return;
     }

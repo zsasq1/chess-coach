@@ -3,7 +3,7 @@ import type { ReviewSummary } from "../coach/schema";
 import type { Progress } from "../game/levels";
 import type { SkillProgress } from "../game/skills";
 import type { Style } from "../game/styles";
-import type { ChatMessage, MoveRecord } from "../game/types";
+import type { ChatMessage, MoveRecord, Rival } from "../game/types";
 
 const now = (name: string) => timestamp(name, { withTimezone: true }).notNull().defaultNow();
 
@@ -15,6 +15,7 @@ export const games = pgTable("games", {
   level: integer("level").notNull(),
   style: text("style").$type<Style>().notNull().default("normal"),
   bot: text("bot"),
+  friend: jsonb("friend").$type<Rival>(),
   startFen: text("start_fen").notNull(),
   moves: jsonb("moves").$type<MoveRecord[]>().notNull().default([]),
   chat: jsonb("chat").$type<ChatMessage[]>().notNull().default([]),

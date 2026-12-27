@@ -6,6 +6,7 @@ import { useSettings } from "@/lib/game/settings";
 import type { Settings } from "@/lib/game/types";
 import { buzz, canVibrate } from "@/lib/haptics";
 import { speak } from "@/lib/voice";
+import { Fold } from "./Fold";
 import { Icon } from "./icons";
 import { Sheet } from "./Sheet";
 
@@ -32,7 +33,7 @@ const GAME: Row[] = [
   { field: "autoQueen", label: "Превращаться в ферзя", hint: "Пешка на последнем поле сразу станет ферзём, без вопроса. Если в задаче нужна другая фигура, вопрос останется." },
   { field: "legalMoves", label: "Показывать допустимые ходы" },
   { field: "lastMove", label: "Подсветка последнего хода" },
-  { field: "fastAnimation", label: "Ускоренная анимация", hint: "Фигуры двигаются вдвое быстрее, и соперник отвечает раньше." },
+  { field: "fastAnimation", label: "Ускоренная анимация", hint: "Фигуры двигаются вдвое быстрее, а компьютер отвечает раньше." },
   { field: "haptics", label: "Виброотклик", hint: "Телефон коротко вздрагивает при каждом ходе, а при взятии и шахе чуть сильнее." },
 ];
 const COACH: Row[] = [
@@ -45,16 +46,18 @@ const COACH: Row[] = [
   { field: "badges", coach: true, label: "Значки ходов", hint: "Значок на поле говорит, каким был ход: лучший, хороший, неточность, ошибка или зевок." },
 ];
 
-/** Настройки партии в окне. bot — партия с ботом: строк о тренере нет. */
-export function SettingsSheet({ open, onClose, opener, bot }: { open: boolean; onClose: () => void; opener: string; bot?: boolean }) {
+/** Настройки партии в окне. bot — партия с ботом: строк о тренере нет. friend — партия с другом: ни подсказок, ни ухода в раздел «Настройки», часы ведь идут. */
+export function SettingsSheet({ open, onClose, opener, bot, friend }: { open: boolean; onClose: () => void; opener: string; bot?: boolean; friend?: boolean }) {
   const error = useSettings((state) => state.error);
   return (
     <Sheet open={open} onClose={onClose} title="Настройки партии" id="game-settings" opener={opener}>
       {error && <p role="alert" className="bg-alarm/20 px-4 py-3 text-[0.9375rem]">{error}</p>}
-      <SettingsList cascade bot={bot} />
-      <Link href="/settings" className="flex min-h-14 items-center justify-between border-t-8 border-panel px-4 font-semibold hover:bg-raised/40">
-        Все настройки <Icon name="next" className="text-muted" />
-      </Link>
+      <SettingsList cascade bot={bot} friend={friend} />
+      {!friend && (
+        <Link href="/settings" className="flex min-h-14 items-center justify-between border-t-8 border-panel px-4 font-semibold hover:bg-raised/40">
+          Все настройки <Icon name="next" className="text-muted" />
+        </Link>
+      )}
     </Sheet>
   );
 }
@@ -77,14 +80,14 @@ export function SettingsButton({ id, className = "", onClick }: { id: string; cl
 }
 
 /** Строки с переключателями: одни и те же в окне и в разделе «Настройки». */
-export function SettingsList({ cascade = false, bot = false }: { cascade?: boolean; bot?: boolean }) {
-  const rows = (all: Row[]) => all.filter(({ coach }) => !bot || !coach).map((row) => <Switch key={row.field} {...row} />);
+export function SettingsList({ cascade = false, bot = false, friend = false }: { cascade?: boolean; bot?: boolean; friend?: boolean }) {
+  const rows = (all: Row[]) => all.filter(({ coach }) => !(bot || friend) || !coach).map((row) => <Switch key={row.field} {...row} />);
   return (
     <div className={cascade ? "cascade" : ""}>
       <Premove />
       {rows(GAME)}
-      <div className="h-2 bg-panel" />
-      {rows(COACH)}
+      {!friend && <div className="h-2 bg-panel" />}
+      {!friend && rows(COACH)}
     </div>
   );
 }
@@ -137,7 +140,7 @@ function Premove() {
         hint={PREMOVE_HINT}
         first
       >
-        <span aria-hidden="true" className="flex items-center gap-1 text-muted">
+        <span aria-hidden="true" className="flex items-center gap-1 text-muted tiny:text-sm">
           {chosen}
           <Icon name="next" className={`transition-[rotate] duration-250 ease-soft ${open ? "rotate-90" : ""}`} />
         </span>
@@ -175,7 +178,7 @@ function Line({ label, name, hint, note, first = false, children }: {
     <div className={first ? "" : "border-t border-line/45"}>
       <div className="relative flex min-h-15 items-center gap-3 px-4 py-2.5">
         <div className="min-w-0 flex-1">
-          <div className="flex items-center text-[1.0625rem] leading-snug font-semibold">
+          <div className="flex items-center text-[1.0625rem] leading-snug font-semibold tiny:text-base">
             {label}
             {hint && (
               <button
@@ -195,15 +198,6 @@ function Line({ label, name, hint, note, first = false, children }: {
         {children}
       </div>
       {hint && <Fold id={id} open={open}><p className="px-4 pb-3.5 text-[0.9375rem] leading-snug text-muted">{hint}</p></Fold>}
-    </div>
-  );
-}
-
-/** Раскрывается по высоте. Закрытое содержимое недоступно и для клавиатуры. */
-function Fold({ id, open, children }: { id: string; open: boolean; children: ReactNode }) {
-  return (
-    <div id={id} inert={!open} className="fold" data-open={open || undefined}>
-      <div>{children}</div>
     </div>
   );
 }

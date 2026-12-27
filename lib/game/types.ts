@@ -2,6 +2,7 @@ import type { MoveClass } from "../engine/classify";
 import type { Mood } from "../coach/emotions";
 import type { SquareArrow } from "../coach/facts";
 import type { ReviewSummary } from "../coach/schema";
+import type { TimeControl } from "../friends/protocol";
 import type { Style } from "./styles";
 
 /** Как ученик сходил сначала, до «Отменить». */
@@ -50,6 +51,15 @@ export type ChatMessage = {
   unsure?: boolean;
 };
 
+/** Друг, с которым сыграна партия. */
+export type Rival = {
+  id: string;
+  name: string;
+  /** Рейтинг самого игрока перед партией: от него отсчитывается рейтинг, на который сыграл друг. */
+  myRating?: number;
+  time?: TimeControl;
+};
+
 export type SavedGame = {
   id: string;
   playerColor: "w" | "b";
@@ -58,6 +68,8 @@ export type SavedGame = {
   style?: Style;
   /** Партия с ботом: кто играл вместо тренера. */
   bot?: string | null;
+  /** Партия с другом: кто играл вместо тренера. level тогда — рейтинг друга. */
+  friend?: Rival | null;
   startFen: string;
   moves: MoveRecord[];
   chat: ChatMessage[];

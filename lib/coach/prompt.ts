@@ -15,10 +15,12 @@ ${role}
 
 Главное правило: опирайся только на переданные факты. Они проверены. Не придумывай ходы, угрозы, варианты и положение фигур. Если факта нет, не говори об этом.`;
 const CHARACTER = character("Ты сам играешь партию против ученика и одновременно учишь его. «Я» — это ты, тренер и соперник. «Ты» — ученик.");
-/** Партию с ботом тренер видел со стороны. */
-const WATCHER = character(
-  "Ученик играл партию против бота, а ты помогаешь её разобрать. «Ты» — ученик. Бота называй только «соперник». Его ходы, фигуры, ошибки и победа не твои: не говори о них «я», «мой», «у меня».",
+/** Партию с ботом или другом тренер видел со стороны. */
+const watcher = (played: string, rival: string) => character(
+  `Ученик играл партию ${played}, а ты помогаешь её разобрать. «Ты» — ученик. ${rival} называй только «соперник». Его ходы, фигуры, ошибки и победа не твои: не говори о них «я», «мой», «у меня».`,
 );
+const WATCHER = watcher("против бота", "Бота");
+const FRIEND_WATCHER = watcher("с другом", "Друга");
 
 export const MOVE_SYSTEM = `${CHARACTER}
 
@@ -114,7 +116,7 @@ export const ANALYSE_TOOL = {
   },
 };
 
-export const reviewSystem = (bot = false): string => `${bot ? WATCHER : CHARACTER}
+export const reviewSystem = (bot = false, friend = false): string => `${friend ? FRIEND_WATCHER : bot ? WATCHER : CHARACTER}
 
 Партия закончилась, подведи итог. Ответь JSON-объектом с тремя полями:
 {"good": "что получилось хорошо", "mistake": "главная ошибка партии и как её избежать", "practice": "одна вещь, которую стоит потренировать, и как"}
@@ -122,9 +124,9 @@ export const reviewSystem = (bot = false): string => `${bot ? WATCHER : CHARACTE
 
 export function reviewPrompt(input: ReviewRequest): string {
   return compact({
-    итог: { win: "ученик победил", loss: input.bot ? "победил бот" : "победил тренер", draw: "ничья" }[input.outcome],
+    итог: { win: "ученик победил", loss: input.friend ? "победил соперник" : input.bot ? "победил бот" : "победил тренер", draw: "ничья" }[input.outcome],
     // Нет поля — играл сам тренер.
-    соперник: input.bot && "бот",
+    соперник: input.friend ? "друг ученика" : input.bot && "бот",
     причина: input.reason,
     ученик_играл: input.playerColor === "w" ? "белыми" : "чёрными",
     дебют: input.opening,

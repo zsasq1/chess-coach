@@ -14,10 +14,18 @@ const id = z.string().regex(/^[A-Za-z0-9-]{8,40}$/);
 const arrow = z.object({ from: z.string().max(2), to: z.string().max(2), kind: z.enum(["threat", "idea", "hint"]) });
 const gameSchema = z.object({
   playerColor: z.enum(["w", "b"]),
-  level: z.number().int().min(100).max(3000),
+  level: z.number().int().min(0).max(4000),
   /** Вкладка со старой версией сайта о характере не знает: сохранённый остаётся прежним. */
   style: z.enum(STYLES).optional(),
   bot: z.string().regex(/^[a-z]{2,20}$/).nullish(),
+  friend: z
+    .object({
+      id: z.string().min(1).max(64),
+      name: z.string().min(1).max(40),
+      myRating: z.number().int().min(0).max(4000).optional(),
+      time: z.object({ base: z.number(), inc: z.number() }).optional(),
+    })
+    .nullish(),
   startFen: z.string().max(100),
   moves: z
     .array(
@@ -61,6 +69,8 @@ const gameSchema = z.object({
   accuracy: z.number().nullable(),
   /** Не передан — сохранённый итог остаётся прежним. */
   summary: reviewSummary.optional(),
+  /** Когда закончилась партия с другом: сюда она попадает позже, иногда через несколько дней. */
+  updatedAt: z.iso.datetime().optional(),
 });
 
 export const GET = route<Context>(async (_request, { params }) => {
@@ -72,9 +82,9 @@ export const GET = route<Context>(async (_request, { params }) => {
 
 export const PUT = route<Context>(async (request, { params }) => {
   const gameId = id.parse((await params).id);
-  const data = await readJson(request, gameSchema);
+  const { updatedAt: played, ...data } = await readJson(request, gameSchema);
   const db = await getDb();
-  const updatedAt = new Date();
+  const updatedAt = data.friend && played ? new Date(played) : new Date();
   await db
     .insert(games)
     .values({ id: gameId, ...data, updatedAt })

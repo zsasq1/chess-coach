@@ -6,9 +6,13 @@ import { loadBook } from "@/lib/chess/openings";
 import { api } from "@/lib/client";
 import type { ReviewSummary } from "@/lib/coach/schema";
 import { getEngine, resetEngine } from "@/lib/engine/browser";
+import { arrive } from "@/lib/friends/archive";
+import { gradeForReport } from "@/lib/friends/grading";
+import { useTable } from "@/lib/friends/table";
 import { gradeGame, ungraded } from "@/lib/game/grade";
 import { buildReport } from "@/lib/game/report";
 import { ownSummary, reviewInput } from "@/lib/game/review";
+import { saveGame } from "@/lib/game/save";
 import type { SkillProgress } from "@/lib/game/skills";
 import { useBotGame, useGame } from "@/lib/game/store";
 import type { SavedGame } from "@/lib/game/types";
@@ -26,9 +30,19 @@ import { Walk } from "./Walk";
 
 const TITLE = "Отчёт о партии";
 
+/** Партия с другом кончилась только что и ещё сохраняется: ждём её, а не говорим, что такой партии нет. */
+async function loadGame(path: string, init: RequestInit): Promise<SavedGame> {
+  try {
+    return await api<SavedGame>(path, init);
+  } catch (error) {
+    if (init.signal?.aborted || !(await arrive(path.split("/").at(-1)!))) throw error;
+    return api<SavedGame>(path, init);
+  }
+}
+
 export function ReviewScreen() {
   const id = useSearchParams().get("id") ?? "";
-  const { data: game, error, reload } = useData<SavedGame>(`/api/games/${id || "not-found"}`);
+  const { data: game, error, reload } = useData(`/api/games/${id || "not-found"}`, loadGame);
   useEffect(() => void preloadBoard(), []);
   if (error) return <Blank><Problem text={error} onRetry={reload} /></Blank>;
   if (!game) return <Blank><Loading /></Blank>;
@@ -44,16 +58,6 @@ const Blank = ({ children }: { children: ReactNode }) => (
   </>
 );
 
-function save({ id, updatedAt, summary, ...game }: SavedGame): Promise<unknown> {
-  // Только поля партии: сервер возвращает и служебные, а лишние он не примет.
-  void updatedAt;
-  const { playerColor, level, style, bot, startFen, moves, chat, outcome, reason, opening, accuracy } = game;
-  return api(`/api/games/${id}`, {
-    method: "PUT",
-    json: { playerColor, level, style, bot, startFen, moves, chat, outcome, reason, opening, accuracy, ...(summary && { summary }) },
-  });
-}
-
 /** Сначала все ходы получают оценку, потом открывается отчёт. */
 function Graded({ game: saved }: { game: SavedGame }) {
   const [game, setGame] = useState(saved);
@@ -65,6 +69,13 @@ function Graded({ game: saved }: { game: SavedGame }) {
     if (done || failed) return;
     const stop = new AbortController();
     (async () => {
+      if (game.friend) {
+        // Большую часть ходов фон оценил ещё во время партии. Сохраняет он тоже сам.
+        const graded = await gradeForReport(game, { signal: stop.signal, onProgress: setShare });
+        if (stop.signal.aborted) return;
+        setGame(graded);
+        return setDone(true);
+      }
       const moves = await gradeGame(game, { engine: getEngine(), book: await loadBook(), signal: stop.signal, onProgress: setShare });
       if (stop.signal.aborted) return;
       // Точность в списке партий должна совпадать с отчётом.
@@ -72,7 +83,7 @@ function Graded({ game: saved }: { game: SavedGame }) {
       setGame(graded);
       setDone(true);
       // Не сохранилось — отчёт всё равно открыт, в следующий раз ходы посчитаются заново.
-      await save(graded).catch((error: Error) => console.error(error));
+      await saveGame(graded).catch((error: Error) => console.error(error));
     })().catch((error: unknown) => {
       if (stop.signal.aborted) return;
       console.error(error);
@@ -137,7 +148,7 @@ function Review({ game }: { game: SavedGame }) {
         if (!active) return;
         setWritten(summary);
         setAdvice(summary ?? ownSummary(game));
-        if (summary) await save({ ...game, summary });
+        if (summary) await saveGame({ ...game, summary });
       })
       .catch(() => active && setAdvice((current) => current ?? ownSummary(game)));
     return () => {
@@ -175,10 +186,15 @@ function Review({ game }: { game: SavedGame }) {
   );
   const startNew = useCallback(() => {
     // Законченная партия ещё в памяти: без этого вместо новой открылась бы она.
+    if (game.friend) {
+      const table = useTable.getState();
+      if (table.game?.over) table.leave();
+      return router.push("/friends");
+    }
     const { phase, leave } = (game.bot ? useBotGame : useGame).getState();
     if (phase === "over") leave();
     router.push(game.bot ? "/bots" : "/");
-  }, [router, game.bot]);
+  }, [router, game.bot, game.friend]);
   const showSkills = useCallback((focus: string | null) => setSkills({ open: true, focus }), []);
 
   return (

@@ -25,8 +25,16 @@ function open(): Promise<IDBDatabase> {
   return opening;
 }
 
-const table = async (name: Table, mode: IDBTransactionMode): Promise<IDBObjectStore> =>
-  (await open()).transaction(name, mode).objectStore(name);
+async function table(name: Table, mode: IDBTransactionMode): Promise<IDBObjectStore> {
+  const base = await open();
+  try {
+    return base.transaction(name, mode).objectStore(name);
+  } catch {
+    // Телефон закрывает базу, пока сайт в фоне. Без нового открытия до перезагрузки ничего бы не сохранялось.
+    opening = null;
+    return (await open()).transaction(name, mode).objectStore(name);
+  }
+}
 
 export const read = async <T>(name: Table, key: IDBValidKey): Promise<T | undefined> => done((await table(name, "readonly")).get(key));
 export const readAll = async <T>(name: Table): Promise<T[]> => done((await table(name, "readonly")).getAll());

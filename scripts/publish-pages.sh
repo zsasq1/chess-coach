@@ -2,7 +2,8 @@
 # Публикует готовую папку .next-pages в ветку gh-pages. Рабочие файлы и основная ветка не меняются.
 set -eu
 cd "$(dirname "$0")/.."
-npm run build:pages
+# Сервер игр с друзьями. Он нужен только опубликованному сайту: тестовые сборки к нему не ходят.
+FRIENDS_URL="${FRIENDS_URL:-wss://chess-friends.zsasqzsasq.workers.dev/}" npm run build:pages
 index="$(mktemp -u)"
 GIT_INDEX_FILE="$index" git --work-tree=.next-pages add -Af .
 tree="$(GIT_INDEX_FILE="$index" git write-tree)"

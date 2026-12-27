@@ -9,7 +9,7 @@ import { CLASS_LABEL, type MoveClass } from "@/lib/engine/classify";
 import type { Analysis } from "@/lib/engine/uci";
 import { THINK } from "@/lib/game/judge";
 import { bestLine, showLine, signedScore, stepOf, type Line, type Report } from "@/lib/game/report";
-import { fenBefore } from "@/lib/game/review";
+import { coachWatched, fenBefore } from "@/lib/game/review";
 import { useSettings } from "@/lib/game/settings";
 import type { SavedGame } from "@/lib/game/types";
 import type { BoardProps } from "../Board";
@@ -164,7 +164,7 @@ export function Walk({
       const verdict = repeat
         ? { good: false, cls: record.cls!, white: record.white, score: step.score, title: "Так и было в партии", text: "Поищи другой ход." }
         : await judgeRetry({
-            engine: getEngine(), fen: fenBefore(game, index), move, before: await current.before, best: step.best, was: step.score, bot: Boolean(game.bot), signal,
+            engine: getEngine(), fen: fenBefore(game, index), move, before: await current.before, best: step.best, was: step.score, bot: coachWatched(game), signal,
           });
       if (signal.aborted) return;
       const { good, cls, title, text, score } = verdict;

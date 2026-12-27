@@ -90,7 +90,7 @@ export async function writeReview(ai: Ai, input: ReviewRequest, signal?: AbortSi
       {
         model: ai.model,
         messages: [
-          { role: "system", content: reviewSystem(input.bot) },
+          { role: "system", content: reviewSystem(input.bot, input.friend) },
           { role: "user", content: reviewPrompt(input) },
         ],
         response_format: { type: "json_object" },

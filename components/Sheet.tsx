@@ -4,7 +4,7 @@ import { Overlay } from "./Overlay";
 
 /** Окно с крестиком и заголовком: на телефоне выезжает снизу почти во весь экран, на компьютере стоит посередине. */
 export function Sheet({
-  open, onClose, title, id, opener, children,
+  open, onClose, title, id, opener, footer, children,
 }: {
   open: boolean;
   onClose: () => void;
@@ -12,6 +12,8 @@ export function Sheet({
   id: string;
   /** id кнопки, на которую вернётся фокус. */
   opener: string;
+  /** Кнопки внизу окна: видны всегда, сколько бы ни прокрутили. */
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -23,7 +25,8 @@ export function Sheet({
           </button>
           <h2 className="truncate text-center text-lg font-bold">{title}</h2>
         </header>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[var(--safe-bottom)]">{children}</div>
+        <div className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${footer ? "" : "pb-[var(--safe-bottom)]"}`}>{children}</div>
+        {footer && <footer className="shrink-0 border-t border-line/60 px-4 pt-3 pb-[max(0.75rem,var(--safe-bottom))] wide:pb-4">{footer}</footer>}
       </div>
     </Overlay>
   );

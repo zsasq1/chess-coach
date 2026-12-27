@@ -23,12 +23,13 @@ const SHAPES = {
   },
 };
 
-/** Съеденные фигуры под доской: слева то, что взял ученик, справа то, что взял тренер. */
-export function Captured({ fens, player, from, className = "" }: {
+/** Съеденные фигуры под доской: слева то, что взял ученик, справа то, что взял тренер. only — одна из сторон, для строки игрока. */
+export function Captured({ fens, player, from, only, className = "" }: {
   fens: string[];
   player: Color;
   /** У кого взято, в родительном падеже. */
   from: string;
+  only?: "won" | "lost";
   className?: string;
 }) {
   const { lost, ahead } = useMemo(() => capturedPieces(fens), [fens]);
@@ -61,5 +62,5 @@ export function Captured({ fens, player, from, className = "" }: {
       </p>
     );
   };
-  return <div className={`h-5.5 justify-between gap-2 ${className}`}>{side(other(player))}{side(player)}</div>;
+  return <div className={`h-5.5 justify-between gap-2 ${className}`}>{only !== "lost" && side(other(player))}{only !== "won" && side(player)}</div>;
 }

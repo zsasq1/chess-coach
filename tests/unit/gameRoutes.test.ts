@@ -44,6 +44,21 @@ it("сервер: партии с тренером и с ботом хранят
   await put("gosha-won", "gosha", "draw");
   expect(await get("score=1&bot=gosha")).toEqual({ player: 0.5, coach: 0.5 });
 
+  // Партия с другом приходит законченной и со своим временем. Ни продолжению, ни счёту она не мешает.
+  const friend = { id: "tag-0002", name: "KnightRun", myRating: 850, time: { base: 600, inc: 5 } };
+  const report = { good: "Хорошо.", mistake: "Ошибка.", practice: "Совет." };
+  const game = { playerColor: "b", level: 1010, friend, startFen: "start", moves: [move], chat: [], outcome: "win", reason: "Мат.", opening: null, accuracy: 80, updatedAt: "2026-12-20T18:30:00.000Z" };
+  const save = (body: object) => PUT(new Request("http://local", { method: "PUT", body: JSON.stringify(body) }), { params: Promise.resolve({ id: "friend-won" }) });
+  expect((await save(game)).status).toBe(200);
+  expect((await save({ ...game, summary: report })).status).toBe(200);
+  expect((await save({ ...game, accuracy: 81, updatedAt: "2026-12-25T10:00:00.000Z" })).status).toBe(200);
+  expect((await save({ ...game, friend: { name: "Без id" } })).status).toBe(400);
+  const { GET: read } = await import("@/app/api/games/[id]/route");
+  expect(await (await read(new Request("http://local"), { params: Promise.resolve({ id: "friend-won" }) })).json()).toMatchObject({ friend, summary: report, accuracy: 81, updatedAt: game.updatedAt });
+  expect((await get("")).find(({ id }: { id: string }) => id === "friend-won")).toMatchObject({ friend, bot: null, level: 1010, updatedAt: game.updatedAt });
+  expect(await get("score=1")).toEqual({ player: 0, coach: 1 });
+  expect(await get("active=1")).toMatchObject({ id: "coach-now", friend: null });
+
   expect((await DELETE(new Request("http://local", { method: "DELETE" }), { params: Promise.resolve({ id: "gosha-now" }) })).status).toBe(200);
   expect(await get("active=bot")).toBeNull();
 });

@@ -49,6 +49,9 @@ next-env.d.ts
 # локальная база
 /.data/
 
+# сервер игр с друзьями: временная сборка wrangler
+.wrangler/
+
 # тесты
 /test-results/
 /playwright-report/

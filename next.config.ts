@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const shared: NextConfig = {
+  // Сервер игр с друзьями (папка server/). Адрес не секрет: его видит каждый, кто открыл сайт.
+  env: { NEXT_PUBLIC_FRIENDS_URL: process.env.FRIENDS_URL ?? "" },
   // Тесты и сборка для GitHub лежат отдельно и не мешают обычному запуску.
   distDir: process.env.NEXT_DIST_DIR || ".next",
   outputFileTracingRoot: import.meta.dirname,
@@ -54,7 +56,7 @@ const withoutServer: NextConfig = {
   pageExtensions: ["tsx"],
   // Разделы одинаковы для всех и меняются только с новой версией. Обычные пять минут короче одной партии: после неё меню снова ждало бы загрузку.
   experimental: { staleTimes: { static: 3600 } },
-  env: { NEXT_PUBLIC_STATIC: "1", NEXT_PUBLIC_BASE_PATH: pagesPath ?? "" },
+  env: { ...shared.env, NEXT_PUBLIC_STATIC: "1", NEXT_PUBLIC_BASE_PATH: pagesPath ?? "" },
 };
 
 export default pagesPath ? withoutServer : withServer;

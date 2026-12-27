@@ -4,16 +4,18 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type CSSProperties } from "react";
 import { create } from "zustand";
+import { useFriendsMark } from "@/lib/friends/account";
 import { asset } from "@/lib/site";
 import { keepImages } from "./keepImages";
 import { Overlay } from "./Overlay";
 import { BOARD_IMAGE, PieceImage } from "./PieceImage";
 import { preloadPieces } from "./preloadBoard";
 
-/** У каждого раздела своя фигура, у ботов — голова робота. */
+/** У каждого раздела своя фигура, у ботов — голова робота, у друзей — две пешки. */
 const SECTIONS = [
   { href: "/", label: "Играть", piece: "K" },
-  { href: "/bots", label: "Боты", piece: null },
+  { href: "/bots", label: "Боты", piece: "robot" },
+  { href: "/friends", label: "Друзья", piece: "pair" },
   { href: "/puzzles", label: "Задачи", piece: "N" },
   { href: "/lessons", label: "Уроки", piece: "B" },
   { href: "/openings", label: "Дебюты", piece: "P" },
@@ -50,24 +52,27 @@ export const sectionOf = (path: string) =>
 /** Кнопка «три чёрточки» слева вверху. Открывает разделы сайта. */
 export function MenuButton() {
   const open = useMenu((state) => state.open);
+  const waiting = useFriendsMark((state) => state.waiting);
   return (
     <button
       type="button"
       id="menu-button"
-      aria-label="Разделы"
+      aria-label={waiting ? `Разделы. ${WAITING}: ${waiting}` : "Разделы"}
       aria-haspopup="dialog"
       aria-expanded={open}
-      className="grid size-11 shrink-0 place-items-center rounded-lg wide:hidden"
+      className="relative grid size-11 shrink-0 place-items-center rounded-lg wide:hidden"
       onClick={() => {
         useMenu.setState({ open: true, target: null });
         warm();
       }}
     >
       <Bars />
+      {waiting > 0 && <span className="badge-pop absolute top-2 right-1.5 size-2.5 rounded-full bg-go ring-2 ring-ground" aria-hidden="true" />}
     </button>
   );
 }
 
+const WAITING = "Друзья ждут ответа";
 const Bars = () => <span className="bars" aria-hidden="true"><i /><i /><i /></span>;
 
 /** Меню раскрывается из левого верхнего угла поверх любой страницы телефона. */
@@ -108,7 +113,7 @@ export function Menu() {
         <Sections
           current={current}
           onPick={(href) => (clean(path) === href ? close() : useMenu.setState({ target: href }))}
-          className="min-h-0 overscroll-contain px-4 [@media(height<28rem)]:overflow-y-auto [--row:clamp(3.25rem,(100dvh-15rem)/7,5rem)]"
+          className="min-h-0 overscroll-contain px-4 [@media(height<30rem)]:overflow-y-auto [--row:clamp(3.25rem,round(down,(100dvh-15rem)/8,1px),5rem)]"
         />
       </div>
     </Overlay>
@@ -118,6 +123,7 @@ export function Menu() {
 /** Разделы стоят на крайней вертикали доски. Белая фигура — где ты сейчас. */
 export function Sections({ current, onPick, className = "", cascade = false }: { current?: string; onPick?: (href: string) => void; className?: string; cascade?: boolean }) {
   useEffect(() => keepImages([robot(true), robot(false)]), []);
+  const waiting = useFriendsMark((state) => state.waiting);
   return (
     <nav aria-label="Разделы" className={className} onPointerEnter={warm}>
       <ul className={cascade ? "cascade" : ""}>
@@ -135,13 +141,20 @@ export function Sections({ current, onPick, className = "", cascade = false }: {
                   className="relative size-[var(--row)] shrink-0 bg-[length:800%_800%] group-aria-[current]:shadow-[inset_0_0_0_0.1875rem_var(--color-go)]"
                   style={{ backgroundImage: BOARD_IMAGE, backgroundPosition: `0 ${(i * 100) / 7}%` }}
                 >
-                  {piece ? (
-                    <PieceImage piece={(here ? "w" : "b") + piece} />
-                  ) : (
+                  {piece === "robot" ? (
                     <span aria-hidden="true" className="block size-full bg-contain" style={{ backgroundImage: `url(${asset(robot(here))})` }} />
+                  ) : piece === "pair" ? (
+                    <Pair color={here ? "w" : "b"} />
+                  ) : (
+                    <PieceImage piece={(here ? "w" : "b") + piece} />
                   )}
                 </span>
                 {label}
+                {href === "/friends" && waiting > 0 && (
+                  <span className="badge-pop -ml-1 grid h-7 min-w-7 place-items-center rounded-full bg-go px-2 text-base leading-none font-bold text-go-ink tabular-nums wide:-ml-0.5 wide:h-6 wide:min-w-6 wide:text-sm">
+                    <span className="sr-only">{WAITING}: </span>{waiting}
+                  </span>
+                )}
               </Link>
             </li>
           );
@@ -150,3 +163,11 @@ export function Sections({ current, onPick, className = "", cascade = false }: {
     </nav>
   );
 }
+
+/** Две пешки рядом: сложены из тех же картинок, что на доске, поэтому выбранный набор фигур виден и здесь. */
+export const Pair = ({ color }: { color: "w" | "b" }) => (
+  <span aria-hidden="true" className="absolute inset-0">
+    <PieceImage piece={`${color}P`} className="absolute top-[5%] left-[-2%] size-[72%]" />
+    <PieceImage piece={`${color}P`} className="absolute right-[-3%] bottom-0 size-[80%]" />
+  </span>
+);

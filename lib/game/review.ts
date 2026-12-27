@@ -19,6 +19,9 @@ export type Moment = {
 
 type Moves = Pick<SavedGame, "moves" | "startFen">;
 
+/** Играл не сам тренер, а бот или друг. Такую партию тренер видел со стороны и о сопернике не говорит «я». */
+export const coachWatched = (game: Pick<SavedGame, "bot" | "friend">): boolean => Boolean(game.bot || game.friend);
+
 /** Полная партия с историей: нужна для троекратного повторения. */
 export function replay({ startFen, moves }: Moves): Chess {
   const chess = new Chess(startFen);
@@ -64,9 +67,11 @@ const GOOD: MoveClass[] = ["brilliant", "great", "best"];
 const ENOUGH = 5;
 
 /** В партии нет ни одной серьёзной ошибки ученика. */
-function calmWords(outcome: SavedGame["outcome"], total: number): string {
+function calmWords({ outcome, friend, playerColor, moves }: SavedGame, total: number): string {
   if (!outcome) return "Серьёзных ошибок пока нет.";
   if (total < ENOUGH) return "Партия вышла короткой, серьёзных ошибок в ней нет.";
+  const { white } = moves.at(-1)!;
+  if (outcome === "loss" && friend && (playerColor === "w" ? white : 1 - white) >= 0.45) return "Серьёзных ошибок не было: партию решили не ходы.";
   return outcome === "loss" ? "Одной решающей ошибки не было: перевес уходил понемногу." : "Серьёзных ошибок не было. Отличная работа!";
 }
 
@@ -83,7 +88,7 @@ export function ownSummary(game: SavedGame): ReviewSummary {
   const worst = [...moments].sort((a, b) => (b.move.loss ?? 0) - (a.move.loss ?? 0))[0];
   const notes = moments.flatMap((moment) => moment.notes).join(" ");
   const practice = /мат в/.test(notes)
-    ? `Проверяй шахи: свои и ${game.bot ? "соперника" : "мои"}. В уроках тебе помогут темы «Мат в 1 ход» и «Слабая последняя горизонталь».`
+    ? `Проверяй шахи: свои и ${coachWatched(game) ? "соперника" : "мои"}. В уроках тебе помогут темы «Мат в 1 ход» и «Слабая последняя горизонталь».`
     : /вилк/.test(notes)
       ? "Потренируй вилки: это поможет и ставить их, и замечать заранее."
       : /Откроется линия/.test(notes)
@@ -101,7 +106,7 @@ export function ownSummary(game: SavedGame): ReviewSummary {
       : "Партия сыграна до конца, и теперь понятно, над чем работать.",
     mistake: worst
       ? `Главный момент: ход ${worst.moveNumber}, ${worst.spoken}. ${worst.notes[0] ?? ""}`.trim()
-      : calmWords(game.outcome, total),
+      : calmWords(game, total),
     practice,
   };
 }
@@ -116,6 +121,8 @@ export function reviewInput(game: SavedGame): ReviewRequest {
     reason: game.reason ?? "",
     playerColor: game.playerColor,
     ...(game.bot && { bot: true }),
+    // Имя друга ИИ ни к чему.
+    ...(game.friend && { friend: true }),
     opening: game.opening,
     accuracy: game.accuracy,
     counts,
@@ -131,5 +138,7 @@ export function reviewInput(game: SavedGame): ReviewRequest {
 
 /** Имя соперника-бота. Партия могла остаться от бота, которого больше нет. */
 export const rivalName = (bot: string): string => botOf(bot)?.name ?? "Бот";
+/** Имя бота или друга. null — играл тренер, а его имя хранят настройки. */
+export const rivalOf = ({ bot, friend }: Pick<SavedGame, "bot" | "friend">): string | null => friend?.name ?? (bot ? rivalName(bot) : null);
 
 export const OUTCOME_LABEL = { win: "Победа", loss: "Поражение", draw: "Ничья" } as const;

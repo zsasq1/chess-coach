@@ -1,7 +1,7 @@
 import { plural } from "@/lib/chess/pieces";
 import type { SavedGame } from "@/lib/game/types";
 
-type Row = Pick<SavedGame, "id" | "outcome" | "accuracy" | "bot">;
+type Row = Pick<SavedGame, "id" | "outcome" | "accuracy" | "bot" | "friend">;
 
 /** Столько партий сервер присылает за раз: если их ровно столько, раньше были ещё. */
 const LIMIT = 60;
@@ -18,12 +18,16 @@ const count = (games: Row[], outcome: SavedGame["outcome"]) => games.filter((gam
 
 /**
  * Сводка над списком партий. games — от новых к старым.
- * Силу тренера ученик выбирает под себя, а боты бывают и вдвое слабее, и втрое сильнее: победы считаем отдельно.
+ * Силу тренера ученик выбирает под себя, а боты и друзья бывают и вдвое слабее, и втрое сильнее: победы считаем отдельно.
  * Точность общая: она говорит о ходах самого ученика.
  */
 export function GamesStats({ games }: { games: Row[] }) {
   const finished = games.filter((game) => game.outcome);
-  const withBots = finished.filter((game) => game.bot);
+  const rivals = [
+    { label: "С тренером", list: finished.filter((game) => !game.bot && !game.friend) },
+    { label: "С ботами", list: finished.filter((game) => game.bot) },
+    { label: "С друзьями", list: finished.filter((game) => game.friend) },
+  ].filter(({ list }) => list.length > 0);
   const recent = finished.flatMap(({ accuracy }) => (accuracy === null ? [] : [Math.round(accuracy)])).slice(0, 10).reverse();
   if (finished.length === 0) return null;
   const average = Math.round(recent.reduce((sum, value) => sum + value, 0) / recent.length);
@@ -33,18 +37,18 @@ export function GamesStats({ games }: { games: Row[] }) {
         <h2 className="font-bold">
           {games.length < LIMIT ? "Всего" : "Последние"} {finished.length} {plural(finished.length, "партия", "партии", "партий")}
         </h2>
-        {withBots.length > 0 && withBots.length < finished.length ? (
+        {rivals.length > 1 ? (
           <table className="w-full text-left leading-tight">
-            <thead className="text-sm text-muted">
+            <thead className="text-sm text-muted tiny:text-xs">
               <tr>
                 <td />
-                {RESULTS.map(({ outcome, forms }) => <th key={outcome} scope="col" className="font-normal">{forms[1]}</th>)}
+                {RESULTS.map(({ outcome, forms }) => <th key={outcome} scope="col" className="pr-2 font-normal last:pr-0">{forms[1]}</th>)}
               </tr>
             </thead>
             <tbody className="text-2xl font-extrabold tabular-nums">
-              {[{ label: "С тренером", list: finished.filter((game) => !game.bot) }, { label: "С ботами", list: withBots }].map(({ label, list }) => (
+              {rivals.map(({ label, list }) => (
                 <tr key={label}>
-                  <th scope="row" className="py-0.5 pr-2 text-base font-semibold">{label}</th>
+                  <th scope="row" className="py-0.5 pr-2 text-base font-semibold whitespace-nowrap tiny:text-sm">{label}</th>
                   {RESULTS.map(({ outcome, tone }) => <td key={outcome} className={tone}>{count(list, outcome)}</td>)}
                 </tr>
               ))}

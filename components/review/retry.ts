@@ -32,7 +32,7 @@ export async function judgeRetry({
   before: Analysis;
   best: string | null;
   was: string;
-  /** Соперник — бот. */
+  /** Соперник — бот или друг. */
   bot: boolean;
   signal: AbortSignal;
 }): Promise<Verdict> {

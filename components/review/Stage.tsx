@@ -48,6 +48,7 @@ const GLYPHS = {
   last: <><path {...STROKE} d="M18.500 5.500v13" /><path {...SOLID} d="M5.500 6v12l9-6z" /></>,
   first: <><path {...STROKE} d="M5.500 5.500v13" /><path {...SOLID} d="M18.500 6v12L9.500 12z" /></>,
   flip: <path {...STROKE} d="M8 4.500v14M4 14.700l4 4 4-4M16 19.500v-14M12 9.300l4-4 4 4" />,
+  draw: <path {...STROKE} strokeWidth="2.300" d="M4 6.200 6.700 4.500v7M18.500 4.500l-13 15M14.300 14.800c.3-1.400 1.400-2.100 2.700-2.100 1.500 0 2.600.9 2.600 2.200 0 1.900-3.100 2.900-5.300 5.100h5.500" />,
   back: <path {...STROKE} d="M15 5l-7 7 7 7" />,
   next: <path {...STROKE} d="M9 5l7 7-7 7" />,
 };

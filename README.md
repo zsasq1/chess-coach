@@ -46,6 +46,22 @@ npm run publish:pages
 
 Без `APP_PASSWORD` и `SESSION_SECRET` опубликованный сайт закрыт полностью. Если сменить пароль, все старые входы перестанут действовать.
 
+## Игра с друзьями
+
+Друзья, вызовы и партии живут на отдельном маленьком сервере из папки `server/`: это один Cloudflare Worker и один Durable Object на всех. Сайт держит с ним одно соединение WebSocket, а сообщения описаны в `lib/friends/protocol.ts`. Сервер проверяет ходы, ведёт часы и рейтинг, хранит всё в своей базе SQLite. Между ходами он спит и помещается в бесплатный тариф Cloudflare.
+
+```bash
+npm run server:dev      # сервер на своём компьютере: ws://localhost:8787, данные в .data/friends
+npm run server:types    # проверка типов сервера
+npm run server:deploy   # публикация, один раз перед этим нужен npx wrangler login
+```
+
+Адрес сервера сайт берёт при сборке из переменной `FRIENDS_URL`, например `FRIENDS_URL=ws://localhost:8787 npm run dev`. Без неё игра с друзьями выключена. `npm run publish:pages` сам подставляет адрес опубликованного сервера: он записан в `scripts/publish-pages.sh`.
+
+Порт, папку данных и сроки для проверок задают `FRIENDS_PORT`, `FRIENDS_DATA` и `FRIENDS_VARS`: например, `FRIENDS_VARS="CLAIM_AFTER_MS:3000 MIN_BASE:1"`. Список сроков и ограничений — в `server/src/config.ts`. С каких сайтов можно подключаться, указано в `server/wrangler.jsonc`.
+
+Пароля нет: ключ входа лежит в браузере, на сервере — только его хэш. Адреса игроков не сохраняются.
+
 ## Как устроено
 
 - Stockfish работает в браузере и решает, какой ход хороший. DeepSeek только пересказывает проверенные факты.
@@ -59,6 +75,7 @@ npm run publish:pages
 npm run typecheck && npm run lint && npm test
 npm run build:e2e && npm run test:e2e   # сценарии в браузере, DeepSeek имитируется
 npm run build:pages && npm run test:pages  # версия для GitHub Pages
+npm run build:pages && npm run test:duo    # двое играют друг с другом через свой сервер
 npm run calibrate                       # сила соперника, около 40 секунд
 npm run calibrate:styles                # сила и повадки характеров, долго
 npm run check:coach                     # настоящий DeepSeek, нужен ключ, стоит несколько центов

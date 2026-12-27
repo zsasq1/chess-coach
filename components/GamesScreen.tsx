@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { OUTCOME_LABEL, rivalName } from "@/lib/game/review";
+import { timeLabel } from "@/lib/friends/protocol";
+import { OUTCOME_LABEL, rivalOf } from "@/lib/game/review";
 import { STYLE_WORDS } from "@/lib/game/styles";
 import { plural } from "@/lib/chess/pieces";
 import type { SavedGame } from "@/lib/game/types";
@@ -19,8 +20,8 @@ export function GamesScreen() {
   const { data: all, error, reload } = useData<Row[]>("/api/games");
   // Раньше партия, где все ходы отменены, оставалась в списке.
   const data = all?.filter(({ plies }) => plies > 0);
-  // Продолжить можно только последнюю незаконченную партию: одну с тренером и одну с ботом.
-  const active = [false, true].map((bot) => data?.find((game) => !game.outcome && Boolean(game.bot) === bot)?.id);
+  // Продолжить можно только последнюю незаконченную партию: одну с тренером и одну с ботом. Партию с другом хранит сервер игр.
+  const active = [false, true].map((bot) => data?.find((game) => !game.outcome && !game.friend && Boolean(game.bot) === bot)?.id);
   const list = data?.filter((game) => game.outcome || active.includes(game.id));
   return (
     <PageBody title="Партии">
@@ -39,6 +40,7 @@ export function GamesScreen() {
           <ul className="cascade divide-y divide-line [--after:1]">
             {list.map((game) => {
               const moves = Math.ceil(game.plies / 2);
+              const rival = rivalOf(game);
               return (
                 <li key={game.id}>
                   <Link
@@ -53,8 +55,9 @@ export function GamesScreen() {
                       <span className="block truncate">{game.opening ?? "Без названия дебюта"}</span>
                       <span className="block text-sm text-muted">
                         {day.format(new Date(game.updatedAt))}, {game.playerColor === "w" ? "белыми" : "чёрными"}
-                        {game.bot ? <>, соперник <span className="text-ink">{rivalName(game.bot)}</span> ({game.level})</> : ` против уровня ${game.level}`}
-                        {!game.bot && game.style && game.style !== "normal" && ` (${STYLE_WORDS[game.style].label.toLowerCase()})`},{" "}
+                        {rival ? <>, соперник <span className="text-ink wrap-anywhere">{rival}</span> ({game.level})</> : ` против уровня ${game.level}`}
+                        {game.friend?.time && `, ${timeLabel(game.friend.time).replaceAll(" ", "\u00a0")}`}
+                        {!rival && game.style && game.style !== "normal" && ` (${STYLE_WORDS[game.style].label.toLowerCase()})`},{" "}
                         {moves}&nbsp;{plural(moves, "ход", "хода", "ходов")}
                       </span>
                     </span>

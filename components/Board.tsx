@@ -190,7 +190,7 @@ export default function Board({
   return (
     <div
       // Под пальцем фигуру не видно, поэтому на телефоне она поднимается над ним и становится крупнее.
-      className="relative aspect-square w-full select-none [--held:scale(1.15)] pointer-coarse:[--held:translateY(-65%)_scale(1.6)]"
+      className="board relative aspect-square w-full select-none [--held:scale(1.15)] pointer-coarse:[--held:translateY(-65%)_scale(1.6)]"
       data-testid="board"
       data-fen={fen}
     >

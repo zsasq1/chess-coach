@@ -1,0 +1,16 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "chess-friends",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    // С каких сайтов можно играть. «:*» — любой порт: это сайт, запущенный на своём компьютере.
+    "ORIGINS": ["https://zsasq1.github.io", "http://localhost:*", "http://127.0.0.1:*"]
+  },
+  "durable_objects": { "bindings": [{ "name": "HALL", "class_name": "Hall" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hall"] }],
+  // Журнал Cloudflare хранит адреса игроков, поэтому выключен. Ошибки видны вживую: npx wrangler tail chess-friends
+  "observability": { "enabled": false }
+}

@@ -1,5 +1,5 @@
 import { gameAccuracy } from "../engine/score";
-import type { Attempt, MoveRecord } from "./types";
+import type { Attempt, MoveRecord, SavedGame } from "./types";
 
 type Scale = [accuracy: number, level: number][];
 
@@ -60,7 +60,10 @@ export function ratingFor(side: MoveRecord["by"], level: number, accuracy: numbe
 }
 
 /** Рейтинг одной стороны за партию. Слишком короткая партия его не даёт. */
-export function gameRating(game: { moves: MoveRecord[]; level: number; playerColor: "w" | "b" }, side: MoveRecord["by"]): number | null {
+export function gameRating(game: Pick<SavedGame, "moves" | "level" | "playerColor" | "friend">, side: MoveRecord["by"]): number | null {
   const losses = fight(game.moves, side, (side === "player") === (game.playerColor === "w"));
-  return losses.length < ENOUGH ? null : ratingFor(side, game.level, gameAccuracy(losses)!, losses.length);
+  if (losses.length < ENOUGH) return null;
+  // Друг — такой же человек, и меряем его так же, как ученика: от рейтинга его соперника. Иначе числа в двух отчётах разошлись бы.
+  const [scale, level] = side === "coach" && game.friend ? (["player", game.friend.myRating ?? game.level] as const) : ([side, game.level] as const);
+  return ratingFor(scale, level, gameAccuracy(losses)!, losses.length);
 }

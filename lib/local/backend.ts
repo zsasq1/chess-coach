@@ -36,7 +36,9 @@ async function games({ method, params, id, json }: Call): Promise<unknown> {
       // В другой вкладке партию уже закончили: поражение не должно снова стать начатой партией.
       if (saved?.outcome && !(json as SavedGame).outcome) return { ok: true };
       // Не передан итог — прежний остаётся. Отчёт дополняет законченную партию, но дату игры не меняет.
-      const updatedAt = saved?.outcome ? saved.updatedAt : new Date().toISOString();
+      // Партия с другом приходит с сервера игр уже законченной, иногда через несколько дней: у неё своё время.
+      const { friend, updatedAt: played } = json as SavedGame;
+      const updatedAt = saved?.outcome ? saved.updatedAt : ((friend && played) ?? new Date().toISOString());
       await write("games", { summary: saved?.summary ?? null, ...(json as object), id, updatedAt });
       return { ok: true };
     }
@@ -44,9 +46,10 @@ async function games({ method, params, id, json }: Call): Promise<unknown> {
     return saved;
   }
   const all = (await readAll<Game>("games")).sort(newest);
-  if (params.has("active")) return all.find((game) => !game.outcome && Boolean(game.bot) === (params.get("active") === "bot")) ?? null;
+  // Незаконченную партию с другом хранит сервер игр, а счёт с ним ведёт раздел «Друзья».
+  if (params.has("active")) return all.find((game) => !game.outcome && !game.friend && Boolean(game.bot) === (params.get("active") === "bot")) ?? null;
   if (params.has("score")) {
-    const finished = all.filter((game) => game.outcome && (game.bot ?? null) === params.get("bot") && game.id !== params.get("except"));
+    const finished = all.filter((game) => game.outcome && !game.friend && (game.bot ?? null) === params.get("bot") && game.id !== params.get("except"));
     const of = (outcome: string) => finished.filter((game) => game.outcome === outcome).length;
     return { player: of("win") + of("draw") / 2, coach: of("loss") + of("draw") / 2 };
   }

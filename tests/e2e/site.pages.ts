@@ -313,7 +313,7 @@ test("меню телефона: открывается, закрывается 
     await expect(button).toHaveAttribute("aria-expanded", "false");
     await button.click();
     await expect(button).toHaveAttribute("aria-expanded", "true");
-    await expect(menu.getByRole("link")).toHaveText(["Играть", "Боты", "Задачи", "Уроки", "Дебюты", "Партии", "Настройки"]);
+    await expect(menu.getByRole("link")).toHaveText(["Играть", "Боты", "Друзья", "Задачи", "Уроки", "Дебюты", "Партии", "Настройки"]);
     await expect(menu.getByRole("link", { name: "Уроки" })).toHaveAttribute("aria-current", "page");
     expect(await menu.evaluate((node) => node.contains(document.activeElement))).toBe(true);
     // Крестик стоит ровно там же, где были три чёрточки.
@@ -536,7 +536,7 @@ test("с домашнего экрана iPhone: часы и вырез каме
     await page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
   };
-  for (const path of ["", "puzzles/", "lessons/", "lessons/fork/", "lessons/threats/", "lessons/board/", "openings/", "openings/italian/", "games/", "settings/"]) {
+  for (const path of ["", "friends/", "puzzles/", "lessons/", "lessons/fork/", "lessons/threats/", "lessons/board/", "openings/", "openings/italian/", "games/", "settings/"]) {
     await page.goto(`./${path}`);
     await expect(button).toBeVisible();
     expect((await button.boundingBox())!.y, path).toBeGreaterThanOrEqual(59);

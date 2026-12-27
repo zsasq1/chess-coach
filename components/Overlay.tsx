@@ -1,9 +1,13 @@
 "use client";
 
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
+import { create } from "zustand";
 
 /** Сколько длится закрытие. Движение описано в globals.css. */
 const LEAVE_MS = 220;
+
+/** Верхнее открытое окно. Плашки о вызовах встают внутрь него: под окном их было бы не видно и не нажать. */
+export const useTopWindow = create<{ node: HTMLElement | null }>(() => ({ node: null }));
 
 type Props = {
   open: boolean;
@@ -51,6 +55,12 @@ function Dialog({ open, onClose, label, id, opener, anywhere = false, children }
     node.getBoundingClientRect();
     node.toggleAttribute("data-open", open);
   }, [open]);
+
+  useEffect(() => {
+    const { node: below } = useTopWindow.getState();
+    useTopWindow.setState({ node: dialog.current });
+    return () => useTopWindow.setState({ node: below });
+  }, []);
 
   useEffect(
     // Без focusVisible Safari обводит кнопку и после нажатия пальцем.

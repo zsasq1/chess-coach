@@ -1,5 +1,6 @@
 import { isBad } from "../engine/classify";
 import type { Report, Side } from "./report";
+import { coachWatched } from "./review";
 import type { MoveRecord, SavedGame } from "./types";
 
 /** Шансы ученика после каждого хода. */
@@ -12,6 +13,10 @@ type Facts = {
   /** Лучшие и худшие шансы ученика за партию. */
   high: number;
   low: number;
+  /** Шансы ученика в самом конце. */
+  last: number;
+  /** Партия с другом: её решают не только ходы, но и часы, связь и нервы. */
+  friend: boolean;
   /** Какую часть партии шансы держались около половины. */
   level: number;
   bad: Record<Side, number>;
@@ -19,13 +24,18 @@ type Facts = {
 };
 
 const poor = (cls: string | null): boolean => cls === "mistake" || cls === "blunder";
+const byClock = (reason: string): boolean => /врем/i.test(reason);
+const cutOff = (reason: string): boolean => reason.includes("на связи");
 const fine = (cls: string | null): boolean => cls === "best" || cls === "good";
 
-/** Третье поле — те же слова, если соперник бот, а не сам тренер. */
-type Case = [when: (facts: Facts) => boolean, text: string, aboutBot?: string];
+/** Третье поле — те же слова, если соперник бот или друг, а не сам тренер. */
+type Case = [when: (facts: Facts) => boolean, text: string, aboutRival?: string];
 
 /** Первый подходящий случай. Сначала редкие и яркие, в конце — на все остальные партии. */
 const WIN: Case[] = [
+  // Проигранную позицию красивой победой не назвать.
+  [({ reason, last }) => byClock(reason) && last <= 0.35, "Победу принесли часы, а на доске было трудно. Посмотрим, где можно было сыграть сильнее."],
+  [({ reason }) => cutOff(reason), "Партия оборвалась раньше времени, но посмотреть в ней есть на что."],
   [({ moves }) => moves.length < 16, "Быстрая победа! Партия короткая, но посмотреть в ней есть на что."],
   [({ low }) => low <= 0.2, "Партия висела на волоске, но победа твоя! Посмотрим, где всё перевернулось."],
   [({ brilliant }) => brilliant > 0, "Победа, да ещё и с блестящим ходом! Такую партию стоит пересмотреть."],
@@ -39,6 +49,9 @@ const WIN: Case[] = [
 ];
 
 const LOSS: Case[] = [
+  [({ reason, last }) => byClock(reason) && last >= 0.45, "На доске всё было в порядке, подвели часы. Посмотрим, где можно было решать быстрее."],
+  [({ reason }) => cutOff(reason), "Партия оборвалась раньше времени, но посмотреть в ней есть на что."],
+  [({ friend, reason, last }) => friend && reason.includes("сдачей") && last >= 0.45, "Сдаваться было рано: на доске ещё всё держалось. Посмотрим, чем можно было продолжить."],
   [({ moves }) => moves.length < 16, "Партия вышла короткой. Разберём начало, и в следующий раз будет легче."],
   [({ high }) => high >= 0.85, "Победа была совсем рядом! Найдём ход, после которого она ушла."],
   [({ bad }) => bad.player === 0, "Грубых ошибок не было: перевес уходил понемногу. Посмотрим, на каких ходах."],
@@ -66,12 +79,12 @@ export function headlineOf(game: SavedGame, report: Facts["report"]): string {
   const count = (side: Side) => game.moves.filter(({ by, cls, notes }) => by === side && cls && (isBad(cls) || (cls === "inaccuracy" && notes?.length))).length;
   const facts: Facts = {
     report, moves: game.moves, reason: game.reason ?? "",
-    high: Math.max(...points), low: Math.min(...points),
+    high: Math.max(...points), low: Math.min(...points), last: points.at(-1) ?? 0.5, friend: Boolean(game.friend),
     level: points.filter((point) => point > 0.3 && point < 0.7).length / points.length,
     bad: { player: count("player"), coach: count("coach") },
     brilliant: report.counts.player.brilliant ?? 0,
   };
   if (!game.outcome) return "Партия ещё не закончена, но посмотреть уже есть на что.";
-  const [, text, aboutBot] = { win: WIN, loss: LOSS, draw: DRAW }[game.outcome].find(([when]) => when(facts))!;
-  return (game.bot && aboutBot) || text;
+  const [, text, aboutRival] = { win: WIN, loss: LOSS, draw: DRAW }[game.outcome].find(([when]) => when(facts))!;
+  return (coachWatched(game) && aboutRival) || text;
 }

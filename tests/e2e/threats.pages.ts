@@ -29,8 +29,6 @@ const saved = (page: Page) => page.waitForTimeout(400);
 
 /** Ход нажатиями: на телефоне обычный click может прокрутить страницу. */
 async function play(page: Page, uci: string, isMobile: boolean): Promise<void> {
-  // Пока фигура едет, нажатие на неё считается нажатием на прежнее поле.
-  await page.waitForTimeout(250);
   for (const square of [uci.slice(0, 2), uci.slice(2, 4)]) {
     const box = (await page.locator(`#threat-square-${square}`).boundingBox())!;
     const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
@@ -82,10 +80,10 @@ async function seed(page: Page, solved: string[][]): Promise<void> {
 
 test("от списка уроков до решения: угроза, ответ, следующая позиция и прогресс после перезагрузки", async ({ page, isMobile }) => {
   let engine = 0;
-  let pictures = 0;
+  const pictures: string[] = [];
   page.on("request", (request) => {
     if (request.url().includes("/engine/")) engine++;
-    if (/\/board\/\w+\.webp/.test(request.url())) pictures++;
+    if (/\/board\/\w+\.webp/.test(request.url())) pictures.push(request.url().split("/").at(-1)!);
   });
   await page.goto("./lessons/");
   await page.getByRole("link", { name: /Что задумал соперник/ }).click();
@@ -102,13 +100,13 @@ test("от списка уроков до решения: угроза, отве
   const [square, whole] = [(await corner.boundingBox())!, (await board(page).boundingBox())!];
   expect(Math.abs(square.x - whole.x) + Math.abs(square.y + square.height - whole.y - whole.height)).toBeLessThan(3);
 
-  const loaded = pictures;
+  const loaded = [...pictures];
   await play(page, task.main, isMobile);
   await expect(bubble(page)).toContainText(`Верно! ${explainThreat(task.passed, task.threat.threats[0])} Теперь ответь: ходи ${side}.`);
   await expect(board(page), "ход за соперника вернулся").toHaveAttribute("data-fen", task.fen);
   await expect(arrows(page), "угроза осталась стрелкой").toHaveCount(1);
   await expect(page.getByText(`Ты играешь ${side}`)).toBeVisible();
-  expect(pictures, "фигуры не грузятся заново и не мигают").toBe(loaded);
+  expect(pictures, "фигуры не грузятся заново и не мигают").toEqual(loaded);
 
   // Подходит любой верный ответ, а не только лучший.
   const [answer, reply] = task.threat.answers.at(-1)!.split(" ");
