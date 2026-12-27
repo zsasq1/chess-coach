@@ -168,6 +168,10 @@ export class FriendsServer {
       case "accept": {
         const taken = this.challenges.find((each) => each.id === request.challenge);
         if (!taken) return fail("gone", "Этот вызов уже не действует");
+        if (this.friends.find((each) => each.id === taken.from.id)?.online === false) {
+          this.challenges = this.challenges.map((each) => (each === taken ? { ...each, accepted: true } : each));
+          return done();
+        }
         this.send({ t: "ok", id });
         return this.begin(taken.from);
       }

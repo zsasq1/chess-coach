@@ -36,10 +36,10 @@ export function Notices({ here }: { here: boolean }) {
   // Партия с другом идёт по часам: отвлекать нельзя, вызов дождётся её конца.
   // В открытом меню о вызовах говорит число у «Друзей».
   const quiet = playing !== null || top?.id === "menu";
-  // Кто вызвал и ушёл, с тем партия всё равно не начнётся: плашка появится, когда он вернётся. О реванше спрашивает сам экран партии.
-  const ready = ({ id, from, rematchOf }: Challenge) =>
-    !known(id) && friends.find((friend) => friend.id === from.id)?.online !== false && !(here && rematchOf && rematchOf === board);
+  // Вызвавший мог уже свернуть сайт, чтобы написать другу: вызов всё равно виден, и принять его можно. О реванше спрашивает сам экран партии.
+  const ready = ({ id, rematchOf, accepted }: Challenge) => !accepted && !known(id) && !(here && rematchOf && rematchOf === board);
   const challenge = quiet ? undefined : incoming(lobby).find(ready);
+  const gone = friends.find(({ id }) => id === challenge?.from.id)?.online === false;
   const request = quiet || challenge ? undefined : requests.find(({ id }) => fresh.includes(id) && !known(id));
   const away = playing && !here && met === playing.id && !hidden.includes(playing.id) ? playing : null;
   // Сайт сам ведёт к доске, но на медленной сети страница ещё загружается: нажатие «Принять» не должно пропасть без следа.
@@ -66,14 +66,17 @@ export function Notices({ here }: { here: boolean }) {
       {challenge && (
         <Plaque key={challenge.id} label="Вызов" person={challenge.from} call loud stays={STAYS_MS.challenge} onHide={() => hide(challenge.id)}
           text={<>
-            <span className="block truncate text-[1.0625rem] font-bold">{challenge.from.name} <span className="font-normal text-muted tabular-nums">({challenge.from.rating})</span></span>
+            <span className="flex gap-1.5 text-[1.0625rem] font-bold">
+              <span className="truncate">{challenge.from.name} <span className="font-normal text-muted tabular-nums">({challenge.from.rating})</span></span>
+              {gone && <span className="shrink-0 font-normal text-brass">не в сети</span>}
+            </span>
             <span className="block text-sm/snug text-balance">{challenge.rematchOf ? "Реванш" : "Вызов"}: {terms(challenge)}</span>
           </>}
         >
           {(hit) => (
             <div className="mt-2.5 grid grid-cols-2 gap-2">
               <button type="button" className="btn" onClick={hit(() => void decline(challenge))}>Отклонить</button>
-              <button type="button" className="btn btn-go" onClick={hit(() => { void accept(challenge); open(); })}>Принять</button>
+              <button type="button" className="btn btn-go" onClick={hit(() => { void accept(challenge, true); if (!gone) open(); })}>Принять</button>
             </div>
           )}
         </Plaque>

@@ -6,7 +6,7 @@ import { goLive } from "@/lib/friends/live";
 import { accept, add, answer, decline, incoming, remove, useLobby } from "@/lib/friends/lobby";
 import { nameProblem, type Friend, type Me, type Person } from "@/lib/friends/protocol";
 import { useTable } from "@/lib/friends/table";
-import { callText, presence, scoreText, terms } from "@/lib/friends/words";
+import { agreedText, callText, presence, scoreText, terms } from "@/lib/friends/words";
 import { Fold } from "../Fold";
 import { Icon } from "../icons";
 import { Loading, PageBody } from "../Page";
@@ -172,7 +172,7 @@ function Friends({ me }: { me: Me }) {
         {(invites.length > 0 || requests.length > 0) && (
           <section aria-label="Ждут твоего ответа" className="asks relative z-1 grid gap-y-2.5 wide:col-span-2 wide:grid-cols-subgrid">
             {invites.map((invite, i) => (
-              <Asks key={invite.id} person={invite.from} title={callText(invite)} about={terms(invite)} away={friends.find(({ id }) => id === invite.from.id)?.online === false} onNo={() => void decline(invite)} onYes={() => void accept(invite)} order={i} />
+              <Asks key={invite.id} person={invite.from} title={callText(invite)} about={terms(invite)} away={friends.find(({ id }) => id === invite.from.id)?.online === false} agreed={invite.accepted} onNo={() => void decline(invite)} onYes={() => void accept(invite)} order={i} />
             ))}
             {requests.map((person) => (
               <Asks key={person.id} person={person} title={`${person.name} зовёт в друзья`} about={`Рейтинг ${person.rating}`} onNo={() => void answer(person, false)} onYes={() => void answer(person, true)} />
@@ -295,12 +295,14 @@ function Row({ friend, now, called, onAsk }: { friend: Friend; now: number; call
 }
 
 /** Кто-то ждёт ответа: зовёт сыграть или дружить. */
-function Asks({ person, title, about, away = false, onNo, onYes, order }: {
+function Asks({ person, title, about, away = false, agreed = false, onNo, onYes, order }: {
   person: Person;
   title: string;
   about: string;
   /** Партия начнётся, только когда на сайте оба. */
   away?: boolean;
+  /** Вызов уже принят, и ждём вызвавшего. */
+  agreed?: boolean;
   onNo: () => void;
   onYes: () => void;
   /** Зовёт сыграть: какой это вызов по счёту. Нет — зовёт дружить. */
@@ -314,18 +316,22 @@ function Asks({ person, title, about, away = false, onNo, onYes, order }: {
         <div className="min-w-0 leading-snug">
           <p className="font-bold wrap-anywhere">{title}</p>
           <p className="text-sm/snug text-muted">{about}</p>
-          {away && <p className="text-sm/snug text-brass">Сейчас не в сети</p>}
+          {agreed ? <p role="status" className="text-sm/snug text-go text-balance">{agreedText(person.name)}</p> : away && <p className="text-sm/snug text-brass">Сейчас не в сети</p>}
         </div>
       </div>
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        <button type="button" className="btn" onClick={onNo}>Отклонить</button>
-        <button type="button" className="btn btn-go" onClick={onYes}>Принять</button>
-      </div>
+      {agreed ? (
+        <button type="button" className="btn mt-3 w-full" onClick={onNo}>Передумать</button>
+      ) : (
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <button type="button" className="btn" onClick={onNo}>Отклонить</button>
+          <button type="button" className="btn btn-go" onClick={onYes}>Принять</button>
+        </div>
+      )}
     </>
   );
   return order === undefined
     ? <div role="group" aria-label={title} className={look}>{inside}</div>
-    : <CallCard role="group" aria-label={title} live={!away} order={order} className={look}>{inside}</CallCard>;
+    : <CallCard role="group" aria-label={title} live={!agreed} order={order} className={look}>{inside}</CallCard>;
 }
 
 /** Поле «Добавить друга» и приглашения без ответа. */

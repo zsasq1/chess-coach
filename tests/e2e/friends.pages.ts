@@ -411,7 +411,7 @@ test("вызов посреди партии с тренером: доска н�
   await expect(page.getByText("Начинаем партию")).toHaveCount(0);
 });
 
-test("плашка не закрывает доску ни на одном телефоне, тихая сама уходит, вызов без хозяина не всплывает", async ({ page, isMobile }) => {
+test("плашка не закрывает доску ни на одном телефоне, тихая сама уходит, вызов виден и без хозяина", async ({ page, isMobile }) => {
   test.skip(!isMobile, "На компьютере плашка стоит сбоку от доски");
   await page.clock.install();
   const server = await open(page, withFriends, "");
@@ -420,10 +420,7 @@ test("плашка не закрывает доску ни на одном те�
   const board = page.getByTestId("board");
   server.invite({ ...person("Бабушка_Лида1945", 1240) }, { color: "b", time: { base: 900, inc: 10 } });
   const call = notice(page, "Вызов");
-  await page.clock.runFor(500);
-  await expect(call, "Бабушки нет в сети: партия всё равно не начнётся").toHaveCount(0);
-  server.update(() => { server.friends[3].online = true; });
-  await expect(call).toBeVisible();
+  await expect(call, "Бабушки нет в сети: самая длинная плашка").toContainText("не в сети");
   await callReady(incomingCall(page));
   for (const size of SIZES.iphone) {
     await page.setViewportSize(size);

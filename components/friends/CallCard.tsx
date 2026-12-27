@@ -13,7 +13,7 @@ export const SHADE = "shadow-[0_0.75rem_2rem_rgb(0_0_0/0.5)]";
 
 /** Вызов от друга, на странице и поверх неё: карточку приводит пешка, а потом рамка пульсирует, пока вызов ждёт. */
 export function CallCard({ live, order = 0, over = false, className, children, ...frame }: ComponentProps<"div"> & {
-  /** Вызвавший в сети: карточка пульсирует. */
+  /** Ждёт ответа: карточка пульсирует. */
   live: boolean;
   /** Какой по счёту вызов на странице. */
   order?: number;

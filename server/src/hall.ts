@@ -75,10 +75,20 @@ export class Hall extends DurableObject<Env> {
       const seat = ws.deserializeAttachment() as Seat | null;
       if (seat && ws.readyState === WebSocket.OPEN) this.seats.set(ws, seat);
     }
-    if (env.LOG) console.log("объект проснулся, соединений:", this.seats.size);
+    this.log("объект проснулся, соединений:", this.seats.size);
     // После перезапуска соединений нет, и об обрыве никто не сообщит.
     const lost = this.store.present().filter((person) => !this.online(person));
     if (lost.length) this.run(() => lost.forEach((person) => this.leave(person, this.now)));
+  }
+
+  /** Журнал для разбора жалоб: включается только на время (`--var LOG:1`). Без ников, адресов и содержания: от номера игрока четыре знака. */
+  private log(...what: unknown[]): void {
+    if (this.env.LOG) console.log(...what);
+  }
+  /** Игрок в журнале: номер и сколько секунд молчит каждое его устройство. */
+  private mark(person: string): string {
+    const devices = this.socketsOf(person).map((ws) => `${Math.round((this.now - this.heard(ws, this.seats.get(ws)!)) / 1000)}с`);
+    return `${person.slice(0, 4)}[${devices.join(",") || "не в сети"}]`;
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -100,7 +110,10 @@ export class Hall extends DurableObject<Env> {
     const flood = this.flood(ws);
     if (flood === "close") return this.drop(ws, 1008, "Слишком много сообщений");
     const { id, message } = parse(data);
-    const refuse = ({ code, message: text }: Refusal) => this.post(ws, { t: "error", id, code, text });
+    const refuse = ({ code, message: text }: Refusal) => {
+      this.log("отказ", message?.t ?? "?", code, this.seats.get(ws)?.person?.slice(0, 4) ?? "-");
+      this.post(ws, { t: "error", id, code, text });
+    };
     if (flood === "wait") return refuse(new Refusal("limit", "Слишком часто. Подожди немного"));
     if (!message) return refuse(new Refusal("bad", "Сервер не понял запрос. Обнови страницу"));
 
@@ -127,12 +140,17 @@ export class Hall extends DurableObject<Env> {
           if (tries > this.settings.LOGIN_LIMIT) throw new Refusal("limit", "Слишком много попыток. Попробуй через час");
         }
         this.run(() => this.enter(ws, seat, message, hash, fresh, freshHash));
+        this.run(() => this.meet(ws));
+        const { person } = this.seats.get(ws)!;
+        if (person) this.log("вход", message.t, this.mark(person), "вызовов ему:", this.store.challenges(person, this.freshChallenge).filter(({ to }) => to.id === person).length);
         this.post(ws, { t: "ok", id: message.id });
       } else if (!seat.person) throw new Refusal("bad", "Сначала нужно войти");
       else if (message.t === "move") this.move(ws, seat.person, message);
       else {
         const me = seat.person;
         this.run(() => this.handle(ws, me, message, secret, hash));
+        if (message.t === "challenge") this.log("вызов", this.mark(me), "→", this.mark(message.to));
+        else if (message.t !== "archive") this.log(message.t, this.mark(me));
         // ok — после списков и партии: к этому времени сайт уже видит, что изменилось. Ответ на link — сам код.
         if (message.t !== "link") this.post(ws, { t: "ok", id: message.id });
       }
@@ -159,6 +177,7 @@ export class Hall extends DurableObject<Env> {
     const seat = this.seats.get(ws);
     // Закрываем и со своей стороны: сам сервер отвечает на прощание не всегда.
     this.close(ws);
+    if (seat?.person) this.log("закрыто", this.mark(seat.person));
     if (seat?.person && !this.online(seat.person)) this.run(() => this.leave(seat.person!, this.now));
   }
   webSocketError(ws: WebSocket): void {
@@ -202,6 +221,10 @@ export class Hall extends DurableObject<Env> {
   private online(person: string): boolean {
     return [...this.seats.values()].some((seat) => seat.person === person);
   }
+  /** Сайт открыт на экране, а не только что свёрнут. Когда его развернут, он поздоровается снова. */
+  private here(person: string): boolean {
+    return this.socketsOf(person).some((ws) => this.heard(ws, this.seats.get(ws)!) + this.settings.HERE_MS > this.now);
+  }
   private drop(ws: WebSocket, code: number, reason: string): void {
     const person = this.seats.get(ws)?.person;
     this.close(ws, code, reason);
@@ -230,6 +253,7 @@ export class Hall extends DurableObject<Env> {
       const heard = this.heard(ws, seat);
       if (!seat.person && seat.since + this.settings.HELLO_MS <= this.now) this.close(ws, 4001, "Нет входа");
       else if (seat.person && heard + this.settings.SILENT_MS <= this.now) {
+        this.log("молчит дольше срока", seat.person.slice(0, 4));
         this.close(ws, 4002, "Нет связи");
         lost.set(seat.person, Math.max(heard, lost.get(seat.person) ?? 0));
       }
@@ -330,6 +354,7 @@ export class Hall extends DurableObject<Env> {
     }
     if (token) this.store.addKey(tokenHash, person, this.now);
 
+    this.store.forgetAgreed(this.now - this.settings.AGREED_MS);
     const lastHeard = (device: WebSocket) => this.heard(device, this.seats.get(device)!);
     const devices = this.socketsOf(person).sort((a, b) => lastHeard(b) - lastHeard(a));
     // Партия, которая закончилась, пока устройство было без связи: её итог игрок ещё не видел.
@@ -340,6 +365,15 @@ export class Hall extends DurableObject<Env> {
     this.sit(ws, { ...seat, person, heard: this.now });
     const game = this.store.running(person) ?? missed;
     this.send(ws, { t: "welcome", ...(token && { token }), game: game && this.live(game), ...this.lobby(person) });
+  }
+
+  /** Вызов уже принят, и ждали только этого игрока: партия начинается сама. */
+  private meet(ws: WebSocket): void {
+    const person = this.seats.get(ws)?.person;
+    if (!person) return;
+    const agreed = this.store.challenges(person, this.freshChallenge).find(({ accepted, from, to }) =>
+      accepted && [from, to].every(({ id }) => this.here(id) && !this.store.running(id)));
+    if (agreed) this.start(agreed.from.id, agreed.to.id, agreed);
   }
 
   private arrive(person: string): void {
@@ -433,7 +467,12 @@ export class Hall extends DurableObject<Env> {
       case "accept": {
         const challenge = this.store.challenge(message.challenge, this.freshChallenge);
         if (challenge?.to.id !== me) throw new Refusal("gone", "Этого вызова уже нет");
-        this.start(challenge.from.id, me, challenge);
+        // Вызвавший часто тут же сворачивает сайт, чтобы написать другу. Согласие его дождётся.
+        if (this.here(challenge.from.id) || this.store.running(me)) this.start(challenge.from.id, me, challenge);
+        else {
+          this.store.agree(challenge.id, this.now);
+          touch(challenge.from.id, me);
+        }
         break;
       }
       case "decline": {

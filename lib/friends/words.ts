@@ -30,4 +30,6 @@ export function terms({ time, color, rated }: ChallengeOptions, mine = false): s
   const side = color === "random" ? "цвет случайный" : `ты играешь ${SIDE[mine ? color : color === "w" ? "b" : "w"]}`;
   return `${timeLabel(time)}, ${rated ? "на рейтинг" : "без рейтинга"}, ${side}`;
 }
+/** Вызов уже принят, а вызвавшего на сайте нет. */
+export const agreedText = (name: string): string => `Вызов принят. Партия начнётся, когда ${name} вернётся на сайт`;
 export const callText = ({ from, rematchOf }: Challenge): string => `${from.name} ${rematchOf ? "предлагает реванш" : "вызывает тебя"}`;

@@ -119,3 +119,39 @@ it("вызов приняли сразу с двух устройств: пар�
   await net.sent[0].fail("gone");
   expect(get()).toMatchObject({ starting: null, playing: { id: "g1" }, note: null });
 });
+
+it("вызвавшего нет на сайте: «Принять» запоминается, вызов ждёт его, а доску раньше времени не обещаем", async () => {
+  const away = { ...LOBBY, friends: [{ ...FRIEND, online: false }] };
+  const mark = (await import("@/lib/friends/account")).useFriendsMark;
+  say({ t: "welcome", ...away, challenges: [call("c1", BORIS)], game: null });
+  expect(mark.getState().waiting).toBe(1);
+  void lobby.accept(call("c1", BORIS), true);
+  await wait(0);
+  expect(get()).toMatchObject({ starting: null, challenges: [{ id: "c1", accepted: true }] });
+  expect(mark.getState().waiting, "ответ уже дан").toBe(0);
+  say({ t: "lobby", ...away, challenges: [{ ...call("c1", BORIS), accepted: true }] });
+  await net.sent[0].ok();
+  expect(get().note).toMatchObject({ text: "Вызов принят. Партия начнётся, когда Борис вернётся на сайт", bad: false });
+
+  say({ t: "game", game: game("g1") });
+  expect(get()).toMatchObject({ playing: { id: "g1" }, challenges: [], note: null });
+});
+
+it("вызвавший ушёл, пока палец шёл к «Принять»: вызов остаётся принятым, «Открываем доску» не висит", async () => {
+  say({ t: "welcome", ...LOBBY, challenges: [call("c1", BORIS)], game: null });
+  void lobby.accept(call("c1", BORIS));
+  await wait(0);
+  expect(get().starting).toEqual(BORIS);
+  list({ ...call("c1", BORIS), accepted: true });
+  await net.sent[0].ok();
+  expect(get()).toMatchObject({ starting: null, note: null, challenges: [{ accepted: true }] });
+});
+
+it("мой вызов приняли, пока меня не было: вернулся — узнал, и только один раз", async () => {
+  const mine = { ...call("c1"), accepted: true };
+  say({ t: "welcome", ...LOBBY, challenges: [mine], game: null });
+  expect(get().note?.text).toBe("Вызов принят. Партия начнётся, когда Борис вернётся на сайт");
+  lobby.useLobby.setState({ note: null });
+  list(mine);
+  expect(get().note).toBeNull();
+});

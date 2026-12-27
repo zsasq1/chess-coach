@@ -484,79 +484,91 @@ for (const { where, path, role, name } of PLACES) {
 
 const endless = (page: Page) => page.evaluate(() => document.getAnimations().filter(({ effect }) => effect!.getTiming().iterations === Infinity && (effect as KeyframeEffect).target?.closest("[data-call]")).length);
 
-test("вызвавший не в сети: вызов есть, но не пульсирует, а вернулся — пульс пошёл", async ({ page }) => {
+const presence = (server: FriendsServer, name: string, online: boolean) => server.update(() => { server.friends = server.friends.map((each) => (each.name === name ? { ...each, online } : each)); });
+
+test("вызвавшего нет в сети: вызов всё равно виден и пульсирует, а принятый ждёт его", async ({ page }) => {
   const server = await open(page, "friends/");
-  const presence = (online: boolean) => server.update(() => { server.friends = server.friends.map((each) => (each.name === "slonoboy" ? { ...each, online } : each)); });
   server.invite(server.friends[2]);
-  await expect(page.getByRole("group", { name: "slonoboy вызывает тебя" })).toContainText("Сейчас не в сети");
+  const card = page.getByRole("group", { name: "slonoboy вызывает тебя" });
+  await expect(card).toContainText("Сейчас не в сети");
   await ready(call(page));
-  await expect(call(page)).not.toHaveAttribute("data-live");
-  expect(await endless(page), "не пульсирует").toBe(0);
-
-  presence(true);
   await expect(call(page)).toHaveAttribute("data-live");
-  await expect(call(page)).not.toContainText("Сейчас не в сети");
-  await expect.poll(() => endless(page), "пульс пошёл").toBeGreaterThan(0);
+  expect(await endless(page), "пульсирует").toBeGreaterThan(0);
 
-  presence(false);
-  await expect(call(page)).not.toHaveAttribute("data-live");
-  await expect.poll(() => endless(page), "ушёл — пульс стих").toBe(0);
-  await ready(call(page));
-  await button(call(page), "Отклонить").click();
-  await expect.poll(() => answers(server)).toEqual(["decline"]);
+  await button(call(page), "Принять").click();
+  await expect.poll(() => answers(server)).toEqual(["accept"]);
+  await expect(card.getByRole("status")).toHaveText("Вызов принят. Партия начнётся, когда slonoboy вернётся на сайт");
+  await expect(card.getByRole("button")).toHaveText(["Передумать"]);
+  await expect(call(page), "ответ дан, пульс стих").not.toHaveAttribute("data-live");
+  await expect.poll(() => endless(page)).toBe(0);
+  await expect(page.getByText("Открываем доску")).toHaveCount(0);
+
+  server.begin(server.friends[2]);
+  await expect(page.getByTestId("board"), "вернулся — партия началась сама").toBeVisible();
 });
 
-test("вызвавший ушёл из сети и вернулся: пульс стих и пошёл снова, карточка та же, пешка второй раз не бежит", async ({ page }) => {
+test("принял вызов и передумал", async ({ page }) => {
   const server = await open(page, "friends/");
-  const presence = (online: boolean) => server.update(() => { server.friends = server.friends.map((each) => (each.name === "KnightRun" ? { ...each, online } : each)); });
+  server.invite(server.friends[2]);
+  await ready(call(page));
+  await button(call(page), "Принять").click();
+  await button(call(page), "Передумать").click();
+  await expect(call(page)).toHaveCount(0);
+  await expect.poll(() => answers(server)).toEqual(["accept", "decline"]);
+});
+
+test("вызвавший ушёл из сети и вернулся: карточка на месте, пульсирует, пешка второй раз не бежит", async ({ page }) => {
+  const server = await open(page, "friends/");
   server.invite(server.friends[0]);
   await ready(call(page));
-  expect(await endless(page), "пульсирует").toBeGreaterThan(0);
   await call(page).evaluate((node) => {
     const runs: string[] = [];
     Object.assign(window, { first: node, runs });
     addEventListener("animationstart", ({ animationName }) => { if (animationName.startsWith("call-in")) runs.push(animationName); }, true);
   });
   for (const round of [1, 2]) {
-    presence(false);
+    presence(server, "KnightRun", false);
     await expect(call(page), `уход ${round}`).toContainText("Сейчас не в сети");
-    await expect(call(page)).not.toHaveAttribute("data-live");
-    await expect.poll(() => endless(page), "пульс стих").toBe(0);
+    await expect(call(page)).toHaveAttribute("data-live");
     await expect(call(page)).toHaveAttribute("data-ready");
-    presence(true);
-    await expect(call(page), `возвращение ${round}`).toHaveAttribute("data-live");
-    await expect(call(page)).not.toContainText("Сейчас не в сети");
-    await expect.poll(() => endless(page), "пульс пошёл").toBeGreaterThan(0);
+    presence(server, "KnightRun", true);
+    await expect(call(page), `возвращение ${round}`).not.toContainText("Сейчас не в сети");
+    expect(await endless(page), "пульс идёт").toBeGreaterThan(0);
   }
   expect(await call(page).evaluate((node) => ({ same: node === (window as unknown as { first: Element }).first, runs: (window as unknown as { runs: string[] }).runs })), "появление не повторяется").toEqual({ same: true, runs: [] });
   await button(call(page), "Принять").click();
   await expect.poll(() => answers(server)).toEqual(["accept"]);
 });
 
-test("вызвавший ушёл из сети, пока висит плашка: она уходит, а с ним возвращается и пульсирует", async ({ page }) => {
-  const server = await open(page, "lessons/");
+test("вызвавший свернул сайт, чтобы написать другу: плашка остаётся, «Принять» запоминается, партия с тренером не прерывается", async ({ page }) => {
+  const server = await open(page, "");
+  await newGame(page);
+  await myTurn(page);
+  const before = await fen(page);
   server.invite(server.friends[0]);
   await ready(call(page));
-  server.update(() => { server.friends[0].online = false; });
-  await expect(call(page), "партия всё равно не начнётся").toHaveCount(0);
-  server.update(() => { server.friends[0].online = true; });
-  await ready(call(page));
-  await expect(call(page)).toHaveAttribute("data-live");
-  expect(await endless(page), "пульс идёт").toBeGreaterThan(0);
-  await button(call(page), "Отклонить").click();
-  await expect.poll(() => answers(server)).toEqual(["decline"]);
+  presence(server, "KnightRun", false);
+  await expect(call(page)).toContainText("не в сети");
+  await button(call(page), "Принять").click();
+  await expect.poll(() => answers(server)).toEqual(["accept"]);
+  await expect(call(page)).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Сообщение" })).toContainText("Вызов принят. Партия начнётся, когда KnightRun вернётся на сайт");
+  expect(await fen(page), "партия с тренером на месте").toBe(before);
+  await expect(page).not.toHaveURL(/friends/);
+
+  server.begin(server.friends[0]);
+  await expect(page).toHaveURL(/\/friends\/$/);
 });
 
-test("вызвавший не в сети: плашка ждёт, пока он вернётся, и пульсирует", async ({ page }) => {
+test("вызвавшего нет в сети: плашка выходит сразу, длинный ник не прячет «не в сети»", async ({ page }) => {
   const server = await open(page, "lessons/");
-  server.invite(server.friends[2]);
-  // Меню уже знает о вызове, а плашки нет.
-  await expect.poll(() => page.getByRole("link", { name: /ждут ответа: 1/, includeHidden: true }).or(page.getByRole("button", { name: /ждут ответа: 1/ })).count()).toBeGreaterThan(0);
-  await expect(call(page)).toHaveCount(0);
-  server.update(() => { server.friends[2].online = true; });
+  server.invite({ ...server.friends[3] });
   await ready(call(page));
-  await expect(call(page)).toHaveAttribute("data-live");
-  expect(await endless(page), "пульс идёт").toBeGreaterThan(0);
+  const words = call(page).getByText("не в сети", { exact: true });
+  await expect(words).toBeVisible();
+  const [note, card] = [(await words.boundingBox())!, (await call(page).boundingBox())!];
+  expect(note.x + note.width).toBeLessThanOrEqual(card.x + card.width - 40);
+  expect(await words.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
 });
 
 test("два вызова сразу: обе карточки на месте и нажимаются", async ({ page }) => {

@@ -3,6 +3,7 @@ import { hasAccount, useFriendsMark } from "./account";
 import { connect, FriendsError, NO_NETWORK, send, useConnection } from "./connection";
 import { nameKey, nameProblem, type Challenge, type ChallengeOptions, type ClientMessage, type Friend, type LiveGame, type Me, type Person, type ServerMessage } from "./protocol";
 import { useTable } from "./table";
+import { agreedText } from "./words";
 
 const CACHE = "friends-lobby";
 /** Соединение обычно поднимается за доли секунды: действие ждёт его, а не ругается сразу. */
@@ -87,7 +88,7 @@ function show(): void {
     if (state === "waiting" && id && !lists.challenges.some(same(id))) setTimeout(end, VANISH_MS, to.id, id, "expired");
   }
   useLobby.setState({ ...lists, calls });
-  useFriendsMark.setState({ waiting: incoming(lists).length + lists.requests.length });
+  useFriendsMark.setState({ waiting: incoming(lists).filter(({ accepted }) => !accepted).length + lists.requests.length });
 }
 
 /** Вызов кончился без партии. Если окно закрыто, говорим поверх страницы. */
@@ -132,6 +133,9 @@ export function receiveLobby(message: ServerMessage): void {
     useLobby.setState(({ fresh: old }) => ({ fresh: [...old, ...fresh].filter((id) => requests.some(same(id))) }));
     const joined = friends.find(({ id }) => before.sent.some(same(id)));
     if (joined) tell(`${joined.name} теперь у тебя в друзьях`);
+    // Вызов приняли, пока меня не было, а теперь друга нет самого. Если он на месте, следом придёт партия и сменит эти слова.
+    const agreed = challenges.find(({ id, from, accepted }) => accepted && from.id === me.id && !before.challenges.some((each) => each.id === id && each.accepted));
+    if (agreed) tell(agreedText(agreed.to.name));
     show();
     if (message.t === "welcome") play(message.game);
   } else if (message.t === "game") {
@@ -295,11 +299,24 @@ export function cancel(to: string): Promise<void> {
 }
 
 const without = (id: string) => (lists: Lists): Lists => ({ ...lists, challenges: lists.challenges.filter(other(id)) });
-/** Партия начнётся, когда сервер её пришлёт. Не вышло — вызов вернётся в список, а причину покажет плашка. */
-export async function accept({ id, from }: Challenge): Promise<void> {
-  useLobby.setState({ starting: from });
+const agree = (id: string) => (lists: Lists): Lists => ({ ...lists, challenges: lists.challenges.map((each) => (each.id === id ? { ...each, accepted: true } : each)) });
+/**
+ * Партия начнётся, когда сервер её пришлёт. Вызвавшего нет на сайте — вызов остаётся в списке принятым и ждёт его.
+ * Не вышло — вызов вернётся в список, а причину покажет плашка. aloud — сказать об ожидании: карточки перед глазами нет.
+ */
+export async function accept({ id, from }: Challenge, aloud = false): Promise<void> {
+  const here = useLobby.getState().friends.find(same(from.id))?.online !== false;
+  if (here) useLobby.setState({ starting: from });
   try {
-    await act(without(id), { t: "accept", challenge: id });
+    await act(here ? without(id) : agree(id), { t: "accept", challenge: id });
+    // Пока нажимали, вызвавший успел уйти: доска сейчас не откроется.
+    if (truth.challenges.some((each) => each.id === id && each.accepted)) {
+      useLobby.setState({ starting: null });
+      patches = patches.filter(({ done }) => !done);
+      show();
+      if (aloud) tell(agreedText(from.name));
+      return;
+    }
     setTimeout(() => useLobby.getState().starting === from && useLobby.setState({ starting: null }), START_MS);
   } catch (error) {
     useLobby.setState({ starting: null });

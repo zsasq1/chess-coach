@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import { plural } from "@/lib/chess/pieces";
 import { cancel, challenge, useLobby, watch, type Call } from "@/lib/friends/lobby";
 import { TIME_LIMITS, timeLabel, type ChallengeOptions, type Friend, type TimeControl } from "@/lib/friends/protocol";
-import { presence, terms } from "@/lib/friends/words";
+import { agreedText, presence, terms } from "@/lib/friends/words";
 import { Fold } from "../Fold";
 import { Icon } from "../icons";
 import { PieceImage } from "../PieceImage";
@@ -219,15 +219,16 @@ function Rival({ rival, friends, now, onRival }: { rival: Friend; friends: Frien
 
 function Waiting({ call, me, rival }: { call: Call; me: { id: string; name: string }; rival: Friend }) {
   const waiting = call.state === "waiting";
+  const agreed = useLobby(({ challenges }) => challenges.some(({ id, accepted }) => id === call.id && accepted));
   return (
     <div className="grid min-h-full place-items-center px-4 py-8 text-center wide:py-14">
       <div className="cascade w-full">
         <Duel left={me} right={call.to} />
         <p role="status" className="mt-6 text-2xl/tight font-extrabold">
-          {waiting ? <>Ждём ответа<Dots /></> : call.text}
+          {waiting ? <>{agreed ? "Вызов принят" : "Ждём ответа"}<Dots /></> : call.text}
         </p>
         <p className="mt-2 text-muted">{terms(call, true)}</p>
-        {waiting && <p className="mx-auto mt-5 max-w-xs rounded-xl bg-panel px-4 py-3 text-[0.9375rem]/snug">{whatNext(rival)}</p>}
+        {waiting && <p className="mx-auto mt-5 max-w-xs rounded-xl bg-panel px-4 py-3 text-[0.9375rem]/snug">{agreed ? agreedText(rival.name) : whatNext(rival)}</p>}
       </div>
     </div>
   );
@@ -236,7 +237,7 @@ function Waiting({ call, me, rival }: { call: Call; me: { id: string; name: stri
 /** Что будет дальше и почему друг может пока не видеть вызов. */
 const whatNext = ({ name, online, playing }: Friend) =>
   playing ? `${name} сейчас играет. Вызов подождёт: друг увидит его после партии`
-  : online ? "Друг примет вызов, и партия начнётся сама. Окно можно закрыть, но оставайся на сайте"
+  : online ? "Друг примет вызов, и партия начнётся сама. Если выйдешь с сайта, она начнётся, когда вернёшься"
   : `${name} сейчас не в сети. Вызов подождёт: друг увидит его, когда зайдёт на сайт`;
 
 /** Два игрока друг против друга. */

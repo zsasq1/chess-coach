@@ -188,6 +188,27 @@ test("ход заранее и упавший флажок", async ({ duo: [a, b
   clean(a, b);
 });
 
+test("вызвал и свернул сайт, чтобы написать другу: друг видит вызов, принимает, а партия начинается, когда вернёшься", async ({ duo: [a, b] }) => {
+  await befriend(a, b);
+  await b.page.goto("about:blank");
+  await button(a, `Вызвать: ${b.name}`).click();
+  await sheet(a).getByRole("button", { name: "Играть!" }).click();
+  await expect(sheet(a).getByRole("status")).toContainText("Ждём ответа");
+  await a.page.goto("about:blank");
+
+  await b.page.goto("./puzzles/");
+  await callReady(incomingCall(b.page));
+  await expect(incomingCall(b.page)).toContainText("не в сети");
+  await incomingCall(b.page).getByRole("button", { name: "Принять" }).click();
+  await expect(b.page.getByRole("region", { name: "Сообщение" })).toContainText(`Партия начнётся, когда ${a.name} вернётся`);
+  await expect(b.page).toHaveURL(/puzzles/);
+
+  await a.page.goto("./");
+  for (const one of [a, b]) await expect(board(one)).toBeVisible();
+  for (const one of [a, b]) await expect(one.page).toHaveURL(/friends/);
+  clean(a, b);
+});
+
 test("друг ещё не на сайте: вызов ждёт, а партия попадает в «Партии» и на второе устройство", async ({ duo: [a, b], browser, baseURL }) => {
   await befriend(a, b);
   await b.page.goto("about:blank");

@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS invites (sender TEXT, target TEXT, at INTEGER NOT NUL
 CREATE INDEX IF NOT EXISTS invites_target ON invites (target);
 CREATE TABLE IF NOT EXISTS challenges (
   id TEXT PRIMARY KEY, sender TEXT NOT NULL, target TEXT NOT NULL, base INTEGER NOT NULL, inc INTEGER NOT NULL,
-  color TEXT NOT NULL, rated INTEGER NOT NULL, at INTEGER NOT NULL, rematch_of TEXT, UNIQUE (sender, target)
+  color TEXT NOT NULL, rated INTEGER NOT NULL, at INTEGER NOT NULL, rematch_of TEXT, agreed INTEGER, UNIQUE (sender, target)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS challenges_target ON challenges (target);
 CREATE TABLE IF NOT EXISTS games (
@@ -52,11 +52,13 @@ export type GameRow = {
   w_away: number | null; b_away: number | null;
   over_at: number | null; winner: Color | null; reason: EndReason | null; w_after: number | null; b_after: number | null;
 };
-type ChallengeRow = { id: string; sender: string; target: string; base: number; inc: number; color: Color | "random"; rated: number; at: number; rematch_of: string | null };
+type ChallengeRow = { id: string; sender: string; target: string; base: number; inc: number; color: Color | "random"; rated: number; at: number; rematch_of: string | null; /** Когда вызов приняли, не дождавшись вызвавшего. */ agreed: number | null };
 
 export class Store {
   constructor(private readonly sql: SqlStorage) {
     sql.exec(SCHEMA);
+    // Таблица могла появиться раньше этого столбца.
+    if (!this.all<{ name: string }>("PRAGMA table_info(challenges)").some(({ name }) => name === "agreed")) sql.exec("ALTER TABLE challenges ADD COLUMN agreed INTEGER");
   }
 
   private all<Row extends Record<string, SqlStorageValue>>(query: string, ...values: SqlStorageValue[]): Row[] {
@@ -193,8 +195,8 @@ export class Store {
 
   // Вызовы
 
-  private toChallenge({ sender, target, base, inc, rated, rematch_of, ...row }: ChallengeRow): Challenge {
-    return { ...row, time: { base, inc }, rated: rated === 1, from: this.person(sender), to: this.person(target), rematchOf: rematch_of };
+  private toChallenge({ sender, target, base, inc, rated, rematch_of, agreed, ...row }: ChallengeRow): Challenge {
+    return { ...row, time: { base, inc }, rated: rated === 1, from: this.person(sender), to: this.person(target), rematchOf: rematch_of, accepted: agreed !== null };
   }
   /** Вызовы игрока — ему и от него, кроме просроченных. */
   challenges(person: string, after: number): Challenge[] {
@@ -211,7 +213,14 @@ export class Store {
   /** На одного друга — один вызов: новый заменяет прежний. */
   addChallenge(id: string, sender: string, target: string, { time, color, rated }: ChallengeOptions, rematchOf: string | null, now: number): void {
     this.dropChallenges("sender = ? AND target = ?", sender, target);
-    this.run("INSERT INTO challenges VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", id, sender, target, time.base, time.inc, color, Number(rated), now, rematchOf);
+    this.run("INSERT INTO challenges (id, sender, target, base, inc, color, rated, at, rematch_of) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", id, sender, target, time.base, time.inc, color, Number(rated), now, rematchOf);
+  }
+  agree(id: string, now: number): void {
+    this.run("UPDATE challenges SET agreed = ? WHERE id = ?", now, id);
+  }
+  /** Согласие, данное давно, больше не считается: человек уже занят другим, и партия застала бы его врасплох. */
+  forgetAgreed(before: number): void {
+    this.run("UPDATE challenges SET agreed = NULL WHERE agreed <= ?", before);
   }
   /** Удаляет вызовы и возвращает всех, у кого из-за этого изменился список. */
   private dropChallenges(where: string, ...values: SqlStorageValue[]): string[] {

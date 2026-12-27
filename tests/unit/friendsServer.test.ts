@@ -5,8 +5,10 @@ import { befriend, begin, Device, play, startServer } from "./friendsServerHelp"
 /** Игра с друзьями на настоящем сервере. Сроки сокращены, остальное как у игроков. */
 let server: Awaited<ReturnType<typeof startServer>>;
 let url = "";
+const AGREED_MS = 2500;
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 beforeAll(async () => {
-  server = await startServer({ FIRST_MOVE_MS: 2500, CLAIM_AFTER_MS: 1500, SILENT_MS: 2500, HELLO_MS: 1500, MIN_BASE: 1 });
+  server = await startServer({ FIRST_MOVE_MS: 2500, CLAIM_AFTER_MS: 1500, SILENT_MS: 2500, HELLO_MS: 1500, MIN_BASE: 1, HERE_MS: 1500, AGREED_MS });
   url = server.url;
 }, 90_000);
 afterAll(() => server?.stop());
@@ -73,7 +75,7 @@ it("дружба: приглашение, отказ, встречное при�
   await back.sees((lobby) => !lobby.friends.length);
 });
 
-it("вызов: принять можно, только если друг на связи и свободен", async () => {
+it("вызов: один на друга, принять может только он, партия с другим снимает остальные", async () => {
   const [a, b] = await pair();
   const c = await Device.register(url, "Третий");
   await befriend(b, c);
@@ -91,8 +93,6 @@ it("вызов: принять можно, только если друг на �
   expect(await c.refused({ t: "decline", challenge: one.id })).toBe("gone");
 
   await a.leave();
-  await b.sees(({ friends }) => friends.some(({ id, online }) => id === a.me && !online));
-  expect(await b.ask({ t: "accept", challenge: one.id })).toMatchObject({ code: "offline", text: `${a.lobby.me.name} сейчас не на связи. Попробуй позже` });
   const back = await a.again(url);
   await b.ok({ t: "decline", challenge: one.id });
   expect(await back.next("declined")).toMatchObject({ challenge: one.id, by: { id: b.me } });
@@ -107,6 +107,68 @@ it("вызов: принять можно, только если друг на �
   await b.ok({ t: "challenge", to: back.me, time, color: "random", rated: true });
   const { challenges } = await back.sees((lobby) => lobby.challenges.length === 1);
   expect(await back.refused({ t: "accept", challenge: challenges[0].id })).toBe("busy");
+});
+
+it("вызвавший ушёл с сайта: вызов виден и принимается, а партия начинается сама, когда он вернётся", async () => {
+  const [a, b] = await pair();
+  await a.ok({ t: "challenge", to: b.me, time, color: "w", rated: true });
+  await a.leave();
+  const { challenges: [call] } = await b.sees(({ friends }) => !friends[0].online);
+  expect(call).toMatchObject({ from: { id: a.me }, accepted: false });
+  await b.ok({ t: "accept", challenge: call.id });
+  await b.sees(({ challenges }) => challenges[0]?.accepted === true);
+  expect(b.has("game"), "без соперника партия не начинается").toBe(false);
+
+  const back = await a.again(url);
+  const [mine, theirs] = [await back.next("game"), await b.next("game")];
+  expect(mine.game).toMatchObject({ id: theirs.game.id, white: { id: a.me }, black: { id: b.me }, moves: [], over: null });
+  for (const one of [back, b]) await one.sees(({ challenges, friends }) => !challenges.length && friends[0].playing);
+});
+
+it("вызвавший только что свернул сайт и ещё числится в сети: партия дожидается его, а не отменяется", async () => {
+  const [a, b] = await pair();
+  await a.ok({ t: "challenge", to: b.me, time, color: "w", rated: true });
+  a.vanish();
+  await wait(1700);
+  const { challenges: [call], friends } = await b.sees(({ challenges }) => challenges.length === 1);
+  expect(friends[0].online).toBe(true);
+  await b.ok({ t: "accept", challenge: call.id });
+  await b.sees(({ challenges }) => challenges[0]?.accepted === true);
+  expect(b.has("game")).toBe(false);
+  const back = await a.again(url);
+  await Promise.all([back.next("game"), b.next("game")]);
+});
+
+it("принятый вызов: ушли оба, начинается со вторым; можно передумать; давнее согласие не считается", async () => {
+  const [a, b] = await pair();
+  const leaveAndAccept = async (from: Device, to: Device) => {
+    await from.ok({ t: "challenge", to: to.me, time, color: "random", rated: false });
+    await from.leave();
+    const { challenges: [call] } = await to.sees(({ friends, challenges }) => !friends[0].online && challenges.length === 1);
+    await to.ok({ t: "accept", challenge: call.id });
+    return call.id;
+  };
+  // Передумал.
+  const first = await leaveAndAccept(a, b);
+  await b.ok({ t: "decline", challenge: first });
+  let back = await a.again(url);
+  expect(back.welcome).toMatchObject({ game: null, challenges: [] });
+
+  // Согласие старше AGREED_MS: партия не застаёт врасплох, вызов снова ждёт ответа.
+  const second = await leaveAndAccept(back, b);
+  await wait(AGREED_MS + 200);
+  back = await back.again(url);
+  await b.sees(({ friends, challenges }) => friends[0].online && challenges[0]?.accepted === false);
+  expect(back.has("game")).toBe(false);
+  await back.ok({ t: "decline", challenge: second });
+
+  // Ушли оба: первый вернувшийся видит, что вызов принят, со вторым партия начинается.
+  await leaveAndAccept(back, b);
+  await b.leave();
+  back = await back.again(url);
+  expect(back.welcome).toMatchObject({ game: null, challenges: [{ accepted: true }] });
+  await b.again(url);
+  await back.next("game");
 });
 
 it("партия до мата: ходы, часы, рейтинг, счёт и архив", async () => {
