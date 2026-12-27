@@ -51,6 +51,9 @@ export type ChatMessage = {
   unsure?: boolean;
 };
 
+/** Та же партия, ход в ход: оценки, посчитанные для одной записи, подходят и к другой. */
+export const sameMoves = (a: Pick<MoveRecord, "uci">[], b: Pick<MoveRecord, "uci">[]): boolean => a.length === b.length && a.every(({ uci }, i) => uci === b[i].uci);
+
 /** Друг, с которым сыграна партия. */
 export type Rival = {
   id: string;

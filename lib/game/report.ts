@@ -1,7 +1,7 @@
 import { Chess, type Move } from "chess.js";
 import { moveFromUci } from "../chess/notation";
 import { other } from "../chess/pieces";
-import { gamePhase, hangingPieces, moveMotifs, type MoveMotifs } from "../chess/tactics";
+import { gamePhase, hangingPieces, moveMotifs, type MoveMotifs, type Phase } from "../chess/tactics";
 import { outcomeMood, type Mood } from "../coach/emotions";
 import { isGift } from "../coach/facts";
 import { aftermath, fit, goodWords, lineStory, moveWords, slackWords, stepTitle, type Told } from "../coach/report-words";
@@ -10,7 +10,7 @@ import { expectedPoints, flipScore, gameAccuracy } from "../engine/score";
 import type { UciEngine } from "../engine/uci";
 import { headlineOf } from "./headline";
 import { gameRating } from "./rating";
-import { coachWatched, fenBefore } from "./review";
+import { coachWatched, fenBefore, saidHeadline } from "./review";
 import { skillOfMove, skillRank } from "./skills";
 import type { MoveRecord, SavedGame } from "./types";
 
@@ -78,16 +78,30 @@ const GAME_LIMIT = { keys: 15, skills: 10, sameSkill: 2 };
 /** Меньше ключевых ходов — листать нечего, и в разбор попадают неточности. */
 const FEW_KEYS = 10;
 
-type Graded = { move: MoveRecord; index: number; fen: string; cls: MoveClass; loss: number; motifs: MoveMotifs };
+type Seen = { fen: string; motifs: MoveMotifs; phase: Phase; tactical: boolean };
+type Graded = Seen & { move: MoveRecord; index: number; cls: MoveClass; loss: number };
 
 const playedAt = (game: SavedGame, index: number): Move | null => (index < 0 ? null : moveFromUci(fenBefore(game, index), game.moves[index].uci));
 
 /** Лучший или сделанный ход что-то забирал с выгодой, нападал на две фигуры, спасал или терял. */
-function isTactical({ move, fen, cls, motifs }: Graded): boolean {
-  if (isBad(cls) || ["brilliant", "great", "tricky"].includes(cls)) return true;
+function isTactical(move: MoveRecord, fen: string, motifs: MoveMotifs): boolean {
+  if (isBad(move.cls!) || ["brilliant", "great", "tricky"].includes(move.cls!)) return true;
   const sharp = (m: MoveMotifs): boolean =>
     m.mate || m.fork.length > 0 || m.skewer !== null || m.pin !== null || m.discovered.length > 0 || m.captureGain >= 2 || m.sacrifice >= 2 || m.rescues !== null;
   return sharp(motifs) || Boolean(move.best && move.best !== move.uci && sharp(moveMotifs(fen, move.best)!));
+}
+
+/** Разглядеть ход — самое долгое в отчёте. Второй раз на тот же ход не смотрим. */
+const seen = new WeakMap<MoveRecord, Seen>();
+function look(game: SavedGame, index: number): Seen {
+  const move = game.moves[index];
+  const fen = fenBefore(game, index);
+  const known = seen.get(move);
+  if (known?.fen === fen) return known;
+  const motifs = moveMotifs(fen, move.uci)!;
+  const fresh = { fen, motifs, phase: gamePhase(new Chess(fen)), tactical: isTactical(move, fen, motifs) };
+  seen.set(move, fresh);
+  return fresh;
 }
 
 /** Очки за навыки: за ход одно, самое ценное. Если ходов с навыками слишком много, остаются самые показательные. */
@@ -137,14 +151,10 @@ function phaseGrade(moves: Graded[]): MoveClass | null {
 }
 
 export function buildReport(game: SavedGame): Report {
-  const graded = game.moves.flatMap((move, index): Graded[] => {
-    const fen = fenBefore(game, index);
-    return move.cls ? [{ move, index, fen, cls: move.cls, loss: move.loss ?? 0, motifs: moveMotifs(fen, move.uci)! }] : [];
-  });
+  const graded = game.moves.flatMap((move, index): Graded[] => (move.cls ? [{ ...look(game, index), move, index, cls: move.cls, loss: move.loss ?? 0 }] : []));
   const parts: Record<ReportPhase, Graded[]> = { opening: [], tactics: [], strategy: [], endgame: [] };
   for (const item of graded) {
-    const phase = gamePhase(new Chess(item.fen));
-    const tactical = isTactical(item);
+    const { phase, tactical } = item;
     if (phase !== "middlegame") parts[phase].push(item);
     if (tactical) parts.tactics.push(item);
     else if (phase === "middlegame") parts.strategy.push(item);
@@ -171,7 +181,22 @@ export function buildReport(game: SavedGame): Report {
   };
   // Проиграна партия боту или другу: тренеру нечему торжествовать, он поддерживает.
   const byMate = (game.moves.at(-1)?.san.includes("#") ?? false) && !(coachWatched(game) && game.outcome === "loss");
-  return { ...report, headline: headlineOf(game, report), mood: game.outcome ? outcomeMood(game.outcome, byMate) : "calm" };
+  return { ...report, headline: saidHeadline(game) ?? headlineOf(game, report), mood: game.outcome ? outcomeMood(game.outcome, byMate) : "calm" };
+}
+
+/** Дольше этого подряд не считаем: кадр длится 8–16 мс. */
+const SLICE_MS = 5;
+
+/** Тот же отчёт, но по частям. Длинная партия целиком занимает несколько кадров, и анимация на экране дёрнулась бы. */
+export async function prepareReport(game: SavedGame): Promise<Report> {
+  let since = performance.now();
+  for (const [index, move] of game.moves.entries()) {
+    if (move.cls) look(game, index);
+    if (performance.now() - since < SLICE_MS) continue;
+    await new Promise((resolve) => setTimeout(resolve));
+    since = performance.now();
+  }
+  return buildReport(game);
 }
 
 /** Лицо меняется редко: только на блестящих ходах, зевках и мате. За чужого соперника тренер не радуется и не краснеет. */

@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { SavedGame } from "@/lib/game/types";
-import { bubble, fen, move, myTurn, newGame, undoButton } from "./helpers";
+import { bubble, closeEnd, fen, gameEnd, move, myTurn, newGame, undoButton } from "./helpers";
 import { putGame, sample } from "./report";
 
 /** Партия с ботом, в которой ход ученика белыми. */
@@ -35,6 +35,7 @@ test("двойное касание не задевает кнопку, кото
 
   await button(page, "Сдаться").click();
   await twice(page, button(page, "Сдаться"));
+  await closeEnd(page);
   await expect(page.getByRole("link", { name: "Разобрать партию" }).filter({ visible: true })).toBeVisible();
   await twice(page, button(page, "Новая партия"));
   await expect(page.getByRole("radio", { name: /Гоша/ }), "выбор соперника, а не сразу новая партия").toBeAttached();
@@ -116,7 +117,7 @@ test("новая партия с тренером открывает свою д
   for (let i = 0; i < 2; i++) await page.getByRole("button", { name: /^(Назад|Предыдущий ход)$/ }).filter({ visible: true }).click();
   await button(page, "Сдаться").click();
   await button(page, "Сдаться").click();
-  await button(page, "Новая партия").click();
+  await (await gameEnd(page)).getByRole("button", { name: "Новая партия" }).click();
   await newGame(page, "Чёрные");
   await expect(page.getByTestId("board")).not.toHaveAttribute("data-fen", /PPPPPPPP\/RNBQKBNR w /);
   await myTurn(page, "b");
@@ -204,7 +205,7 @@ test("ответ на ошибку свёл партию вничью: об эт
   await expect(bubble(page)).toContainText("Мой ответ: король бьёт на d4. Фигур для мата больше не хватает, а это сразу ничья.");
   await expect(button(page, "Играть дальше")).toHaveCount(0);
   await button(page, "Закончить").click();
-  await expect(bubble(page)).toContainText("Ничья");
+  await expect(bubble(page)).toContainText(/ничья/i);
   await expect(page.getByRole("link", { name: "Разобрать партию" }).filter({ visible: true })).toBeVisible();
 });
 

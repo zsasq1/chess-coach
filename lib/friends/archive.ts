@@ -3,9 +3,9 @@ import { parseUci } from "../chess/notation";
 import { loadBook, openingOf, type OpeningBook } from "../chess/openings";
 import { api, ApiError } from "../client";
 import { ungraded } from "../game/grade";
+import { gradeInBackground, keepFinished, withGrades } from "../game/grading";
 import type { MoveRecord, SavedGame } from "../game/types";
 import { send } from "./connection";
-import { gradeInBackground, keepFinished, withGrades } from "./grading";
 import { colorOf, type Color, type GameOver, type LiveGame, type ServerMessage } from "./protocol";
 
 /** Чем кончилась партия, словами для ученика: о нём и о сопернике — без рода. */

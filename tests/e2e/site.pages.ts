@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { Chess, DEFAULT_POSITION } from "chess.js";
 import { READY_SOURCE } from "../../lib/look-source";
-import { askCoach, backButton, bubble, calm, face, fen, move, myTurn, newGame, resign, undoButton } from "./helpers";
+import { askCoach, backButton, bubble, calm, closeEnd, face, fen, gameEnd, move, myTurn, newGame, resign, undoButton } from "./helpers";
 import { solve } from "./puzzles";
 import { expectStage, PHONES } from "./stage";
 
@@ -45,7 +45,7 @@ test("партия без сервера: игра, сохранение, сда
   expect(await fen(page)).toBe(position);
 
   await resign(page);
-  await page.getByRole("link", { name: "Разобрать партию" }).click();
+  await (await gameEnd(page)).getByRole("link", { name: "Отчёт о партии" }).click();
   await expect(page.getByRole("heading", { name: "Отчёт о партии" })).toBeVisible();
   await expect(page.getByText("серьёзных ошибок в ней нет")).toBeVisible();
   await page.reload();
@@ -466,6 +466,7 @@ for (const { width, height, control } of PHONES) {
 
     await calm(page);
     await resign(page);
+    await closeEnd(page);
     await expect(page.getByRole("link", { name: "Разобрать партию" })).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await steady("конец партии");
@@ -508,6 +509,7 @@ test("под доской: съеденные фигуры, лента ходо�
   const second = (await give.boundingBox())!;
   expect(second.x, "двойное нажатие не сдаёт партию").toBeGreaterThan(first.x + first.width);
   await give.click();
+  await closeEnd(page);
   await page.getByRole("button", { name: "Новая партия" }).click();
   await newGame(page);
   await myTurn(page);

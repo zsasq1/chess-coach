@@ -81,8 +81,9 @@ export function takeBackComment(mistake: { move: string; note?: string } | null)
 
 export type GameOutcome = "win" | "loss" | "draw";
 
-export function outcomeComment(outcome: GameOutcome, reason: string): string {
-  if (outcome === "win") return `${reason} Поздравляю, это твоя победа! Давай посмотрим, что получилось лучше всего.`;
-  if (outcome === "loss") return `${reason} В этот раз победа за мной, но партия была полезной. Посмотрим ключевые моменты?`;
-  return `${reason} Ничья. Давай разберём, где можно было сыграть на победу.`;
-}
+/** Главная мысль о партии, если её отчёт ещё не загрузился: без сети тренер всё равно договаривает партию. */
+export const OUTCOME_WORDS: Record<GameOutcome, string> = {
+  win: "Поздравляю, это твоя победа! Давай посмотрим, что получилось лучше всего.",
+  loss: "В этот раз победа за мной, но партия была полезной. Посмотрим ключевые моменты?",
+  draw: "Ничья. Давай разберём, где можно было сыграть на победу.",
+};

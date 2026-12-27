@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { Chess, DEFAULT_POSITION } from "chess.js";
 import { COURSES } from "../../data/openings";
 import { STYLE_WORDS } from "../../lib/game/styles";
-import { bubble, fen, move, myTurn, newGame, resign, settled } from "./helpers";
+import { bubble, closeEnd, fen, move, myTurn, newGame, resign, settled } from "./helpers";
 import { expectStage, PHONES } from "./stage";
 
 const start = (page: Page) => page.getByRole("button", { name: "Начать партию" });
@@ -242,6 +242,7 @@ for (const { width, height, control } of PHONES) {
     await page.getByRole("button", { name: "Подтвердить", exact: true }).click();
     await myTurn(page);
     await resign(page);
+    await closeEnd(page);
     await fits("Конец партии");
   });
 }

@@ -1,7 +1,8 @@
 import { Chess, DEFAULT_POSITION, type Color, type Move } from "chess.js";
 import { create } from "zustand";
 import { lineToMoves, moveFromUci, spokenMove, toUci, tryMove, type UciMove } from "../chess/notation";
-import { loadBook, openingOf, type OpeningBook } from "../chess/openings";
+import { library, openingOf } from "../chess/openings";
+import { other } from "../chess/pieces";
 import { lookAhead, premoveTargets } from "../chess/premove";
 import { moveMotifs } from "../chess/tactics";
 import { api, apiFetch, ApiError } from "../client";
@@ -24,27 +25,30 @@ import { botOf } from "../bots";
 import { chooseBotMove } from "../bots/play";
 import { buildHints, type Hint } from "../coach/hints";
 import type { ChatEvent, ChatRequest } from "../coach/schema";
-import { outcomeComment, takeBackComment, templateComment, type GameOutcome } from "../coach/templates";
+import { takeBackComment, templateComment, type GameOutcome } from "../coach/templates";
 import { mentions, normalizeText, possibleMentions } from "../coach/validate";
 import { getEngine, resetEngine } from "../engine/browser";
 import { isBad, type MoveClass } from "../engine/classify";
 import { chooseOpponentMove } from "../engine/opponent";
-import { expectedPoints, flipScore, formatScore, gameAccuracy } from "../engine/score";
+import { expectedPoints, flipScore, formatScore } from "../engine/score";
 import type { Analysis } from "../engine/uci";
 import { buzz } from "../haptics";
 import { speak, stopSpeaking } from "../voice";
 import { STATIC } from "../site";
-import { gradeMove } from "./grade";
+import { lastWords, settle } from "./finish";
+import { ungraded } from "./grade";
+import { accuracyOf, gradeInBackground, type Holder } from "./grading";
 import { drawWords, judgeMove, THINK, type Judgement } from "./judge";
-import { replay } from "./review";
+import { CLOSING, replay } from "./review";
 import { markReturning, settleReturning, settingsChanged } from "./returning";
+import { inTurn, saveGame } from "./save";
 import { useSettings } from "./settings";
 import { STYLE_WORDS, type Style } from "./styles";
 import type { Attempt, ChatMessage, MoveRecord, SavedGame } from "./types";
 
 export type Phase = "loading" | "setup" | "player" | "judging" | "mistake" | "coach" | "over";
 
-type GameState = {
+export type GameState = {
   phase: Phase;
   id: string;
   playerColor: Color;
@@ -86,6 +90,8 @@ type GameState = {
   hint(): Promise<void>;
   ask(question: string): Promise<void>;
   resign(): void;
+  /** Ещё одна партия с тем же соперником. Цвет меняется, а особая позиция разыгрывается ещё раз за ту же сторону. */
+  rematch(): void;
   leave(): void;
   recover(): void;
 };
@@ -118,6 +124,11 @@ function finished(chess: Chess, playerColor: Color): { outcome: GameOutcome; rea
 export const endOf = (game: Snapshot & Pick<GameState, "phase">): ReturnType<typeof finished> =>
   game.phase === "mistake" ? finished(replay(game), game.playerColor) : null;
 
+/** Партия в том виде, в каком её хранит сайт. */
+export function recordOf({ id, playerColor, level, style, bot, startFen, moves, chat, outcome, reason, opening }: Omit<SavedGame, "accuracy" | "summary">): SavedGame {
+  return { id, playerColor, level, style, bot, startFen, moves, outcome, reason, opening, chat: chat.slice(-80), accuracy: accuracyOf(moves), summary: null };
+}
+
 const tookOn = (move: Move | null, square: string): boolean => Boolean(move?.captured && move.to === square);
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Ход заранее превращает пешку в ферзя. */
@@ -126,8 +137,6 @@ const isAbort = (error: unknown): boolean => (error as Error)?.name === "AbortEr
 /** Пауза тренера перед ходом: мгновенный ответ выглядит странно. */
 const coachPause = (ms = 550) => pause(useSettings.getState().fastAnimation ? 250 : ms);
 const forgetGame = (id: string): Promise<unknown> => api(`/api/games/${id}`, { method: "DELETE" }).catch(() => undefined);
-/** Не скачалась база дебютов — партия идёт дальше, не будет только названий. */
-const library = (): Promise<OpeningBook> => loadBook().catch(() => ({ has: () => false, name: () => null }));
 const messageId = (): string => crypto.randomUUID().slice(0, 12);
 
 /** Ученик ушёл от тренера на другую страницу. Партия идёт дальше, но вслух тренер уже не говорит. */
@@ -152,7 +161,21 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
   const thinking = new Map<string, Promise<Analysis>>();
   /** Позиция, над которой ученик думает после отмены или загрузки. */
   let pondered = { fen: "", stop: new AbortController() };
-  let saving: Promise<unknown> = Promise.resolve();
+  /** Позиции, которые тренер взвесил сам. Он смотрел их дольше, чем их смотрят для отчёта. */
+  const weighed = new Set<string>();
+  /** Оценки для отчёта считаются отдельно, а попадают сюда: сохраняет партию, пока она на экране, только она сама. */
+  const holder: Holder = {
+    holds: (id) => get().id === id,
+    take(index, graded) {
+      const here = get().moves[index];
+      if (here?.fen !== graded.fen || here.uci !== graded.uci || !ungraded(get()).includes(index)) return graded;
+      const { cls, loss, best, notes, white, score } = graded;
+      const record = { ...here, cls, loss, best, notes, ...(!weighed.has(here.fen) && { white, score }) };
+      set((state) => ({ moves: state.moves.map((move) => (move === here ? record : move)) }));
+      save();
+      return record;
+    },
+  };
 
   /** Звук у тренера выключен: он молчит и на экране, а отвечает, только когда его спросили. */
   const silent = (): boolean => !withBot && !useSettings.getState().voice;
@@ -204,18 +227,11 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
   }
 
   function save(): void {
-    const { id, playerColor, level, style, bot, startFen, moves, chat, outcome, reason, opening, phase } = get();
+    const { id, moves, phase } = get();
     if (!id || phase === "setup" || phase === "loading") return;
     // Все ходы отменены: такой партии ещё нет, и в списке ей не место.
-    if (!moves.length) return void (saving = saving.then(() => forgetGame(id)));
-    const losses = moves.filter((move) => move.by === "player").map((move) => move.loss ?? 0);
-    const body: Omit<SavedGame, "id" | "summary"> = {
-      playerColor, level, style, bot, startFen, moves, outcome, reason, opening,
-      chat: chat.slice(-80),
-      accuracy: gameAccuracy(losses),
-    };
-    saving = saving
-      .then(() => api(`/api/games/${id}`, { method: "PUT", json: body }))
+    if (!moves.length) return void inTurn(id, () => forgetGame(id));
+    saveGame(recordOf(get()))
       .then(() => {
         // Партия сохранена: при следующем заходе сразу прячем форму, пока ищем её в браузере.
         if (STATIC && !withBot) markReturning();
@@ -263,10 +279,19 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
   }
 
   function finish(result: { outcome: GameOutcome; reason: string }): void {
-    set({ phase: "over", outcome: result.outcome, reason: result.reason, arrows: [], hintSquare: null, typing: false, planned: [], problem: null, ...hush() });
+    set({ phase: "over", outcome: result.outcome, reason: result.reason, arrows: [], hintSquare: null, typing: !withBot && !hushed, planned: [], problem: null, ...hush() });
     const bot = botOf(get().bot);
     if (bot) say({ win: bot.lost, loss: bot.won, draw: bot.draw }[result.outcome]);
-    else say(outcomeComment(result.outcome, result.reason), { mood: outcomeMood(result.outcome, replay(get()).isCheckmate()) });
+    save();
+    if (withBot || hushed) settle(recordOf(get()), holder).catch(() => undefined);
+    else void sayLast(result, turn.signal);
+  }
+
+  /** Партия уже закончена и сохранена, а последние слова ждут оценку последнего хода: голос, чат и окно итога говорят одно. */
+  async function sayLast({ outcome, reason }: { outcome: GameOutcome; reason: string }, signal: AbortSignal): Promise<void> {
+    const words = await lastWords(recordOf(get()), holder);
+    if (signal.aborted) return;
+    say(`${reason} ${words}`, { id: CLOSING, mood: outcomeMood(outcome, replay(get()).isCheckmate()) });
     save();
   }
 
@@ -304,8 +329,12 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
     const line = (await think(fen)).lines[0];
     if (signal.aborted) return 0.5;
     const points = line ? expectedPoints(line) : 0.5;
-    if (line) setLastMove({ white: get().playerColor === "w" ? points : 1 - points, score: formatScore(line) }, fen);
-    guard(signal, gradeCoachMove(signal, fen));
+    if (line) {
+      setLastMove({ white: get().playerColor === "w" ? points : 1 - points, score: formatScore(line) }, fen);
+      weighed.add(fen);
+    }
+    // Пока ученик думает, движок свободен: заранее оцениваем ходы тренера для отчёта о партии.
+    gradeInBackground(recordOf(get()), holder);
     return points;
   }
 
@@ -420,16 +449,6 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
     void updateOpening();
     save();
     if (!end) await weigh(signal, punishment.reply.after);
-  }
-
-  /** Пока ученик думает, движок свободен: заранее оцениваем ход тренера для отчёта о партии. */
-  async function gradeCoachMove(signal: AbortSignal, fen: string): Promise<void> {
-    const state = get();
-    const index = state.moves.findLastIndex((move) => move.fen === fen);
-    const { cls, loss, best, notes } = await gradeMove(state, index, { engine: getEngine(), book: await library(), signal });
-    if (signal.aborted) return;
-    setLastMove({ cls, loss, best, notes }, fen);
-    save();
   }
 
   /** Ученик решил играть дальше, и после перезагрузки вопрос об ошибке не повторится. */
@@ -665,6 +684,7 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
       talk?.abort();
       answerId = null;
       tried.clear();
+      weighed.clear();
       if (!withBot) away = false;
       stopSpeaking();
       const bot = botOf(botId);
@@ -868,7 +888,7 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
       // Ученик ещё не ходил: сдавать нечего.
       if (!get().moves.some(({ by }) => by === "player")) {
         const { id } = get();
-        saving = saving.then(() => forgetGame(id));
+        void inTurn(id, () => forgetGame(id));
         return get().leave();
       }
       // Мат или ничья уже на доске: сдача её не отменит.
@@ -876,6 +896,15 @@ const gameStore = (against: "coach" | "bot") => create<GameState>((set, get) => 
       newTurn();
       stopSpeaking();
       finish(end ?? { outcome: "loss", reason: "Партия закончилась сдачей." });
+    },
+
+    rematch() {
+      const { phase, playerColor, level, style, bot, startFen, opening, start } = get();
+      // Второе касание той же кнопки: новая партия уже идёт.
+      if (phase !== "over") return;
+      const again = { level, style, bot: bot ?? undefined };
+      if (startFen === DEFAULT_POSITION) start({ ...again, color: other(playerColor) });
+      else start({ ...again, color: playerColor, startFen, opening: opening ?? undefined });
     },
 
     leave() {

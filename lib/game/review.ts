@@ -22,6 +22,14 @@ type Moves = Pick<SavedGame, "moves" | "startFen">;
 /** Играл не сам тренер, а бот или друг. Такую партию тренер видел со стороны и о сопернике не говорит «я». */
 export const coachWatched = (game: Pick<SavedGame, "bot" | "friend">): boolean => Boolean(game.bot || game.friend);
 
+/** Номер последней реплики тренера: в ней причина конца и главная мысль о партии. */
+export const CLOSING = "closing";
+/** Главная мысль, которую тренер уже сказал в конце партии: в отчёте она та же. */
+export function saidHeadline({ chat, reason }: Pick<SavedGame, "chat" | "reason">): string | null {
+  const said = chat.find(({ id }) => id === CLOSING)?.text;
+  return reason && said?.startsWith(`${reason} `) ? said.slice(reason.length + 1) : null;
+}
+
 /** Полная партия с историей: нужна для троекратного повторения. */
 export function replay({ startFen, moves }: Moves): Chess {
   const chess = new Chess(startFen);

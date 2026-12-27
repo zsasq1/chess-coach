@@ -73,6 +73,9 @@ const DRAW: Case[] = [
   [() => true, "Боевая ничья. Посмотрим, где можно было сыграть на победу."],
 ];
 
+/** Осталось без оценки больше этого — о ходе партии судить рано. */
+const UNKNOWN = { moves: 2, share: 0.2 };
+
 export function headlineOf(game: SavedGame, report: Facts["report"]): string {
   const points = chances(game);
   // «Неточность» с объяснением — отданная фигура: такую партию чистой не назвать.
@@ -85,6 +88,11 @@ export function headlineOf(game: SavedGame, report: Facts["report"]): string {
     brilliant: report.counts.player.brilliant ?? 0,
   };
   if (!game.outcome) return "Партия ещё не закончена, но посмотреть уже есть на что.";
-  const [, text, aboutRival] = { win: WIN, loss: LOSS, draw: DRAW }[game.outcome].find(([when]) => when(facts))!;
+  const cases = { win: WIN, loss: LOSS, draw: DRAW }[game.outcome];
+  const unknown = game.moves.filter(({ cls }) => !cls).length;
+  // Движок не досмотрел партию: «грубых ошибок не было» прозвучало бы неправдой. Остаются слова на все случаи.
+  // А у хода в партии с другом до оценки стоит равенство: «сдаваться было рано» он сказал бы и в разбитой позиции.
+  const blind = game.friend ? unknown > 0 : unknown > UNKNOWN.moves && unknown > game.moves.length * UNKNOWN.share;
+  const [, text, aboutRival] = blind ? cases.at(-1)! : cases.find(([when]) => when(facts))!;
   return (coachWatched(game) && aboutRival) || text;
 }

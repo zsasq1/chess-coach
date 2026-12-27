@@ -59,6 +59,20 @@ it("сервер: партии с тренером и с ботом хранят
   expect(await get("score=1")).toEqual({ player: 0, coach: 1 });
   expect(await get("active=1")).toMatchObject({ id: "coach-now", friend: null });
 
+  // Отчёт дополняет партию по частям: остальное, и дата тоже, остаётся как было.
+  const { PATCH } = await import("@/app/api/games/[id]/route");
+  const patch = (id: string, body: object) => PATCH(new Request("http://local", { method: "PATCH", body: JSON.stringify(body) }), { params: Promise.resolve({ id }) });
+  const one = async (id: string) => (await read(new Request("http://local"), { params: Promise.resolve({ id }) })).json();
+  const was = await one("sonya-draw");
+  expect((await patch("sonya-draw", { summary: report })).status).toBe(200);
+  expect((await patch("sonya-draw", { moves: [{ ...move, cls: "best", loss: 0 }], accuracy: 77.5, outcome: "win", chat: [] })).status).toBe(200);
+  expect(await one("sonya-draw")).toEqual({ ...was, summary: report, moves: [{ ...move, cls: "best", loss: 0 }], accuracy: 77.5 });
+  // Отчёт считал партию, которую в другой вкладке доиграли: её новые ходы не пропадают.
+  expect((await patch("sonya-draw", { moves: [], accuracy: 1 })).status).toBe(200);
+  expect(await one("sonya-draw")).toMatchObject({ moves: [{ ...move, cls: "best", loss: 0 }], accuracy: 77.5 });
+  expect((await patch("no-such-game", { accuracy: 1 })).status).toBe(404);
+  expect((await patch("sonya-draw", { accuracy: "много" })).status).toBe(400);
+
   expect((await DELETE(new Request("http://local", { method: "DELETE" }), { params: Promise.resolve({ id: "gosha-now" }) })).status).toBe(200);
   expect(await get("active=bot")).toBeNull();
 });

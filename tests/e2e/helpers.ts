@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { Chess, DEFAULT_POSITION } from "chess.js";
 
 export const bubble = (page: Page) => page.getByTestId("coach-bubble");
@@ -52,6 +52,45 @@ export async function resign(page: Page): Promise<void> {
   await calm(page);
 }
 
+/** Останавливает движок: он считает и ходит только после release. */
+export async function holdEngine(page: Page): Promise<() => Promise<void>> {
+  await page.evaluate(() => {
+    const send = Worker.prototype.postMessage;
+    const waiting: (() => void)[] = [];
+    Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]) {
+      waiting.push(() => send.apply(this, args as [unknown]));
+    };
+    Object.assign(window, {
+      releaseEngine: () => {
+        Worker.prototype.postMessage = send;
+        waiting.forEach((run) => run());
+      },
+    });
+  });
+  return () => page.evaluate(() => (window as unknown as { releaseEngine(): void }).releaseEngine());
+}
+
+/** Окно итога. */
+export const endWindow = (page: Page) => page.getByRole("dialog", { name: "Итог партии" });
+
+/** Партия кончилась: ждёт, пока окно итога выйдет само. Первые мгновения оно не слышит нажатий: палец мог ещё идти к доске. */
+export async function gameEnd(page: Page): Promise<Locator> {
+  const end = endWindow(page);
+  await expect(end).toBeVisible();
+  await settled(page);
+  await calm(page);
+  return end;
+}
+
+/** Закрывает окно итога: дальше проверяется доска законченной партии. */
+export async function closeEnd(page: Page): Promise<void> {
+  const end = await gameEnd(page);
+  await end.getByRole("button", { name: "Закрыть" }).click();
+  await expect(end).toHaveCount(0);
+  // На том же месте может оказаться крестик доски, а второе касание подряд сайт не засчитывает.
+  await calm(page);
+}
+
 export async function askCoach(page: Page, question: string): Promise<void> {
   // На телефоне чат открывается значком в шапке, на компьютере он всегда рядом с доской.
   const chat = page.getByRole("button", { name: "Чат", exact: true });
@@ -65,7 +104,7 @@ export async function finishActiveGame(page: Page): Promise<void> {
   await expect(start.or(undoButton(page)).first()).toBeVisible();
   if (await start.isVisible()) return;
   await resign(page);
-  await page.getByRole("button", { name: "Новая партия" }).click();
+  await (await gameEnd(page)).getByRole("button", { name: "Новая партия" }).click();
 }
 
 /** Начинает партию с экрана новой партии. Там выбрано «Случайно», поэтому цвет называем сами. */

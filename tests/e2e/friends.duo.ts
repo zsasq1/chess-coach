@@ -1,5 +1,5 @@
 import { devices, expect, test as base, type Browser, type Page } from "@playwright/test";
-import { calm, move, settled } from "./helpers";
+import { calm, closeEnd, gameEnd, move, settled } from "./helpers";
 
 type Player = { page: Page; name: string; problems: string[] };
 /** Сервер на этом же компьютере: сроки короче, а сети между игроками нет. */
@@ -91,7 +91,8 @@ test("ник, дружба, вызов, партия до мата, рейтин
     const { page } = one;
     // Живая партия длится минуты, и ходы успевают оцениться. Эта сыграна за секунды.
     await page.waitForTimeout(3000);
-    await page.getByRole("link", { name: "Разобрать партию" }).click();
+    const report = (await gameEnd(page)).getByRole("link", { name: "Отчёт о партии" });
+    await report.click();
     const tapped = Date.now();
     const row = page.getByText("Точность", { exact: true }).locator("xpath=..");
     await expect(row).toContainText(/\d/);
@@ -121,11 +122,14 @@ test("часы идут одинаково, ничья, реванш с обме
   await button(b, "Принять ничью").click();
   for (const one of [a, b]) await expect(status(one)).toContainText("Ничья");
 
-  await calm(a.page);
-  await button(a, "Реванш").click();
+  // Один зовёт прямо из окна итога, второй уже вернулся к доске.
+  const end = await gameEnd(a.page);
+  await closeEnd(b.page);
+  await end.getByRole("button", { name: "Реванш" }).click();
   await expect(status(b)).toContainText(`${a.name} зовёт на реванш`);
   await calm(b.page);
   await button(b, "Принять реванш").click();
+  await expect(end, "началась новая партия").toHaveCount(0);
   await expect(status(b)).toContainText("Твой ход");
   for (const [ply, uci] of ["e2e4", "c7c5"].entries()) await play(ply % 2 ? a : b, ply % 2 ? b : a, uci);
   await button(b, "Сдаться").click();
@@ -134,8 +138,7 @@ test("часы идут одинаково, ничья, реванш с обме
   await expect(status(b)).toContainText("Поражение");
   await expect(status(a)).toContainText("Победа");
   // Обратно к друзьям: счёт встреч уже новый.
-  await calm(a.page);
-  await button(a, "К друзьям").click();
+  await (await gameEnd(a.page)).getByRole("button", { name: "К друзьям" }).click();
   await button(a, "Посмотреть всё").click();
   await expect(a.page.getByRole("listitem", { name: b.name })).toContainText("1");
   clean(a, b);
@@ -204,7 +207,7 @@ test("друг ещё не на сайте: вызов ждёт, а партия
   await expect(status(black)).toContainText("Победа");
 
   // Второе устройство: тот же ник по коду, и партия там уже есть.
-  await calm(a.page);
+  await closeEnd(a.page);
   await button(a, "К друзьям").click();
   await a.page.locator("#my-nick").click();
   await button(a, "Показать код").click();

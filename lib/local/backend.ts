@@ -3,7 +3,7 @@ import { HttpError } from "../errors";
 import { nextReview } from "../game/repetition";
 import type { Progress } from "../game/levels";
 import { addPoints, type SkillProgress } from "../game/skills";
-import { DEFAULT_SETTINGS, type NewPuzzle, type Puzzle, type SavedGame } from "../game/types";
+import { DEFAULT_SETTINGS, sameMoves, type NewPuzzle, type Puzzle, type SavedGame } from "../game/types";
 import { erase, read, readAll, write } from "./store";
 
 /** Те же адреса и ответы, что у сервера в app/api, но всё происходит в браузере. */
@@ -43,6 +43,12 @@ async function games({ method, params, id, json }: Call): Promise<unknown> {
       return { ok: true };
     }
     if (!saved) throw new HttpError(404, "Такой партии нет");
+    if (method === "PATCH") {
+      const { moves } = json as Partial<SavedGame>;
+      // Пока отчёт считал начатую партию, в другой вкладке её доиграли: оценки прежних ходов обрезали бы её.
+      if (!moves || sameMoves(saved.moves, moves)) await write("games", { ...saved, ...(json as object) });
+      return { ok: true };
+    }
     return saved;
   }
   const all = (await readAll<Game>("games")).sort(newest);

@@ -22,6 +22,7 @@ import { CoachBubble } from "./CoachBubble";
 import { CoachFace, preloadFaces } from "./CoachFace";
 import { AskForm, Conversation, UNSURE_NOTE } from "./Conversation";
 import { classColor, MoveBadge } from "./MoveBadge";
+import { END_BUTTON, EndButton } from "./EndButton";
 import { EvalBar } from "./EvalBar";
 import { SettingsButton, SettingsSheet } from "./GameSettings";
 import { Icon } from "./icons";
@@ -32,8 +33,11 @@ import { TopBar } from "./Page";
 import { PieceImage } from "./PieceImage";
 import { Tool } from "./review/Stage";
 import { SetupPanel } from "./SetupPanel";
+import { useGameEnd } from "./useGameEnd";
 
 const POINTS = { win: 1, draw: 0.5, loss: 0 } as const;
+/** «3,5» */
+const points = (sum: number) => String(sum).replace(".", ",");
 const RESULT = { win: "Победа", draw: "Ничья", loss: "Поражение" } as const;
 
 /** Облачко в партии на телефоне. Пока в него входит пять обычных строк, шрифт крупнее; над облачком стоит строка с именем. */
@@ -102,6 +106,13 @@ export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" })
   const ended = useMemo(() => endOf({ phase, startFen, moves, playerColor }) !== null, [phase, startFen, moves, playerColor]);
 
   const over = game.phase === "over";
+  const end = useGameEnd(game.id, over);
+  // Партия кончилась, пока листали ходы: итог относится к последней позиции.
+  const [wasOver, setWasOver] = useState(over);
+  if (wasOver !== over) {
+    setWasOver(over);
+    setView(null);
+  }
   // Партия, в которой нажали «Сдаться» и ещё не подтвердили.
   const [resigning, setResigning] = useState<string | null>(null);
 
@@ -115,6 +126,8 @@ export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" })
   const planned = live ? game.planned : [];
   const pending = canMove(game) && planned.length > 0;
   const fen = planned.length ? lookAhead(move?.fen ?? game.startFen, planned) : (move?.fen ?? game.startFen);
+  const { seen } = end;
+  useLayoutEffect(seen, [seen, fen]);
   const message = game.chat.find(({ id }) => id === game.shown) ?? null;
   const question = message?.answers && game.chat.find(({ id }) => id === message.answers);
   const lastMessage = game.chat.at(-1);
@@ -133,17 +146,15 @@ export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" })
   };
 
   const go = (to: number) => setView(to >= last ? null : Math.max(-1, to));
-  const resign = () => {
-    // Итог относится к последней позиции, а не к той, которую листали.
-    setView(null);
-    game.resign();
-  };
   const ask = (text: string) => {
     unlockVoice();
     void game.ask(text);
   };
   // Пока тренер думает, лицо не меняется: об этом говорят точки в облачке.
-  const mood = message?.mood ?? "calm";
+  const wanted = message?.mood ?? "calm";
+  // Лицо в конце партии играет эмоцию один раз — в окне итога. На доске оно ждёт, а потом просто остаётся таким.
+  const [mood, setMood] = useState(end.busy ? "calm" : wanted);
+  if (mood !== wanted && !end.busy) setMood(wanted);
 
   if (setup) {
     // Бота выбирают на своём экране.
@@ -246,7 +257,7 @@ export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" })
   ) : resigning === game.id ? (
     <Fragment key="resign">
       <button type="button" className={BIG} onClick={() => setResigning(null)}>Играть дальше</button>
-      <button type="button" className={`${BIG} bg-alarm text-[#2a0a05]`} onClick={resign}>Сдаться</button>
+      <button type="button" className={`${BIG} bg-alarm text-[#2a0a05]`} onClick={game.resign}>Сдаться</button>
     </Fragment>
   ) : pending ? (
     <Fragment key="confirm">
@@ -287,6 +298,7 @@ export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" })
             <div className="relative flex min-h-0 max-wide:flex-1 max-wide:px-4 wide:flex-1 wide:pt-1 wide:pb-1.5 tall:wide:pb-2.5">
               <div className={`flex min-w-0 flex-1 gap-3.5 rounded-xl wide:rounded-md ${quiet ? "bg-panel" : ""}`}>
                 <Avatar
+                  onOpen={end.reopen}
                   score={
                     <>
                       <span className="wide:hidden">{score ? `Ты ${score.player.toFixed(1)} : ${score.coach.toFixed(1)}` : "\u00a0"}</span>
@@ -509,7 +521,7 @@ export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" })
           </div>
         )}
         {!bot && <AskForm onAsk={ask} busy={game.answering} placeholder="Спроси: почему не конь f3?" />}
-        {!over && <Resign onResign={resign} />}
+        {!over && <Resign onResign={game.resign} />}
       </aside>
 
       <Overlay open={chatting} onClose={closeChat} label={`${name}, разговор`} id="chat" opener="chat-button">
@@ -524,14 +536,36 @@ export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" })
         </div>
       </Overlay>
       {settingsSheet}
+      {end.code && (
+        <end.code.CoachEnd
+          game={game}
+          open={end.open}
+          onClose={end.close}
+          opener={END_BUTTON}
+          name={name}
+          // Имя тренера человек придумывает сам, и просклонять его нечем.
+          against={bot?.against ?? "тренера"}
+          instead={score ? `Счёт ${points(score.player)} : ${points(score.coach)}` : ""}
+          href={`/review?id=${game.id}`}
+          actions={
+            <>
+              <button type="button" className={BIG} onClick={() => { unlockVoice(); game.rematch(); }}>Реванш</button>
+              <button type="button" className={BIG} onClick={game.leave}>Новая партия</button>
+            </>
+          }
+        />
+      )}
     </div>
   );
 }
 
-/** Портрет со счётом всех партий внизу. На телефоне он во всю высоту блока: чем она меньше, тем меньше портрет, и лицо видно целиком. */
-function Avatar({ score, className, children }: { score: ReactNode; className: string; children: ReactNode }) {
+/**
+ * Портрет со счётом всех партий внизу. На телефоне он во всю высоту блока: чем она меньше, тем меньше портрет, и лицо видно целиком.
+ * onOpen — партия кончилась: нажатие на портрет снова открывает итог.
+ */
+function Avatar({ score, onOpen, className, children }: { score: ReactNode; onOpen?: (() => void) | null; className: string; children: ReactNode }) {
   return (
-    <div className={`flex shrink-0 flex-col overflow-hidden rounded-md ${className}`}>
+    <div className={`relative flex shrink-0 flex-col overflow-hidden rounded-md ${className}`}>
       <div className="min-h-0 flex-1 overflow-hidden">{children}</div>
       <span
         className="block shrink-0 bg-[#55524e] text-center text-xs leading-4 font-bold whitespace-nowrap tabular-nums max-wide:text-[0.6875rem] max-wide:leading-5 coach-md:text-[0.8125rem] coach-md:leading-6"
@@ -540,10 +574,15 @@ function Avatar({ score, className, children }: { score: ReactNode; className: s
         <span className="sr-only">Счёт: </span>
         {score}
       </span>
+      {onOpen && (
+        <>
+          <span className="badge-pop absolute top-1 right-1 grid size-6 place-items-center rounded-full bg-go text-go-ink tiny:size-5 wide:size-5.5" aria-hidden="true"><Icon name="star" className="size-4 tiny:size-3.5" /></span>
+          <EndButton onClick={onOpen} className="inset-0 rounded-[inherit]" />
+        </>
+      )}
     </div>
   );
 }
-
 
 /** Компьютер: «Сдаться» с подтверждением. */
 function Resign({ onResign }: { onResign: () => void }) {

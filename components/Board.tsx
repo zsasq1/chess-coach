@@ -9,7 +9,7 @@ import type { SquareArrow } from "@/lib/coach/facts";
 import type { MoveClass } from "@/lib/engine/classify";
 import { useSettings } from "@/lib/game/settings";
 import { classColor, MoveBadge } from "./MoveBadge";
-import { BOARD_IMAGE, PieceImage } from "./PieceImage";
+import { BOARD_IMAGE, LAST_MOVE, PieceImage } from "./PieceImage";
 
 export type BoardProps = {
   id: string;
@@ -54,7 +54,6 @@ const PIECES = Object.fromEntries(
 const LABEL: CSSProperties = { zIndex: 7, fontSize: "clamp(9px, 2.5vw, 13px)", lineHeight: 1, pointerEvents: "none" };
 const halo = (color: string) => `0 0 0.15em ${color}, 0 0 0.3em ${color}`;
 
-const LAST_MOVE = "rgb(62 112 148 / 0.48)";
 const WRONG_MOVE = "rgb(216 67 47 / 0.55)";
 const PLANNED = "rgb(222 62 48 / 0.68)";
 const MARK = "rgb(92 168 214 / 0.85)";

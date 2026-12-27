@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { SavedGame } from "@/lib/game/types";
 import { botOf } from "@/lib/bots";
-import { bubble, fen, hidden, move, myTurn, newGame, settled, undoButton } from "./helpers";
+import { bubble, closeEnd, fen, hidden, holdEngine, move, myTurn, newGame, settled, undoButton } from "./helpers";
 import { putGame, sample } from "./report";
 import { expectStage, PHONES } from "./stage";
 
@@ -25,23 +25,6 @@ async function open(page: Page, game = START): Promise<void> {
   await page.goto("./bots/");
   await myTurn(page);
   await settled(page);
-}
-/** Останавливает движок: бот ходит только после release. */
-async function holdEngine(page: Page): Promise<() => Promise<void>> {
-  await page.evaluate(() => {
-    const send = Worker.prototype.postMessage;
-    const waiting: (() => void)[] = [];
-    Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]) {
-      waiting.push(() => send.apply(this, args as [unknown]));
-    };
-    Object.assign(window, {
-      releaseEngine: () => {
-        Worker.prototype.postMessage = send;
-        waiting.forEach((run) => run());
-      },
-    });
-  });
-  return () => page.evaluate(() => (window as unknown as { releaseEngine(): void }).releaseEngine());
 }
 /** Переход по меню, без перезагрузки: партия остаётся в памяти. */
 async function visit(page: Page, section: "Играть" | "Боты"): Promise<void> {
@@ -101,6 +84,7 @@ test("партия с ботом: приветствие, ошибка без о
   await myTurn(page);
   await button(page, "Сдаться").click();
   await button(page, "Сдаться").click();
+  await closeEnd(page);
   await expect(bubble(page)).toHaveText(`Поражение. Партия закончилась сдачей.${GOSHA.won}`);
   await expect(page.getByRole("link", { name: "Разобрать партию" }).filter({ visible: true })).toHaveAttribute("href", /\/review\/?\?id=bot-1$/);
   await button(page, "Новая партия").click();
@@ -189,6 +173,7 @@ for (const { width, height, control } of PHONES) {
     expect(await expectStage(page, control, "подсказка")).toEqual(board);
     await button(page, "Сдаться").click();
     await button(page, "Сдаться").click();
+    await closeEnd(page);
     await expect(bubble(page)).toContainText(GOSHA.won);
     await settled(page);
     expect(await expectStage(page, control, "конец партии")).toEqual(board);
@@ -205,6 +190,7 @@ test("самый узкий телефон: итог и слова бота ви
   await open(page, { ...botGame("8/8/3k4/8/8/3K4/8/R6r b - - 98 90", [rook]), bot: lev.id });
   const board = await page.getByTestId("board").boundingBox();
   await move(page, "a1", "a5");
+  await closeEnd(page);
   await expect(bubble(page)).toHaveText(`Ничья. Пятьдесят ходов без взятий и ходов пешками.${lev.draw}`);
   await settled(page);
   expect(await hidden(page)).toBe(0);
@@ -225,6 +211,7 @@ test("самый узкий телефон: итог и слова бота ви
   await myTurn(page);
   await button(page, "Сдаться").click();
   await button(page, "Сдаться").click();
+  await closeEnd(page);
   await expect(bubble(page)).toContainText(marina.won);
   await settled(page);
   expect(await hidden(page)).toBe(0);

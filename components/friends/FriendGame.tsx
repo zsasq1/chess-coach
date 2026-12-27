@@ -2,7 +2,7 @@
 
 import { DEFAULT_POSITION } from "chess.js";
 import Link from "next/link";
-import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { parseUci } from "@/lib/chess/notation";
 import { other } from "@/lib/chess/pieces";
 import { lookAhead } from "@/lib/chess/premove";
@@ -12,12 +12,14 @@ import { CLAIM_AFTER_MS, colorOf, timeLabel, type EndReason, type LiveGame } fro
 import { fenOf, isMyTurn, movesBy, planFrom, useTable, type TableState } from "@/lib/friends/table";
 import { useSettings } from "@/lib/game/settings";
 import { BIG, MoveStrip, ToolRow } from "../BottomBar";
+import { END_BUTTON, EndButton } from "../EndButton";
 import { SettingsButton, SettingsSheet } from "../GameSettings";
 import { Icon } from "../icons";
 import { LazyBoard } from "../LazyBoard";
 import { TopBar } from "../Page";
 import { Tool } from "../review/Stage";
 import { useArrowKeys } from "../review/useArrowKeys";
+import { useGameEnd, type GameEndState } from "../useGameEnd";
 import { Countdown } from "./Clock";
 import { PlayerBar } from "./PlayerBar";
 import { keepRival } from "./resume";
@@ -46,11 +48,50 @@ const REASON: Record<EndReason, string | [string, string]> = {
 /** Партия с другом. Всё берёт из useTable, а без партии ничего не показывает. */
 export function FriendGame() {
   const table = useTable();
-  // Новая партия, например реванш, начинается с чистого экрана.
-  return table.game && <Game key={table.game.id} table={table} game={table.game} />;
+  const { game, me, rematch, settled } = table;
+  const over = game?.over ?? null;
+  // Отменённой партии как не было: итога у неё нет.
+  const end = useGameEnd(game?.id ?? "", over !== null && over.reason !== "aborted");
+  if (!game) return null;
+  const color = colorOf(game, me);
+  const [own, friend] = color === "w" ? [game.white, game.black] : [game.black, game.white];
+  return (
+    <>
+      {/* Новая партия, например реванш, начинается с чистого экрана. А окно прежней закрывается уже над ней. */}
+      <Game key={game.id} table={table} game={game} end={end} />
+      {end.code && (
+        <end.code.FriendEnd
+          game={game}
+          me={me}
+          open={end.open}
+          onClose={end.close}
+          opener={END_BUTTON}
+          name={friend.name}
+          rating={over?.ratings?.[color]}
+          // Новый рейтинг приходит вместе с ответом сервера.
+          instead={game.rated ? `Рейтинг ${own.rating}` : "Без рейтинга"}
+          invitation={table.note ?? invitationText(table, friend.name)}
+          sudden={rematch?.by === "friend"}
+          href={settled ? `/review?id=${game.id}` : null}
+          actions={
+            <RematchButtons table={table}>
+              <button type="button" className={BIG} disabled={!settled} onClick={table.leave}>К друзьям</button>
+            </RematchButtons>
+          }
+        />
+      )}
+    </>
+  );
 }
 
-function Game({ table, game }: { table: TableState; game: LiveGame }) {
+/** Что с реваншем. Отменённую партию никто не проиграл: реванш там ни при чём. */
+function invitationText({ game, rematch }: TableState, name: string): string | null {
+  if (!rematch) return null;
+  const [call, answer, start] = game!.over?.reason === "aborted" ? ["сыграть снова", "Ждём ответа друга", "Начинаем партию"] : ["на реванш", "Ждём ответа на реванш", "Начинаем реванш"];
+  return { friend: `${name} зовёт ${call}`, me: answer, both: start }[rematch.by];
+}
+
+function Game({ table, game, end }: { table: TableState; game: LiveGame; end: GameEndState }) {
   const { line, planned, clockAt, awayAt, rematch } = table;
   const premove = useSettings((state) => state.premove);
   const [view, setView] = useState<number | null>(null);
@@ -83,6 +124,14 @@ function Game({ table, game }: { table: TableState; game: LiveGame }) {
   const shown = live ? planned : [];
   const here = fenOf(line.slice(0, index + 1));
   const fen = shown.length ? lookAhead(here, shown) : here;
+  const { seen } = end;
+  useLayoutEffect(seen, [seen, fen]);
+  // Партия кончилась, пока листали ходы: итог относится к последней позиции.
+  const [wasOver, setWasOver] = useState(over !== null);
+  if (wasOver !== (over !== null)) {
+    setWasOver(over !== null);
+    setView(null);
+  }
   const fens = useMemo(() => [DEFAULT_POSITION, ...line.slice(0, index + 1).map((step) => step.fen)], [line, index]);
 
   const offline = useOffline() && !over;
@@ -101,10 +150,7 @@ function Game({ table, game }: { table: TableState; game: LiveGame }) {
     if (over) {
       const verdict = over.reason === "aborted" ? "Партия отменена" : over.winner === null ? "Ничья" : over.winner === color ? "Победа" : "Поражение";
       const reason = REASON[over.reason];
-      // Отменённую партию никто не проиграл: реванш там ни при чём.
-      const [call, answer, start] = over.reason === "aborted" ? ["сыграть снова", "Ждём ответа друга", "Начинаем партию"] : ["на реванш", "Ждём ответа на реванш", "Начинаем реванш"];
-      const invitation = rematch && { friend: `${name} зовёт ${call}`, me: answer, both: start }[rematch.by];
-      return [verdict, invitation || (typeof reason === "string" ? reason : reason[over.winner === color ? 0 : 1])];
+      return [verdict, invitationText(table, name) ?? (typeof reason === "string" ? reason : reason[over.winner === color ? 0 : 1])];
     }
     if (offline) return ["Нет связи", table.unsent ? "Ход отправится сам. Часы идут" : "Подключаюсь снова. Часы идут"];
     const turn = pending ? "Подтверди ход" : myTurn ? "Твой ход" : `Ходит ${name}`;
@@ -134,8 +180,6 @@ function Game({ table, game }: { table: TableState; game: LiveGame }) {
         type="button"
         className={`${BIG} bg-alarm text-[#2a0a05]`}
         onClick={() => {
-          // Итог относится к последней позиции, а не к той, которую листали.
-          setView(null);
           setResigning(false);
           table.resign();
         }}
@@ -190,17 +234,23 @@ function Game({ table, game }: { table: TableState; game: LiveGame }) {
       <div className="stage min-h-0 flex-1 wide:grid wide:flex-none wide:grid-cols-[minmax(0,calc(var(--screen)-2.5rem))_clamp(23rem,32%,25rem)] wide:grid-rows-[auto_auto_minmax(0,1fr)_auto_auto] wide:justify-center wide:gap-x-6">
         <div aria-hidden="true" className="hidden rounded-xl bg-panel wide:col-start-2 wide:row-span-5 wide:row-start-1 wide:block" />
         <div className="flex items-center gap-3 wide:col-start-2 wide:row-start-1 wide:h-20 wide:pr-3 wide:pl-5 not-tall:max-wide:absolute not-tall:max-wide:inset-x-13.5 not-tall:max-wide:top-0 not-tall:max-wide:h-(--topbar) tall:max-wide:mx-4 tall:max-wide:h-[clamp(2.75rem,calc(var(--screen)-var(--safe-bottom)-45.5rem),4rem)] tall:max-wide:rounded-xl tall:max-wide:bg-panel tall:max-wide:px-4">
-          <div aria-live="polite" data-testid="table-status" className="min-w-0 flex-1">
-            <div className="flex items-baseline gap-2">
-              <p className={`min-w-0 flex-1 truncate text-lg/[1.4rem] font-bold not-tall:max-wide:text-base/[1.125rem] tiny:text-[0.9375rem]/[1.125rem]! wide:text-xl/tight ${offline ? "text-brass" : over?.winner === color ? "text-go" : !over && !myTurn && !offered ? "text-ink/80" : ""}`}>{title}</p>
-              {ratings && (
-                <p data-testid="rating" className="shrink-0 animate-appear text-base/[1.4rem] font-bold whitespace-nowrap tabular-nums [--from-y:0] not-tall:max-wide:text-sm/[1.125rem] tiny:text-xs/[1.125rem]!">
-                  <span className="sr-only">Рейтинг: </span>
-                  {ratings.before} → {ratings.after} <span className={gain > 0 ? "text-go" : gain < 0 ? "text-alarm" : "text-muted"}>({gain > 0 ? "+" : gain < 0 ? "−" : ""}{Math.abs(gain)})</span>
-                </p>
-              )}
+          <div className="relative min-w-0 flex-1">
+            <div aria-live="polite" data-testid="table-status">
+              <div className="flex items-baseline gap-2">
+                <p className={`min-w-0 flex-1 truncate text-lg/[1.4rem] font-bold not-tall:max-wide:text-base/[1.125rem] tiny:text-[0.9375rem]/[1.125rem]! wide:text-xl/tight ${offline ? "text-brass" : over?.winner === color ? "text-go" : !over && !myTurn && !offered ? "text-ink/80" : ""}`}>{title}</p>
+                {ratings && (
+                  <p data-testid="rating" className="shrink-0 animate-appear text-base/[1.4rem] font-bold whitespace-nowrap tabular-nums [--from-y:0] not-tall:max-wide:text-sm/[1.125rem] tiny:text-xs/[1.125rem]!">
+                    <span className="sr-only">Рейтинг: </span>
+                    {ratings.before} → {ratings.after} <span className={gain > 0 ? "text-go" : gain < 0 ? "text-alarm" : "text-muted"}>({gain > 0 ? "+" : gain < 0 ? "−" : ""}{Math.abs(gain)})</span>
+                  </p>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <p data-testid="table-note" className={`line-clamp-2 min-w-0 flex-1 text-[0.9375rem]/[1.15rem] not-tall:max-wide:text-[0.8125rem]/[0.9rem] wide:text-[0.9375rem]/snug ${table.note ? "text-brass" : over && rematch?.by === "friend" ? "font-semibold text-ink" : "text-muted"}`}>{table.note ?? sub}</p>
+                {end.reopen && <Icon name="star" className="badge-pop -my-1 size-4.5 shrink-0 text-go not-tall:max-wide:size-4" />}
+              </div>
             </div>
-            <p data-testid="table-note" className={`line-clamp-2 text-[0.9375rem]/[1.15rem] not-tall:max-wide:text-[0.8125rem]/[0.9rem] wide:text-[0.9375rem]/snug ${table.note ? "text-brass" : over && rematch?.by === "friend" ? "font-semibold text-ink" : "text-muted"}`}>{table.note ?? sub}</p>
+            {end.reopen && <EndButton onClick={end.reopen} className="inset-x-0 top-1/2 h-full min-h-11 -translate-y-1/2 rounded-lg" />}
           </div>
           <div className="hidden wide:block">{over ? <Leave table={table} /> : <SettingsButton id="settings-side" onClick={tune} />}</div>
         </div>
@@ -251,9 +301,26 @@ function Game({ table, game }: { table: TableState; game: LiveGame }) {
   );
 }
 
-/** Кнопки законченной партии. Приглашение на реванш и ответ на него — на том же месте. */
+/** Кнопки законченной партии под доской. */
 function Endgame({ table, aborted }: { table: TableState; aborted: boolean }) {
-  const { game, rematch, settled, again, noAgain, leave } = table;
+  const { game, settled, leave } = table;
+  return (
+    <RematchButtons table={table} aborted={aborted}>
+      {aborted ? (
+        <button type="button" className={`${BIG} btn-go`} disabled={!settled} onClick={leave}>К друзьям</button>
+      ) : settled ? (
+        <Link href={`/review?id=${game!.id}`} className={`${BIG} btn-go wide:flex-[1.35]`}>Разобрать партию</Link>
+      ) : (
+        // Партия попадёт в «Партии», как только сервер подтвердит итог.
+        <button type="button" className={`${BIG} btn-go wide:flex-[1.35]`} disabled>Разобрать партию</button>
+      )}
+    </RematchButtons>
+  );
+}
+
+/** Реванш: позвать, передумать, ответить. Одинаково под доской и в окне итога. children — вторая кнопка: её место занимает ответ на приглашение. */
+function RematchButtons({ table, aborted = false, children }: { table: TableState; aborted?: boolean; children: ReactNode }) {
+  const { rematch, settled, again, noAgain } = table;
   if (rematch?.by === "both") return <button key="both" type="button" className={`${BIG} btn-go`} disabled>Начинаем…</button>;
   if (rematch?.by === "friend") {
     return (
@@ -270,14 +337,7 @@ function Endgame({ table, aborted }: { table: TableState; aborted: boolean }) {
       ) : (
         <button type="button" data-act="again" className={BIG} disabled={!settled} onClick={again}>{aborted ? "Сыграть снова" : "Реванш"}</button>
       )}
-      {aborted ? (
-        <button type="button" className={`${BIG} btn-go`} disabled={!settled} onClick={leave}>К друзьям</button>
-      ) : settled ? (
-        <Link href={`/review?id=${game!.id}`} className={`${BIG} btn-go wide:flex-[1.35]`}>Разобрать партию</Link>
-      ) : (
-        // Партия попадёт в «Партии», как только сервер подтвердит итог.
-        <button type="button" className={`${BIG} btn-go wide:flex-[1.35]`} disabled>Разобрать партию</button>
-      )}
+      {children}
     </Fragment>
   );
 }

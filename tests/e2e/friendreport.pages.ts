@@ -3,7 +3,7 @@ import { CLASS_LABEL, type MoveClass } from "@/lib/engine/classify";
 import { buildReport, stepOf } from "@/lib/game/report";
 import type { SavedGame } from "@/lib/game/types";
 import { openTable } from "./friendtable";
-import { bubble, settled } from "./helpers";
+import { bubble, gameEnd, settled } from "./helpers";
 import { openReport, putGame, sample } from "./report";
 
 const board = (page: Page) => page.getByTestId("board");
@@ -172,7 +172,7 @@ test("телефон закрыл базу браузера, пока сайт �
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Storage.clearDataForOrigin", { origin: new URL(page.url()).origin, storageTypes: "indexeddb" });
   table.end("w", "resign");
-  await page.getByRole("link", { name: "Разобрать партию" }).click();
+  await (await gameEnd(page)).getByRole("link", { name: "Отчёт о партии" }).click();
   await expect(page.getByText("Точность", { exact: true }).locator("xpath=..")).toContainText(/\d/);
   expect((await stored(page, table.game!.id)).outcome).toBe("win");
 });

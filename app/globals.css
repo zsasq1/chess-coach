@@ -531,6 +531,471 @@ html:has(#game-settings[data-open]) .gear {
   rotate: 90deg;
 }
 
+/*
+ * Окно в конце партии. На телефоне занимает весь экран, шире 40rem — карточка посередине, на низком экране в две колонки.
+ * Размеры считаются от самого окна (cqh, cqw), поэтому на любом экране всё помещается без прокрутки:
+ * высоты постоянные, свободное место забирает доска, а что осталось сверх неё, делится между блоками поровну.
+ */
+.finale {
+  position: absolute;
+  inset: 0;
+  padding: var(--safe-top) env(safe-area-inset-right) max(0px, var(--safe-bottom) - 0.5rem) env(safe-area-inset-left);
+  container: finale / size;
+  opacity: 0;
+  translate: 0 1.5rem;
+  transition: opacity 160ms ease-out, translate 220ms var(--ease-leave);
+}
+/* Открывается сразу на месте: движутся части окна, каждая по-своему. */
+dialog[data-open] .finale {
+  opacity: 1;
+  translate: none;
+  transition: none;
+  &:not([data-play]) {
+    transition: opacity 240ms ease-out, translate 320ms var(--ease-soft);
+  }
+}
+.finale-ground {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+/* Доска игрока крупными клетками: пять в ряд. Затемнена так, что белые буквы видны и на светлой. */
+.finale-stone {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 38%;
+  background-image: linear-gradient(rgb(40 39 37 / 0.58), rgb(40 39 37 / 0.72) 35%, rgb(40 39 37 / 0.85) 70%, var(--color-ground)), var(--stone);
+  background-size: 100% 100%, 160% auto;
+}
+.finale-close {
+  position: absolute;
+  z-index: 3;
+  top: calc(var(--safe-top) + 0.25rem);
+  right: calc(env(safe-area-inset-right) + 0.375rem);
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.5rem;
+  color: rgb(242 241 238 / 0.85);
+  cursor: pointer;
+  filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.5));
+  &:hover {
+    color: var(--color-ink);
+  }
+}
+.finale-body {
+  /* Ширина колонки. */
+  --wide: 100cqw;
+  --control: clamp(3rem, 14cqh - 3.3rem, 3.5rem);
+  --side: clamp(0.75rem, 0.07 * var(--wide) - 0.75rem, 1rem);
+  --text: clamp(0.9375rem, 2.2cqh, 1.0625rem);
+  --gap: clamp(0.4375rem, 2.6cqh - 0.5rem, 0.875rem);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--gap);
+  height: 100%;
+  padding-block: 0.25rem max(0.5rem, var(--gap));
+}
+.finale-side {
+  display: contents;
+}
+.finale-body > .finale-side > * {
+  flex: none;
+}
+.finale-head,
+.finale-rating {
+  position: relative;
+  z-index: 2;
+  padding-inline: var(--side);
+  text-align: center;
+  font-weight: 700;
+  text-shadow: 0 1px 6px rgb(0 0 0 / 0.55);
+}
+/* Высота строки постоянная, а буквы тем крупнее, чем короче слова: слева и справа остаётся место крестику. */
+.finale-title {
+  display: grid;
+  place-items: center;
+  height: 2.75rem;
+  font-size: min(clamp(2rem, 6.4cqh - 0.25rem, 2.75rem), (var(--wide) - 7.25rem) / var(--len) / 0.6);
+  font-weight: 900;
+  white-space: nowrap;
+}
+.finale-reason {
+  overflow: hidden;
+  margin-top: clamp(0rem, 1cqh - 0.25rem, 0.25rem);
+  font-size: var(--text);
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.finale-rival {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: calc(1.75 * var(--text));
+  margin-top: clamp(0.25rem, 1.6cqh - 0.2rem, 0.75rem);
+  /* Приглашение на реванш вместе с длинным ником мельче, но видно целиком. */
+  font-size: clamp(0.8125rem, (var(--wide) - 2 * var(--side) - 2.25rem) / var(--len) / 0.6, var(--text));
+  > :first-child {
+    flex: none;
+    height: 100%;
+    aspect-ratio: 1;
+    overflow: hidden;
+    border-radius: 0.4375rem;
+    background: #d8d6ce;
+  }
+}
+.finale-rating {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em;
+  height: 1.35em;
+  font-size: clamp(1.5rem, 4.2cqh, 2rem);
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.finale-body > .finale-side > .finale-board {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  flex: 1 1 0;
+  place-items: center;
+  min-height: 0;
+  max-height: min(0.68 * var(--wide), 38cqh);
+  container-type: size;
+}
+.finale-square {
+  position: relative;
+  width: 100cqmin;
+  height: 100cqmin;
+  border-radius: clamp(0.75rem, 6cqmin, 1.25rem);
+  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.35);
+}
+.finale-king {
+  position: absolute;
+  inset: 0;
+  background-size: contain;
+  /* Опора у края подставки: туда король и валится. */
+  transform-origin: calc(50% + var(--way) * 22%) 86%;
+  &[data-act="falls"] {
+    transform: translate(calc(var(--way) * -46%), 0) rotate(calc(var(--way) * 90deg)) scale(1.08);
+  }
+}
+/* Поле упавшего короля горит, как при шахе. */
+.finale-fallen {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, rgb(216 67 47 / 0.95) 20%, rgb(216 67 47 / 0.15) 75%);
+}
+.finale-bits {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  > i {
+    grid-area: 1 / 1;
+    width: var(--size);
+    height: var(--size);
+    border-radius: 1px;
+    opacity: 0;
+  }
+}
+.finale-actions {
+  display: flex;
+  gap: 0.75rem;
+  padding-inline: var(--side);
+  /* Одинаковы на всех экранах, что бы ни прислала страница партии. */
+  > * {
+    flex: 1 1 0;
+  }
+}
+.finale .btn {
+  height: var(--control);
+  border-radius: 1rem;
+  font-size: clamp(1rem, 2.3cqh, 1.0625rem);
+}
+/* На самом узком телефоне «Принять реванш» иначе касается краёв кнопки. */
+@media (width < 22rem) {
+  .finale-actions > .btn {
+    font-size: 0.9375rem;
+  }
+}
+.finale-coach {
+  display: flex;
+  gap: 0.875rem;
+  height: clamp(5.5rem, 14.5cqh - 0.2rem, 6.75rem);
+  padding-inline: var(--side);
+}
+.finale-face {
+  flex: none;
+  height: 100%;
+  width: clamp(4rem, 0.22 * var(--wide), 5.625rem);
+  border-radius: 0.75rem;
+  background-position: center;
+  > canvas {
+    object-fit: cover;
+  }
+}
+.finale-bubble {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  padding: 0.25rem clamp(0.625rem, 0.05 * var(--wide) - 0.375rem, 0.875rem);
+  border-radius: 0.75rem 0.75rem 0.75rem 0;
+  background: var(--color-paper);
+  color: var(--color-paper-ink);
+  font-size: clamp(0.875rem, 0.025 * var(--wide) + 0.375rem, 1rem);
+  font-weight: 500;
+  line-height: 1.3;
+  /* Строки полные: на узком экране длинной мысли нужна каждая. */
+  text-wrap-style: auto;
+  > p {
+    text-wrap-style: inherit;
+  }
+}
+.finale-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+  padding-inline: var(--side);
+}
+.finale-tile {
+  display: grid;
+  place-items: center;
+  height: clamp(3rem, 7.6cqh, 3.75rem);
+  border-radius: 0.75rem;
+  background: rgb(255 255 255 / 0.045);
+}
+.finale-label {
+  display: block;
+  margin-top: 0.1875rem;
+  text-align: center;
+  font-size: min(0.9375rem, ((var(--wide) - 2 * var(--side) - 1rem) / 3 - 1rem) / var(--len) / 0.58);
+  font-weight: 600;
+  /* Строка одной высоты и у мелкой подписи: числа в плитках стоят вровень. */
+  line-height: 1.125rem;
+}
+.finale-go {
+  padding-inline: var(--side);
+  > .btn {
+    font-size: clamp(1.125rem, 2.8cqh, 1.375rem);
+    font-weight: 800;
+  }
+}
+
+/* Телефон: окно во весь экран, поэтому страница под ним не размывается, а просто темнеет. */
+@media (width < 40rem) {
+  #game-end .veil {
+    background: var(--color-ground);
+    backdrop-filter: none;
+  }
+  /* Доска уже летит в окно: второй на прежнем месте быть не должно. */
+  html:has(#game-end[data-open]) [data-testid="board"] {
+    opacity: 0;
+  }
+}
+@media (width >= 40rem) {
+  .finale {
+    width: 27rem;
+    height: min(46rem, 100dvh - 3rem);
+    margin: auto;
+    padding: 0;
+    border-radius: 1.5rem;
+  }
+  .finale-ground {
+    background: var(--color-ground);
+    box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 0.45);
+  }
+  .finale-close {
+    top: 0.5rem;
+    right: 0.5rem;
+  }
+  .finale-body {
+    padding-block: 0.5rem 1rem;
+  }
+}
+/* Телефон боком и низкое окно: слева итог и доска, справа всё остальное. */
+@media (width >= 40rem) and (height < 40rem) {
+  .finale {
+    width: min(46rem, 100vw - 2rem - env(safe-area-inset-left) - env(safe-area-inset-right));
+    height: min(28rem, 100dvh - 1rem);
+  }
+  .finale-stone {
+    height: 62%;
+    background-size: 100% 100%, 100% auto;
+  }
+  .finale-body {
+    --wide: 50cqw;
+    flex-direction: row;
+    gap: 0;
+  }
+  .finale-body > .finale-side > .finale-board {
+    max-height: none;
+  }
+  .finale-side {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: var(--gap);
+    min-width: 0;
+    &:last-child {
+      justify-content: center;
+      gap: 0.75rem;
+      padding-top: 2.25rem;
+    }
+  }
+}
+
+/*
+ * Движение окна итога: один раз, около полутора секунд. --at — когда начинает каждая часть.
+ * Доску с места большой ведёт GameEnd.tsx, числа добегают там же.
+ */
+.finale[data-play] {
+  .finale-ground {
+    animation: finale-fade 280ms ease-out backwards;
+  }
+  .finale-stone {
+    animation: finale-stone 620ms var(--ease-glide) backwards;
+  }
+  .rise {
+    animation: appear 380ms var(--ease-soft) var(--at) backwards;
+  }
+  .finale-title {
+    --from-blur: 14px;
+    --from-y: 0.75rem;
+    animation-duration: 460ms;
+  }
+  .finale-face {
+    --from-x: -1.75rem;
+    --from-y: 0;
+    animation: appear 420ms var(--ease-soft) 420ms backwards;
+  }
+  .finale-bubble {
+    transform-origin: 0 100%;
+    animation: finale-grow 420ms var(--ease-soft) 520ms backwards;
+  }
+  .finale-tile {
+    animation: finale-pop 380ms cubic-bezier(0.2, 1.4, 0.4, 1) var(--at) backwards;
+  }
+  .finale-go {
+    animation: finale-lift 420ms var(--ease-soft) 800ms backwards;
+  }
+  .finale-king[data-act="falls"] {
+    animation: finale-topple 760ms 380ms backwards;
+  }
+  /* Доска вздрагивает, когда король на неё рухнул. В этот же миг из-под неё вылетают клетки: BITS в GameEnd.tsx. */
+  &:has([data-act="falls"]) .finale-board {
+    animation: finale-thud 260ms var(--ease-soft) 805ms;
+  }
+  .finale-king[data-act="bows"] {
+    animation: finale-bow 760ms var(--ease-soft) 520ms;
+  }
+  .finale-bits > i {
+    animation: finale-burst 850ms backwards;
+  }
+}
+/* Пока палец мог идти к доске, окно нажатий не слышит. Мимо окна тоже: оно бы сразу закрылось. */
+.finale:not([data-ready]) :is(.finale-body, .finale-close),
+#game-end:has(.finale:not([data-ready])) .veil {
+  pointer-events: none;
+}
+@keyframes finale-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes finale-stone {
+  from {
+    opacity: 0;
+    transform: translateY(-45%);
+  }
+}
+@keyframes finale-grow {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+@keyframes finale-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+@keyframes finale-lift {
+  from {
+    opacity: 0;
+    transform: translateY(1.75rem);
+  }
+}
+/* Король качнулся назад, рухнул и дважды отскочил от доски. */
+@keyframes finale-topple {
+  0% {
+    transform: none;
+    animation-timing-function: var(--ease-soft);
+  }
+  26% {
+    transform: rotate(calc(var(--way) * -11deg)) scale(1.3);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.75, 0);
+  }
+  58% {
+    transform: translate(calc(var(--way) * -46%), 0) rotate(calc(var(--way) * 96deg)) scale(1.3);
+    animation-timing-function: ease-out;
+  }
+  72% {
+    transform: translate(calc(var(--way) * -46%), 0) rotate(calc(var(--way) * 76deg)) scale(1.24);
+    animation-timing-function: ease-in;
+  }
+  86% {
+    transform: translate(calc(var(--way) * -46%), 0) rotate(calc(var(--way) * 92deg)) scale(1.14);
+    animation-timing-function: ease-out;
+  }
+  93% {
+    transform: translate(calc(var(--way) * -46%), 0) rotate(calc(var(--way) * 87deg)) scale(1.1);
+    animation-timing-function: ease-in;
+  }
+}
+@keyframes finale-thud {
+  from {
+    transform: translateY(0.25rem);
+  }
+}
+@keyframes finale-bow {
+  45% {
+    transform: rotate(calc(var(--way) * 16deg)) scale(1.2);
+  }
+}
+@keyframes finale-burst {
+  0% {
+    opacity: 1;
+    transform: scale(0.6);
+    animation-timing-function: cubic-bezier(0.1, 0.7, 0.4, 1);
+  }
+  42% {
+    opacity: 1;
+    transform: translate(var(--x), var(--y)) rotate(var(--turn));
+    animation-timing-function: cubic-bezier(0.45, 0, 0.85, 0.65);
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--x) * 1.12), calc(var(--y) + 60cqmin)) rotate(calc(var(--turn) * 2));
+  }
+}
+
 /* Тень у нижнего края видна, только пока текст не дочитан. */
 .scroll-cue {
   background:

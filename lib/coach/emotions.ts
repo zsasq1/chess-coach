@@ -39,6 +39,9 @@ export const GAME_EMOTIONS = [
   "champion", "victory", "checkmate", "love", "focus", "embarrassed",
 ] as const satisfies readonly Emotion[];
 
+/** Лица, которые бывают в конце партии, см. outcomeMood. */
+export const END_EMOTIONS = ["champion", "victory", "checkmate", "love", "focus"] as const satisfies readonly Emotion[];
+
 /** В партиях, сыгранных до появления анимаций, записаны happy и worried. */
 export const MOODS = [...EMOTION_NAMES, "calm", "happy", "worried"] as const;
 export type Mood = (typeof MOODS)[number];

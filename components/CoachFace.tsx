@@ -22,9 +22,9 @@ function picture(emotion: Emotion): Promise<HTMLImageElement> {
 }
 
 /** Загружает эмоции заранее и по одной, чтобы во время партии лицо менялось сразу. */
-export async function preloadFaces(signal: AbortSignal): Promise<void> {
-  for (const emotion of GAME_EMOTIONS) {
-    if (signal.aborted) return;
+export async function preloadFaces(signal?: AbortSignal, emotions: readonly Emotion[] = GAME_EMOTIONS): Promise<void> {
+  for (const emotion of emotions) {
+    if (signal?.aborted) return;
     await picture(emotion).catch(() => undefined);
   }
 }
@@ -34,6 +34,10 @@ const SHOWN = { opacity: 1, filter: "blur(0px)" };
 
 /** Последняя сыгранная эмоция: если портрет открыт заново, например в чате, она не повторяется. */
 let played: Emotion | null = null;
+/** Новый повод: та же эмоция сыграет ещё раз, даже если спокойного лица между ними не было. */
+export function forgetPlayed(): void {
+  played = null;
+}
 
 /**
  * Портрет тренера: спокойное лицо, поверх него мягко проступает эмоция.

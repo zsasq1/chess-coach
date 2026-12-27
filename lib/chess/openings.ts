@@ -241,6 +241,9 @@ export function loadBook(): Promise<OpeningBook> {
   return book;
 }
 
+/** Не скачалась база дебютов — партия идёт дальше, не будет только названий. */
+export const library = (): Promise<OpeningBook> => loadBook().catch(() => ({ has: () => false, name: () => null }));
+
 /** Последнее известное название по ходу партии. */
 export function openingOf(book: OpeningBook, fens: string[]): string | null {
   for (let i = fens.length - 1; i >= 0; i--) {

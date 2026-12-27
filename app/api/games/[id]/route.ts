@@ -6,6 +6,7 @@ import { reviewSummary } from "@/lib/coach/schema";
 import { getDb, schema } from "@/lib/db";
 import { CLASS_LABEL, type MoveClass } from "@/lib/engine/classify";
 import { STYLES } from "@/lib/game/styles";
+import { sameMoves } from "@/lib/game/types";
 
 const { games } = schema;
 type Context = { params: Promise<{ id: string }> };
@@ -95,6 +96,18 @@ export const PUT = route<Context>(async (request, { params }) => {
       // Отчёт дополняет законченную партию, но дату игры не меняет.
       set: { ...data, updatedAt: sql`case when ${games.outcome} is null then ${updatedAt.toISOString()}::timestamptz else ${games.updatedAt} end` },
     });
+  return Response.json({ ok: true });
+});
+
+/** Отчёт дополняет партию: оценки ходов, точность, итог ИИ. Остальное и дата игры прежние. */
+export const PATCH = route<Context>(async (request, { params }) => {
+  const same = eq(games.id, id.parse((await params).id));
+  const data = await readJson(request, gameSchema.pick({ moves: true, accuracy: true, summary: true }).partial());
+  const db = await getDb();
+  const [saved] = await db.select({ moves: games.moves }).from(games).where(same);
+  if (!saved) throw new HttpError(404, "Такой партии нет");
+  // Пока отчёт считал начатую партию, в другой вкладке её доиграли: оценки прежних ходов обрезали бы её.
+  if (!data.moves || sameMoves(saved.moves, data.moves)) await db.update(games).set(data).where(same);
   return Response.json({ ok: true });
 });
 

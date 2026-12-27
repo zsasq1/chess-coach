@@ -25,6 +25,9 @@ const OURS = new Map(
     .map((word) => [word.toLowerCase(), word.search(/[А-ЯЁ]/)]),
 );
 
+/** «Стоит посмотреть», а не «конь стоит»: ударение зависит от следующего слова. Готовый знак голос слышит как есть. */
+const WORTH = /(?<![а-яё])(сто)(ит\s+[а-яё]+(?:ть|ти|чь)(?:ся|сь)?)(?![а-яё])/gi;
+
 /** Ставит знак ударения во всех словах, где оно известно. guess — модель для слов не из словаря. */
 export async function withStress(text: string, dictionaries: Dictionaries, guess: (word: string) => Promise<number>): Promise<string> {
   const { accents, yo, homographs } = dictionaries;
@@ -46,7 +49,8 @@ export async function withStress(text: string, dictionaries: Dictionaries, guess
     return at < 0 ? original : original.slice(0, at + 1) + ACCENT + original.slice(at + 1);
   }
 
-  const words = [...new Set(text.match(/[а-яё]+/gi) ?? [])];
+  const ready = text.replace(WORTH, `$1${ACCENT}$2`);
+  const words = [...new Set(ready.match(/[а-яё]+/gi) ?? [])];
   const marked = new Map(await Promise.all(words.map(async (word) => [word, await mark(word)] as const)));
-  return text.replace(/[а-яё]+/gi, (word) => marked.get(word)!);
+  return ready.replace(/[а-яё]+/gi, (word) => marked.get(word)!);
 }

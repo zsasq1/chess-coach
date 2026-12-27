@@ -2,17 +2,16 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { loadBook } from "@/lib/chess/openings";
 import { api } from "@/lib/client";
 import type { ReviewSummary } from "@/lib/coach/schema";
-import { getEngine, resetEngine } from "@/lib/engine/browser";
+import { resetEngine } from "@/lib/engine/browser";
 import { arrive } from "@/lib/friends/archive";
-import { gradeForReport } from "@/lib/friends/grading";
 import { useTable } from "@/lib/friends/table";
-import { gradeGame, ungraded } from "@/lib/game/grade";
+import { ungraded } from "@/lib/game/grade";
+import { gradeForReport } from "@/lib/game/grading";
 import { buildReport } from "@/lib/game/report";
 import { ownSummary, reviewInput } from "@/lib/game/review";
-import { saveGame } from "@/lib/game/save";
+import { updateGame, written } from "@/lib/game/save";
 import type { SkillProgress } from "@/lib/game/skills";
 import { useBotGame, useGame } from "@/lib/game/store";
 import type { SavedGame } from "@/lib/game/types";
@@ -30,12 +29,14 @@ import { Walk } from "./Walk";
 
 const TITLE = "Отчёт о партии";
 
-/** Партия с другом кончилась только что и ещё сохраняется: ждём её, а не говорим, что такой партии нет. */
+/** Партия кончилась только что и ещё сохраняется: ждём её, а не показываем вчерашнюю и не говорим, что такой партии нет. */
 async function loadGame(path: string, init: RequestInit): Promise<SavedGame> {
+  const id = path.split("/").at(-1)!;
+  await written(id);
   try {
     return await api<SavedGame>(path, init);
   } catch (error) {
-    if (init.signal?.aborted || !(await arrive(path.split("/").at(-1)!))) throw error;
+    if (init.signal?.aborted || !(await arrive(id))) throw error;
     return api<SavedGame>(path, init);
   }
 }
@@ -69,21 +70,11 @@ function Graded({ game: saved }: { game: SavedGame }) {
     if (done || failed) return;
     const stop = new AbortController();
     (async () => {
-      if (game.friend) {
-        // Большую часть ходов фон оценил ещё во время партии. Сохраняет он тоже сам.
-        const graded = await gradeForReport(game, { signal: stop.signal, onProgress: setShare });
-        if (stop.signal.aborted) return;
-        setGame(graded);
-        return setDone(true);
-      }
-      const moves = await gradeGame(game, { engine: getEngine(), book: await loadBook(), signal: stop.signal, onProgress: setShare });
+      // Большую часть ходов фон оценил ещё во время партии. Сохраняет он тоже сам.
+      const graded = await gradeForReport(game, { signal: stop.signal, onProgress: setShare });
       if (stop.signal.aborted) return;
-      // Точность в списке партий должна совпадать с отчётом.
-      const graded = { ...game, moves, accuracy: buildReport({ ...game, moves }).accuracy.player };
       setGame(graded);
       setDone(true);
-      // Не сохранилось — отчёт всё равно открыт, в следующий раз ходы посчитаются заново.
-      await saveGame(graded).catch((error: Error) => console.error(error));
     })().catch((error: unknown) => {
       if (stop.signal.aborted) return;
       console.error(error);
@@ -148,7 +139,7 @@ function Review({ game }: { game: SavedGame }) {
         if (!active) return;
         setWritten(summary);
         setAdvice(summary ?? ownSummary(game));
-        if (summary) await saveGame({ ...game, summary });
+        if (summary) await updateGame(game.id, { summary });
       })
       .catch(() => active && setAdvice((current) => current ?? ownSummary(game)));
     return () => {

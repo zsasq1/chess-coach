@@ -47,3 +47,22 @@ export function Icon({ name, ...props }: { name: IconName } & SVGProps<SVGSVGEle
     </svg>
   );
 }
+
+/** Секундомер рядом с рейтингом: такие же часы, как в партии с другом, только цветные. */
+export const Stopwatch = ({ className = "" }: { className?: string }) => (
+  <svg viewBox="0 0 24 28" className={className} aria-hidden="true">
+    <path d="M9 1.200h6M12 2v4M19.300 7.300l1.900-1.900" fill="none" stroke="var(--color-go-edge)" strokeWidth="2.600" strokeLinecap="round" />
+    <circle cx="12" cy="16.400" r="10.800" fill="var(--color-go-edge)" />
+    <circle cx="12" cy="15.600" r="10.800" fill="var(--color-go)" />
+    <circle cx="12" cy="15.600" r="7.700" fill="var(--color-paper)" />
+    <path d="M12 15.600 15.300 11" fill="none" stroke="var(--color-paper-ink)" strokeWidth="2.200" strokeLinecap="round" />
+    <circle cx="12" cy="15.600" r="1.700" fill="var(--color-paper-ink)" />
+  </svg>
+);
+
+/** Звезда, вырезанная в кружке: значок отчёта. */
+export const StarDisc = ({ className = "" }: { className?: string }) => (
+  <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true">
+    <path fillRule="evenodd" d="M12 0a12 12 0 1 1 0 24 12 12 0 0 1 0-24zm0 4.900-2.150 4.500-4.900.65 3.600 3.400-.9 4.900L12 15.950l4.350 2.400-.9-4.900 3.600-3.400-4.900-.65z" />
+  </svg>
+);

@@ -10,7 +10,7 @@ import { reviewRequest, type ReviewSummary } from "@/lib/coach/schema";
 import { AbortedError, type UciEngine } from "@/lib/engine/uci";
 import type { archive as Archive, arrive as Arrive, receiveArchive as Receive } from "@/lib/friends/archive";
 import { toSaved } from "@/lib/friends/archive";
-import type { gradeForReport as ForReport } from "@/lib/friends/grading";
+import type { gradeForReport as ForReport } from "@/lib/game/grading";
 import type { Color, EndReason, GameOver, LiveGame, Me, ServerMessage } from "@/lib/friends/protocol";
 import { gradeGame, ungraded } from "@/lib/game/grade";
 import { headlineOf } from "@/lib/game/headline";
@@ -277,7 +277,7 @@ describe("сохранение и фон", { timeout: 90_000 }, () => {
     // Память о партиях живёт в самих модулях: каждый тест — новое открытие сайта.
     vi.resetModules();
     ({ archive, receiveArchive: receive, arrive } = await import("@/lib/friends/archive"));
-    ({ gradeForReport } = await import("@/lib/friends/grading"));
+    ({ gradeForReport } = await import("@/lib/game/grading"));
     Object.values(shared.tables).forEach((table) => table.clear());
     shared.marks.clear();
     shared.sent = [];

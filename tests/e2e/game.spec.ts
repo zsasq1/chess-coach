@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { askCoach, backButton, bubble, face, fake, fen, loadGame, login, move, myTurn, nextButton, resign, startGame, undoButton } from "./helpers";
+import { askCoach, backButton, bubble, face, fake, fen, gameEnd, loadGame, login, move, myTurn, nextButton, resign, startGame, undoButton } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
   await fake("ok");
@@ -62,7 +62,7 @@ test("партия: ход, зевок, возврат, подсказки, ча
   await move(page, "f3", "g5");
   await myTurn(page);
   await resign(page);
-  await page.getByRole("link", { name: "Разобрать партию" }).click();
+  await (await gameEnd(page)).getByRole("link", { name: "Отчёт о партии" }).click();
   await expect(page.getByRole("heading", { name: "Отчёт о партии" })).toBeVisible();
   await expect(bubble(page)).toContainText("Дебют получился уверенным");
 
@@ -99,7 +99,7 @@ test("длинная партия помещается на экран", async (
   await nextButton(page).click();
   await expect(page.getByTestId("board")).toHaveAttribute("data-fen", now!);
   await resign(page);
-  await page.getByRole("link", { name: "Разобрать партию" }).click();
+  await (await gameEnd(page)).getByRole("link", { name: "Отчёт о партии" }).click();
   await expect(page.getByRole("heading", { name: "Отчёт о партии" })).toBeVisible();
   expect(await fits()).toBe(true);
 });

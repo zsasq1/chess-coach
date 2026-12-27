@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { fen, move, settled } from "./helpers";
+import { closeEnd, fen, move, settled } from "./helpers";
 import { FakeTable, FRIEND, openTable } from "./friendtable";
 
 const OPENING = ["e2e4", "e7e5"];
@@ -231,6 +231,7 @@ test("сдача с подтверждением", async ({ page }) => {
   await expect(page.getByTestId("rating")).toHaveText("Рейтинг: 800 → 780 (−20)");
   await expect(page.getByTestId("rival-bar")).toContainText("(832)");
   // Прошлые ходы можно листать и после конца.
+  await closeEnd(page);
   const end = await fen(page);
   await page.getByRole("button", { name: "Предыдущий ход" }).click();
   expect(await fen(page)).not.toBe(end);
@@ -241,6 +242,7 @@ test("мат: победа, рейтинг, крестик возвращает 
   await move(page, "h5", "f7");
   await expect(status(page)).toHaveText(/^Победа.*Мат$/);
   await expect(page.getByTestId("rating")).toHaveText("Рейтинг: 800 → 820 (+20)");
+  await closeEnd(page);
   await expect(page.getByTestId("board"), "доска остаётся на экране").toBeVisible();
   await button(page, "К друзьям").click();
   await expect(page.getByTestId("board")).toHaveCount(0);
@@ -335,6 +337,8 @@ test("реванш: зову я, отказ, зовёт друг, новая п�
   const table = await openTable(page, { moves: OPENING });
   table.end("w", "resign");
   await expect(status(page)).toHaveText(/^Победа.*Друг сдаёт партию$/);
+  // Реванш есть и под доской, когда окно итога закрыто.
+  await closeEnd(page);
   await button(page, "Реванш").click();
   await expect(status(page)).toContainText("Ждём ответа на реванш");
   await expect(button(page, "Отменить")).toBeEnabled();
@@ -487,6 +491,7 @@ export async function everyState(page: Page, after: (state: string) => Promise<v
   await expect(status(page)).toContainText("Ходит KnightRun", { timeout: 20_000 });
   table.end("w", "time");
   await expect(review(page)).toBeVisible();
+  await closeEnd(page);
   await after("15-победа");
   await button(page, "Реванш").click();
   await expect(button(page, "Отменить")).toBeEnabled();
@@ -505,6 +510,8 @@ export async function everyState(page: Page, after: (state: string) => Promise<v
     await expect(button(page, "Сдаться")).toBeVisible();
     table.end(winner, reason);
     await expect(button(page, "К друзьям").first()).toBeVisible();
+    // У отменённой партии итога нет.
+    if (reason !== "aborted") await closeEnd(page);
     await after(name);
   }
 }

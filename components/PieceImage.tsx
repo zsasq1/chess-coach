@@ -3,6 +3,9 @@ import { asset } from "@/lib/site";
 /** Картинки рисует scripts/build-board.mts. Переменные CSS задаёт lib/look.ts, если выбран другой вид. */
 export const BOARD_IMAGE = `var(--board-image, url(${asset("/board/board.webp")}))`;
 
+/** Последний ход на доске, большой и маленькой. */
+export const LAST_MOVE = "rgb(62 112 148 / 0.48)";
+
 /** Картинка фигуры для background-image: "wK", "bN". */
 export const pieceImage = (piece: string): string => `var(--piece-${piece}, url(${asset(`/board/${piece}.webp`)}))`;
 

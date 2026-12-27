@@ -98,5 +98,7 @@ it("мат в пользу ученика — кубок, сдача — бла�
   game().play("e2", "e4");
   await settled();
   game().resign();
+  // Последние слова ждут отчёта, чтобы голос и окно итога говорили одно, поэтому приходят не в тот же миг.
+  await vi.waitFor(() => expect(game().chat.at(-1)!.text).toMatch(/^Партия закончилась сдачей\. /), { timeout: 5000, interval: 20 });
   expect(game().chat.at(-1)!.mood).toBe("love");
 });

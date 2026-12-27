@@ -119,6 +119,31 @@ it("в конце бот говорит о своей победе, пораже
   expect([game().outcome, bubble()]).toEqual(["draw", GOSHA.draw]);
 });
 
+it("реванш: тот же соперник и другой цвет, а особая позиция — за ту же сторону", async () => {
+  start(["e7e5"]);
+  game().play("e2", "e4");
+  await phase("player");
+  game().rematch();
+  expect(played(), "партия ещё идёт").toBe("e2e4 e7e5");
+  game().resign();
+  const first = game().id;
+  shared.bot = ["d2d4"];
+  // Второе касание той же кнопки цвет обратно не меняет.
+  for (let i = 0; i < 2; i++) game().rematch();
+  expect(game()).toMatchObject({ playerColor: "b", bot: "gosha", level: GOSHA.rating, style: GOSHA.style, startFen: DEFAULT_POSITION, outcome: null });
+  expect(game().id).not.toBe(first);
+  await until(() => expect(played()).toBe("d2d4"));
+
+  const coach = useGame.getState;
+  shared.coach = ["g6h5"];
+  coach().start({ color: "w", level: 900, style: "greedy", startFen: QUEEN, opening: "Современная защита" });
+  coach().play("d1", "h5");
+  await until(() => expect(coach().phase).toBe("mistake"));
+  coach().resign();
+  coach().rematch();
+  expect(coach()).toMatchObject({ phase: "player", playerColor: "w", bot: null, level: 900, style: "greedy", startFen: QUEEN, opening: "Современная защита", moves: [] });
+});
+
 it("подсказка в два шага: фигура, потом ход, без слов", async () => {
   start([], QUEEN);
   await game().hint();

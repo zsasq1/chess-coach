@@ -37,7 +37,11 @@ describe("список ботов", () => {
   it("имена для адресов разные и простые, рейтинги растут", () => {
     expect(new Set(BOTS.map(({ id }) => id)).size).toBe(BOTS.length);
     expect(new Set(BOTS.map(({ name }) => name)).size).toBe(BOTS.length);
-    for (const [i, { id, rating, style }] of BOTS.entries()) {
+    for (const [i, { id, name, against, rating, style }] of BOTS.entries()) {
+      // «против Гоши»: то же имя в другом падеже.
+      expect(against, name).not.toBe(name);
+      expect(against[0]).toBe(name[0]);
+      for (const word of against.split(" ")) expect(word).toMatch(/[аыи]$/);
       expect(id).toMatch(/^[a-z]{2,20}$/);
       expect(STYLES).toContain(style);
       expect(rating).toBeGreaterThanOrEqual(100);

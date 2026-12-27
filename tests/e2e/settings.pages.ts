@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { bubble, move, myTurn, newGame, resign } from "./helpers";
+import { bubble, holdEngine, move, myTurn, newGame, resign } from "./helpers";
 import { expectStage, PHONES } from "./stage";
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).filter({ visible: true });
@@ -16,24 +16,6 @@ async function begin(page: Page): Promise<void> {
   await page.goto("./");
   await newGame(page);
   await myTurn(page);
-}
-
-/** Останавливает движок: тренер ходит только после release, как бы медленно ни шёл тест. */
-async function holdEngine(page: Page): Promise<() => Promise<void>> {
-  await page.evaluate(() => {
-    const send = Worker.prototype.postMessage;
-    const waiting: (() => void)[] = [];
-    Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]) {
-      waiting.push(() => send.apply(this, args as [unknown]));
-    };
-    Object.assign(window, {
-      releaseEngine: () => {
-        Worker.prototype.postMessage = send;
-        waiting.forEach((run) => run());
-      },
-    });
-  });
-  return () => page.evaluate(() => (window as unknown as { releaseEngine(): void }).releaseEngine());
 }
 
 /** Меняет настройки в окне и закрывает его. */
