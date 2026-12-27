@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { Chess } from "chess.js";
 import {
   nameKey, nameProblem, PING, PONG, PROTOCOL, TOO_MANY_DEVICES,
-  type ChallengeOptions, type Clocks, type Color, type EndReason, type LiveGame, type Lobby, type Request as Ask, type ServerMessage,
+  type ChallengeOptions, type Clocks, type Color, type EndReason, type Gap, type LiveGame, type Lobby, type Request as Ask, type ServerMessage,
 } from "../../lib/friends/protocol";
 import { readSettings, type Env, type Settings } from "./config";
 import { parse, Refusal } from "./messages";
@@ -24,8 +24,8 @@ const CODE_LETTERS = "34679ACDEFGHJKMNPQRTWXY";
 /** Код могут набрать в русской раскладке: эти буквы выглядят так же. */
 const LOOKALIKE: Record<string, string> = { А: "A", С: "C", Е: "E", Н: "H", К: "K", М: "M", Р: "P", Т: "T", Х: "X", У: "Y" };
 
-/** Соединение одного устройства. person — null, пока оно не представилось. Лежит и в самом соединении: память объекта за время сна пропадает. */
-type Seat = { person: string | null; ip: string; since: number; heard: number };
+/** Соединение одного устройства. person — null, пока оно не представилось. shown — сайт на экране. Лежит и в самом соединении: память объекта за время сна пропадает. */
+type Seat = { person: string | null; ip: string; since: number; heard: number; shown?: boolean };
 type Of<T extends Ask["t"]> = Extract<Ask, { t: T }>;
 
 const GONE = "Этой партии уже нет";
@@ -172,13 +172,15 @@ export class Hall extends DurableObject<Env> {
     }
   }
 
-  webSocketClose(ws: WebSocket): void {
+  webSocketClose(ws: WebSocket, _code?: number, _reason?: string, clean = false): void {
     this.now = Date.now();
     const seat = this.seats.get(ws);
+    // Обрыв заметен не сразу: игрока не было уже с последнего раза, когда его слышали.
+    const left = seat && !clean ? this.heard(ws, seat) : this.now;
     // Закрываем и со своей стороны: сам сервер отвечает на прощание не всегда.
     this.close(ws);
     if (seat?.person) this.log("закрыто", this.mark(seat.person));
-    if (seat?.person && !this.online(seat.person)) this.run(() => this.leave(seat.person!, this.now));
+    if (seat?.person && !this.online(seat.person)) this.run(() => this.leave(seat.person!, left));
   }
   webSocketError(ws: WebSocket): void {
     this.webSocketClose(ws);
@@ -246,13 +248,22 @@ export class Hall extends DurableObject<Env> {
     this.floods.set(ws, flood);
     return flood.left < -BURST ? "close" : flood.left < 0 ? "wait" : null;
   }
+  /** Сколько можно молчать. Посреди партии обрыв важно заметить быстро, а свёрнутый сайт отзывается редко. */
+  private patience(seat: Seat, playing: Set<string>): number {
+    const { HERE_MS, SILENT_MS } = this.settings;
+    return seat.shown && playing.has(seat.person!) ? HERE_MS : SILENT_MS;
+  }
+  private playing(): Set<string> {
+    return new Set(this.store.allRunning().flatMap(({ white, black }) => [white, black]));
+  }
   /** Телефон об обрыве не сообщает: кто долго молчит, того уже нет. */
   private sweep(): void {
     const lost = new Map<string, number>();
+    const playing = this.playing();
     for (const [ws, seat] of [...this.seats]) {
       const heard = this.heard(ws, seat);
       if (!seat.person && seat.since + this.settings.HELLO_MS <= this.now) this.close(ws, 4001, "Нет входа");
-      else if (seat.person && heard + this.settings.SILENT_MS <= this.now) {
+      else if (seat.person && heard + this.patience(seat, playing) <= this.now) {
         this.log("молчит дольше срока", seat.person.slice(0, 4));
         this.close(ws, 4002, "Нет связи");
         lost.set(seat.person, Math.max(heard, lost.get(seat.person) ?? 0));
@@ -298,7 +309,12 @@ export class Hall extends DurableObject<Env> {
     for (const { id, due } of this.store.allRunning()) {
       if (due > this.now) continue;
       try {
-        this.run(() => this.flag(this.store.game(id)!));
+        this.run(() => {
+          const game = this.store.game(id)!;
+          if (!this.doubtful(game)) return this.flag(game);
+          game.due = this.now + this.settings.DOUBT_MS;
+          this.store.saveGame(game);
+        });
       } catch (error) {
         // Одна сломанная партия не должна мешать остальным.
         console.error(error);
@@ -309,10 +325,9 @@ export class Hall extends DurableObject<Env> {
 
   /** Ставит будильник на ближайшее дело. Лишний раз не переставляет: каждая перестановка — запись. */
   private schedule(): void {
-    const { HELLO_MS, SILENT_MS, CHALLENGE_MS } = this.settings;
-    const running = this.store.allRunning();
-    let next = Math.min(this.store.oldestChallenge() + CHALLENGE_MS, ...running.map(({ due }) => due));
-    const playing = new Set(running.flatMap(({ white, black }) => [white, black]));
+    const { HELLO_MS, CHALLENGE_MS } = this.settings;
+    let next = Math.min(this.store.oldestChallenge() + CHALLENGE_MS, ...this.store.allRunning().map(({ due }) => due));
+    const playing = this.playing();
     const here = new Set([...this.seats.values()].map((seat) => seat.person));
     // Обрыв ищем, только пока он кому-то важен: сопернику или друзьям на связи.
     const matters = new Map<string, boolean>();
@@ -322,7 +337,7 @@ export class Hall extends DurableObject<Env> {
         continue;
       }
       if (!matters.has(seat.person)) matters.set(seat.person, playing.has(seat.person) || this.store.friendIds(seat.person).some((friend) => here.has(friend)));
-      if (matters.get(seat.person)) next = Math.min(next, this.heard(ws, seat) + SILENT_MS);
+      if (matters.get(seat.person)) next = Math.min(next, this.heard(ws, seat) + this.patience(seat, playing));
     }
     if (this.troubled) next = Math.max(next, this.now + 10_000);
     this.wake(next);
@@ -361,8 +376,9 @@ export class Hall extends DurableObject<Env> {
     const known = Math.max(this.store.player(person)!.seen, ...devices.map(lastHeard));
     const missed = this.store.lastFinished(person, Math.max(known - 1, this.now - HOUR));
     for (const extra of devices.slice(MAX_DEVICES - 1)) this.close(extra, TOO_MANY_DEVICES, "Слишком много устройств");
+    if (message.t === "hello" && message.gap) this.pardon(person, message.gap, devices.length ? lastHeard(devices[0]) : 0);
     if (!devices.length) this.arrive(person);
-    this.sit(ws, { ...seat, person, heard: this.now });
+    this.sit(ws, { ...seat, person, heard: this.now, ...(message.t === "hello" && message.shown && { shown: true }) });
     const game = this.store.running(person) ?? missed;
     this.send(ws, { t: "welcome", ...(token && { token }), game: game && this.live(game), ...this.lobby(person) });
   }
@@ -389,14 +405,37 @@ export class Hall extends DurableObject<Env> {
   private setAway(person: string, at: number | null): void {
     const game = this.store.running(person);
     if (!game) return;
+    // Вернулся: его часы идут с того же места, на котором встали.
+    if (at === null) game.turn_at += this.paused(game);
     game[`${colorIn(game, person)}_away`] = at;
+    this.retime(game);
+  }
+  /** Связь у игрока пропадала, а сервер об этом не знал или узнал поздно. Время без неё в счёт не идёт. heard — когда его слышали до обрыва. */
+  private pardon(person: string, { game: id, ply: seen, ms }: Gap, heard: number): void {
+    const game = this.store.running(person);
+    if (game?.id !== id) return;
+    const ply = movesOf(game).length;
+    const color = colorIn(game, person);
+    if (turnAt(ply) !== color) return;
+    // Последнего хода друга он не видел — значит, думать ещё не начинал.
+    const since = seen < ply ? game.turn_at : Math.max(game.turn_at, heard, this.now - ms);
+    if (since >= this.now) return;
+    this.log("без связи", person.slice(0, 4), `${this.now - since}мс`, seen < ply ? "хода не видел" : "");
+    if (game[`${color}_away`] === null) game.turn_at += this.now - since;
+    // Уже числится пропавшим, но когда пропал, сам он знает точнее. Часы пустит возвращение.
+    else game[`${color}_away`] = since;
+    this.retime(game);
+  }
+  /** Часы пошли иначе: новый срок, и оба видят новое время. */
+  private retime(game: GameRow): void {
+    game.due = this.dueOf(game);
     this.store.saveGame(game);
-    this.tellBoth(game, { t: "away", game: game.id, away: this.away(game) });
+    this.tellBoth(game, { t: "away", game: game.id, away: this.away(game), clocks: this.clocks(game) });
   }
 
   private lobby(person: string): Lobby {
     const { id, name, rating, games } = this.store.player(person)!;
-    const playing = new Set(this.store.allRunning().flatMap(({ white, black }) => [white, black]));
+    const playing = this.playing();
     return {
       me: { id, name, rating, games },
       friends: this.store.friends(person).map((friend) => {
@@ -427,6 +466,9 @@ export class Hall extends DurableObject<Env> {
   private handle(ws: WebSocket, me: string, message: Ask, secret: string | null, hash: string): void {
     const touch = (...people: string[]) => people.forEach((person) => this.touched.add(person));
     switch (message.t) {
+      case "shown":
+        this.sit(ws, { ...this.seats.get(ws)!, shown: message.yes });
+        break;
       case "link": {
         const until = this.now + this.settings.CODE_MS;
         this.store.setCode(me, hash, until);
@@ -616,8 +658,7 @@ export class Hall extends DurableObject<Env> {
     board.ply++;
     game.moves = moves.length ? `${game.moves} ${uci}` : uci;
     game.turn_at = this.now;
-    const next = ply + 1;
-    game.due = this.now + (next < 2 ? this.settings.FIRST_MOVE_MS : game[`${other(color)}_ms`] + LAG_MS);
+    game.due = this.dueOf(game);
     // Ответный ход — это отказ от ничьей.
     const declined = game.draw === other(color);
     if (declined) game.draw = null;
@@ -668,11 +709,40 @@ export class Hall extends DurableObject<Env> {
     this.tellBoth(game, { t: "draw", game: game.id, draw: game.draw });
   }
 
-  /** Срок вышел: первый ход не сделан или упал флажок. */
+  /** С какого мига стоят часы того, чей ход: его нет на связи. null — идут. */
+  private stopped(game: GameRow): number | null {
+    const ply = movesOf(game).length;
+    const away = ply < 2 ? null : game[`${turnAt(ply)}_away`];
+    return away && Math.max(away, game.turn_at);
+  }
+  private paused(game: GameRow): number {
+    return Math.max(0, this.now - (this.stopped(game) ?? this.now));
+  }
+  /** Когда кончится время того, чей ход, или терпение, если его нет на связи. */
+  private dueOf(game: GameRow): number {
+    const ply = movesOf(game).length;
+    if (ply < 2) return game.turn_at + this.settings.FIRST_MOVE_MS;
+    const stopped = this.stopped(game);
+    return stopped === null ? game.turn_at + game[`${turnAt(ply)}_ms`] + LAG_MS : stopped + this.settings.PAUSE_MS;
+  }
+  /**
+   * Время вышло, а был ли игрок в этот миг на связи? Открытый сайт отзывается, когда часы доходят до нуля.
+   * Если молчит, ждём: он либо вернётся и скажет, сколько был без связи, либо окажется пропавшим.
+   */
+  private doubtful(game: GameRow): boolean {
+    const ply = movesOf(game).length;
+    if (ply < 2 || this.stopped(game) !== null) return false;
+    const devices = this.socketsOf(personOf(game, turnAt(ply))).map((ws) => ({ ws, seat: this.seats.get(ws)! }));
+    if (!devices.some(({ seat }) => seat.shown)) return false;
+    return Math.max(...devices.map(({ ws, seat }) => this.heard(ws, seat))) < this.dueOf(game) - LAG_MS;
+  }
+
+  /** Срок вышел: первый ход не сделан, упал флажок или пропавший не вернулся. */
   private flag(game: GameRow): void {
     const moves = movesOf(game);
     if (moves.length < 2) return this.finish(game, null, "aborted");
     const rival = other(turnAt(moves.length));
+    if (this.stopped(game) !== null) return this.finish(game, rival, "left");
     if (canMate(this.board(game, moves).chess, rival)) this.finish(game, rival, "time");
     else this.finish(game, null, "time-material");
   }
@@ -705,10 +775,11 @@ export class Hall extends DurableObject<Env> {
 
   private clocks(game: GameRow): Clocks {
     const ply = movesOf(game).length;
-    const running = game.over_at === null && ply >= 2 ? turnAt(ply) : null;
-    const clocks = { w: game.w_ms, b: game.b_ms, running };
-    if (running) clocks[running] = Math.max(0, clocks[running] - (this.now - game.turn_at));
-    return clocks;
+    const clocks: Clocks = { w: game.w_ms, b: game.b_ms, running: null };
+    if (game.over_at !== null || ply < 2) return clocks;
+    const turn = turnAt(ply);
+    clocks[turn] = Math.max(0, clocks[turn] - (this.now - game.turn_at - this.paused(game)));
+    return { ...clocks, running: this.stopped(game) === null ? turn : null };
   }
   private firstMove(game: GameRow): number | null {
     return game.over_at === null && movesOf(game).length < 2 ? Math.max(0, game.due - this.now) : null;

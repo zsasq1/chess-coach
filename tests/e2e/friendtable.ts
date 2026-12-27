@@ -93,10 +93,14 @@ export class FakeTable {
     this.game!.draw = draw;
     this.say({ t: "draw", game: this.game!.id, draw });
   }
-  /** Друга нет на связи уже столько мс. null — вернулся. */
+  /** Друга нет на связи уже столько мс, и в свою очередь его часы стоят. null — вернулся. */
   away(ms: number | null): void {
-    this.game!.away = { w: null, b: null, [other(this.me)]: ms };
-    this.say({ t: "away", game: this.game!.id, away: this.game!.away });
+    const game = this.game!;
+    const turn: Color | null = game.moves.length < 2 ? null : game.moves.length % 2 ? "b" : "w";
+    game.clocks = { ...this.now()!.clocks, running: ms !== null && turn === other(this.me) ? null : turn };
+    this.at = Date.now();
+    game.away = { w: null, b: null, [other(this.me)]: ms };
+    this.say({ t: "away", game: game.id, away: game.away, clocks: game.clocks });
   }
   end(winner: Color | null, reason: GameOver["reason"]): void {
     const game = this.game!;

@@ -547,6 +547,16 @@ describe("сохранение и фон", { timeout: 90_000 }, () => {
     await until(() => expect(kept()?.moves).toHaveLength(MOVES.length));
   });
 
+  it("посреди партии прошлые не спрашиваются: плохой сети это лишний груз. Они придут, когда партия кончится", async () => {
+    receive(welcome(live(MOVES.slice(0, 4), null)));
+    await sleep(20);
+    expect(shared.sent).toEqual([]);
+    receive(over({ reason: "resign" }));
+    await sleep(20);
+    expect(shared.sent).toEqual([{ t: "archive", after: 0 }]);
+    expect(kept()?.outcome).toBe("win");
+  });
+
   it("отчёт открыт раньше, чем пришёл итог: ждёт партию, а незнакомую не ждёт", async () => {
     receive(welcome(live(MOVES.slice(0, 4), null)));
     expect(await arrive("someone-else")).toBe(true);

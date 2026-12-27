@@ -4,7 +4,7 @@ import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
-  PING, PONG, PROTOCOL, type ChallengeOptions, type ClientMessage, type ErrorCode, type LiveGame, type Lobby, type ServerMessage,
+  PING, PONG, PROTOCOL, type ChallengeOptions, type ClientMessage, type ErrorCode, type Gap, type LiveGame, type Lobby, type ServerMessage,
 } from "@/lib/friends/protocol";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -108,7 +108,7 @@ export class Device {
   }
   static register = (url: string, name: string) => Device.enter(url, { t: "register", v: PROTOCOL, name });
   /** То же устройство подключается снова. */
-  again = (url: string) => Device.enter(url, { t: "hello", v: PROTOCOL, token: this.token });
+  again = (url: string, now: { shown?: boolean; gap?: Gap } = {}) => Device.enter(url, { t: "hello", v: PROTOCOL, token: this.token, ...now });
 
   async until(ready: () => boolean, what: string, ms = 8000): Promise<void> {
     if (ready()) return;

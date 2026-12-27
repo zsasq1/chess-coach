@@ -8,7 +8,7 @@ let url = "";
 const AGREED_MS = 2500;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 beforeAll(async () => {
-  server = await startServer({ FIRST_MOVE_MS: 2500, CLAIM_AFTER_MS: 1500, SILENT_MS: 2500, HELLO_MS: 1500, MIN_BASE: 1, HERE_MS: 1500, AGREED_MS });
+  server = await startServer({ FIRST_MOVE_MS: 2500, CLAIM_AFTER_MS: 1500, SILENT_MS: 2500, HELLO_MS: 1500, MIN_BASE: 1, HERE_MS: 1500, AGREED_MS, DOUBT_MS: 300, PAUSE_MS: 4000 });
   url = server.url;
 }, 90_000);
 afterAll(() => server?.stop());
@@ -331,6 +331,110 @@ it("время вышло, но у соперника один король: н�
   const { id } = await begin(a, b, { time: { base: 2, inc: 0 } });
   await play(id, a, b, BARE_KING);
   expect((await b.next("over")).over).toMatchObject({ winner: null, reason: "time-material" });
+});
+
+it("нет связи — часы стоят: соперник это видит, а вернувшийся ходит с тем же временем", async () => {
+  const [a, b] = await pair();
+  const { id } = await begin(a, b);
+  await play(id, a, b, "e2e4 e7e5");
+  await a.leave();
+  const gone = await b.next("away");
+  expect(gone.away.w).toBeLessThan(1000);
+  expect(gone.clocks).toMatchObject({ running: null });
+  await wait(1200);
+  const back = await a.again(url);
+  expect(back.welcome.game!.clocks).toEqual({ w: gone.clocks!.w, b: 600_000, running: "w" });
+  expect((await b.next("away")).clocks).toEqual(back.welcome.game!.clocks);
+  // Соперник ходит, пока друга нет: его часы не начинаются.
+  await back.ok({ t: "move", game: id, ply: 2, uci: "g1f3", spent: 0 });
+  await back.leave();
+  await b.ok({ t: "move", game: id, ply: 3, uci: "b8c6", spent: 0 });
+  const { clocks } = await b.next("moved", ({ ply }) => ply === 3);
+  expect(clocks.running).toBe(null);
+  await wait(1200);
+  // Ход он не видел. А если видел, часы шли, пока он сам не потерял связь.
+  const late = await a.again(url, { gap: { game: id, ply: 3, ms: 100 } });
+  expect(late.welcome.game!.clocks).toMatchObject({ w: clocks.w, running: "w" });
+  await late.leave();
+  await wait(1200);
+  const { w } = (await a.again(url, { gap: { game: id, ply: 4, ms: 500 } })).welcome.game!.clocks;
+  expect(w).toBeLessThan(clocks.w - 600);
+  expect(w).toBeGreaterThan(clocks.w - 1100);
+});
+
+it("соединение замерло, а сервер этого не заметил: сайт говорит, сколько был без связи, и время возвращается", async () => {
+  const [a, b] = await pair();
+  const { id } = await begin(a, b);
+  await play(id, a, b, "e2e4 e7e5");
+  await wait(600);
+  a.vanish();
+  await wait(1200);
+  // Больше, чем сервер его не слышал, не вернётся.
+  const greedy = await a.again(url, { gap: { game: id, ply: 2, ms: 600_000 } });
+  const { clocks } = greedy.welcome.game!;
+  expect(clocks.w).toBeLessThan(599_700);
+  expect(clocks.w).toBeGreaterThan(598_900);
+  expect((await b.next("away")).clocks!.w).toBe(clocks.w);
+
+  // Хода друга он не видел: думать ещё не начинал.
+  await greedy.ok({ t: "move", game: id, ply: 2, uci: "g1f3", spent: 0 });
+  await b.ok({ t: "move", game: id, ply: 3, uci: "b8c6", spent: 0 });
+  const { clocks: before } = await b.next("moved", ({ ply }) => ply === 3);
+  await wait(900);
+  const blind = await greedy.again(url, { gap: { game: id, ply: 3, ms: 0 } });
+  expect(blind.welcome.game!.clocks).toMatchObject({ w: before.w, running: "w" });
+  // Обычная смена соединения времени не возвращает.
+  await wait(700);
+  const usual = await blind.again(url, { gap: { game: id, ply: 4, ms: 0 } });
+  expect(usual.welcome.game!.clocks.w).toBeLessThan(before.w - 600);
+});
+
+it("время вышло, а игрока не слышно: сервер ждёт, и вернувшийся продолжает партию", async () => {
+  const [a, b] = await pair();
+  const shown = await a.again(url, { shown: true });
+  await a.leave();
+  const { id } = await begin(shown, b, { time: { base: 1, inc: 0 } });
+  await play(id, shown, b, "e2e4 e7e5");
+  shown.vanish();
+  // Своя секунда и секунда на задержку сети прошли.
+  await wait(2300);
+  expect(b.has("over")).toBe(false);
+  const back = await shown.again(url, { shown: true, gap: { game: id, ply: 2, ms: 1900 } });
+  expect(back.welcome.game).toMatchObject({ over: null, clocks: { running: "w" } });
+  expect(back.welcome.game!.clocks.w).toBeGreaterThan(300);
+  await back.ok({ t: "move", game: id, ply: 2, uci: "g1f3", spent: 100 });
+  // А кто на связи, тот проигрывает по времени как обычно.
+  await b.ok({ t: "move", game: id, ply: 3, uci: "b8c6", spent: 0 });
+  const { over } = await b.next("over", undefined, 3500);
+  expect(over).toMatchObject({ winner: "b", reason: "time" });
+});
+
+it("пропал открытый на экране сайт: сервер замечает это быстрее, чем свёрнутый", async () => {
+  const [a, b] = await pair();
+  const shown = await a.again(url, { shown: true });
+  await a.leave();
+  const { id } = await begin(shown, b);
+  await play(id, shown, b, "e2e4 e7e5");
+  const at = Date.now();
+  shown.vanish();
+  await b.next("away", ({ away }) => away.w !== null);
+  expect(Date.now() - at).toBeLessThan(2300);
+  const back = await shown.again(url, { shown: true });
+  await back.ok({ t: "shown", yes: false });
+  await b.next("away", ({ away }) => away.w === null);
+  back.vanish();
+  await wait(1900);
+  expect(b.has("away"), "свёрнутый отзывается редко").toBe(false);
+  await b.next("away", ({ away }) => away.w !== null);
+});
+
+it("партию бросили оба: она кончается сама", async () => {
+  const [a, b] = await pair();
+  const { id } = await begin(a, b);
+  await play(id, a, b, "e2e4 e7e5");
+  await Promise.all([a.leave(), b.leave()]);
+  await wait(4300);
+  expect((await b.again(url)).welcome.game).toMatchObject({ id, over: { winner: "b", reason: "left" } });
 });
 
 it("обрыв и возвращение: соперник видит, партия продолжается с того же места", async () => {

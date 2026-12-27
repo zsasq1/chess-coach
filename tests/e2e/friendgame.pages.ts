@@ -270,10 +270,12 @@ test("первый ход: обратный отсчёт, а без него п�
 test("друг ушёл: отсчёт, потом «Забрать победу»; вернулся — обычные кнопки", async ({ page }) => {
   const table = await openTable(page, { moves: [...OPENING, "g1f3"] });
   table.away(24_000);
-  await expect(status(page)).toContainText(/Друг не на связи 0:2[4-6]/);
+  await expect(status(page)).toHaveText(/^Друг не на связиЧасы стоят 0:2[4-6]$/);
+  await expect(rivalClock(page), "без связи его время не идёт").not.toHaveAttribute("data-running");
   await expect(button(page, "Забрать победу")).toHaveCount(0);
   table.away(null);
   await expect(status(page)).not.toContainText("не на связи");
+  await expect(rivalClock(page)).toHaveAttribute("data-running", "true");
   table.away(58_500);
   await expect(button(page, "Сдаться")).toBeVisible();
   await expect(button(page, "Забрать победу")).toBeVisible();
@@ -296,7 +298,11 @@ test("обрыв: доска остаётся, ход досылается по�
   const mine = await fen(page);
   expect(mine).toMatch(/\/5N2\/.* b /);
   await expect(status(page)).toContainText("Ход отправится сам");
-  await expect(myClock(page), "на сервере идут мои часы").toHaveAttribute("data-running", "true");
+  await expect(status(page)).toContainText("Нет связи, часы стоят");
+  await expect(myClock(page), "без связи время не идёт").not.toHaveAttribute("data-running");
+  const stood = await myClock(page).innerText();
+  await page.waitForTimeout(1500);
+  await expect(myClock(page)).toHaveText(stood);
   expect(table.sent("move")).toEqual([]);
   table.down = false;
   await expect.poll(() => table.sent("move"), { timeout: 20_000 }).toMatchObject([{ ply: 2, uci: "g1f3" }]);

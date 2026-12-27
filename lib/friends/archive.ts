@@ -123,11 +123,12 @@ function catchUp(): void {
     do {
       more = false;
       const mine: typeof inbox = (inbox = []);
-      await send({ t: "archive", after: readMark(person) });
-      // Партии приходят раньше этого ответа и уже сохраняются.
+      const problem = await send({ t: "archive", after: readMark(person) }).then(() => null, (error: Error) => error);
+      // Партии приходят раньше этого ответа и уже сохраняются. Если он не дошёл, а они дошли, второй раз их не просим.
       const got = [...mine];
       await Promise.all(got.map(({ saved }) => saved));
       writeMark(person, Math.max(0, ...got.map(({ at }) => at)));
+      if (problem) throw problem;
     } while (more);
   })()
     // Не вышло — спросим то же самое, когда снова будет связь.
@@ -144,6 +145,9 @@ function take(game: LiveGame, grade: boolean): void {
   saved.catch((error: Error) => console.error(error));
   inbox.push({ at: game.over.at, saved });
 }
+
+/** Прошлые партии ещё не спрошены: идёт партия, а плохая сеть пропускает через соединение совсем мало. */
+let owed = false;
 
 /** Ждут конца партии: см. arrive. */
 const waiting: (() => void)[] = [];
@@ -173,7 +177,8 @@ export function receiveArchive(message: ServerMessage): void {
   switch (message.t) {
     case "welcome":
       me = message.me.id;
-      catchUp();
+      owed = message.game !== null && !message.game.over;
+      if (!owed) catchUp();
       return start(message.game);
     case "game":
       return start(message.game);
@@ -185,6 +190,11 @@ export function receiveArchive(message: ServerMessage): void {
       return;
     }
     case "over":
+      if (owed && live?.id === message.game && !torn) {
+        owed = false;
+        follow({ ...live, over: message.over, clocks: message.clocks });
+        return catchUp();
+      }
       if (live?.id !== message.game || torn) {
         if (live?.id === message.game) follow(null);
         return catchUp();
@@ -203,6 +213,10 @@ export function receiveArchive(message: ServerMessage): void {
  * false — ждать нечего.
  */
 export async function arrive(id: string): Promise<boolean> {
+  if (owed && live?.id !== id) {
+    owed = false;
+    catchUp();
+  }
   const known = live?.id === id || saving.has(id) || catching !== null;
   while (live?.id === id && !live.over) await new Promise<void>((resolve) => waiting.push(resolve));
   if (!saving.has(id)) await catching;

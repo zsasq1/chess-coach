@@ -48,7 +48,7 @@ export type GameOver = {
   ratings: Record<Color, { before: number; after: number }> | null;
   at: number;
 };
-/** Сколько мс осталось в миг отправки. running — чьи часы идут; до второго хода стоят обе стороны. */
+/** Сколько мс осталось в миг отправки. running — чьи часы идут. null — стоят обе стороны: до второго хода и пока того, чей ход, нет на связи. */
 export type Clocks = { w: number; b: number; running: Color | null };
 
 export type LiveGame = {
@@ -74,8 +74,14 @@ export type LiveGame = {
 export const CLAIM_AFTER_MS = 60_000;
 export const FIRST_MOVE_MS = 60_000;
 
+/** Что сайт знал о партии, пока связи не было: ply — сколько ходов он видел, ms — сколько уже без связи. Это время в счёт не идёт. */
+export type Gap = { game: string; ply: number; ms: number };
+
 export type ClientMessage =
-  | { t: "hello"; v: number; token: string }
+  /** shown — сайт на экране, а не свёрнут. */
+  | { t: "hello"; v: number; token: string; shown?: boolean; gap?: Gap }
+  /** Сайт свернули или вернули на экран. */
+  | { t: "shown"; yes: boolean }
   | { t: "register"; v: number; name: string }
   /** Вход на втором устройстве по коду с первого. */
   | { t: "login"; v: number; code: string }
@@ -124,7 +130,8 @@ export type ServerMessage =
   | { t: "game"; game: LiveGame }
   | { t: "moved"; game: string; ply: number; uci: string; clocks: Clocks; firstMove: number | null }
   | { t: "draw"; game: string; draw: Color | null }
-  | { t: "away"; game: string; away: LiveGame["away"] }
+  /** Кто-то пропал, вернулся или получил назад время, которое был без связи. */
+  | { t: "away"; game: string; away: LiveGame["away"]; clocks?: Clocks }
   | { t: "over"; game: string; over: GameOver; clocks: Clocks }
   /** От старых к новым. more — есть и следующие. */
   | { t: "archive"; games: LiveGame[]; more: boolean }

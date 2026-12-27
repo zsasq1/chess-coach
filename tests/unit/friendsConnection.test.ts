@@ -123,7 +123,7 @@ it("вкладок слишком много: лишняя ждёт, пока н
 });
 
 /** Столько сообщений, что соединение пора менять. */
-const crowd = (socket: Socket, count = 12) => {
+const crowd = (socket: Socket, count = 7) => {
   for (let i = 0; i < count; i++) socket.say({ t: "moved" });
 };
 
@@ -162,6 +162,25 @@ it("ответ на вопрос, заданный до смены соедин�
   expect(old.readyState).toBe(3);
 });
 
+it("ход вернулся от сервера, а короткое «ok» пропало: ход всё равно принят", async () => {
+  const asked = connection.send({ t: "move", game: "1", ply: 4, uci: "f1b5", spent: 0 });
+  last().say({ t: "moved", game: "1", ply: 4, uci: "f1b5" });
+  await asked;
+  await wait(5000);
+  expect(Socket.all).toHaveLength(1);
+});
+
+it("ответ остался в прежнем соединении: новое из-за этого не меняется, а спросивший узнаёт сразу", async () => {
+  const [old] = Socket.all;
+  crowd(old);
+  const asked = connection.send({ t: "resign", game: "1" }).catch((error: { code: string }) => error.code);
+  await last().greet();
+  await wait(1500);
+  expect(await asked).toBe("network");
+  expect(Socket.all).toHaveLength(2);
+  expect(connection.quietFor()).toBe(0);
+});
+
 it("новое соединение не открылось — остаётся прежнее, а попытка повторится позже", async () => {
   const [old] = Socket.all;
   crowd(old);
@@ -170,18 +189,119 @@ it("новое соединение не открылось — остаётся
   old.say({ t: "moved" });
   expect(got.at(-1)).toBe("moved");
   expect(Socket.all).toHaveLength(2);
-  crowd(old, 13);
+  crowd(old, 8);
   expect(Socket.all).toHaveLength(3);
 });
 
-it("соединение замерло: сайт замечает это за секунды и подключается снова", async () => {
+/** Ответ на новое соединение, которое сайт поднял рядом. */
+const rescue = (game: object | null = null) => {
+  const next = last();
+  next.readyState = 1;
+  next.onopen!();
+  next.say({ t: "welcome", game });
+  return next;
+};
+const hello = (socket: Socket) => JSON.parse(socket.sent[0]) as { gap?: object; shown?: boolean };
+
+it("соединение замерло: рядом поднимается новое, и обрыва никто не видит", async () => {
+  const [old] = Socket.all;
   const asked = connection.send({ t: "resign", game: "1" }).catch((error: { code: string }) => error.code);
-  await wait(2500);
-  expect(last().sent.at(-1)).toBe("ping");
-  await wait(2500);
+  await wait(1500);
+  expect(Socket.all, "ответа нет — новое уже открывается").toHaveLength(2);
+  expect([status(), old.readyState]).toEqual(["online", 1]);
+  got.length = 0;
+  rescue();
+  expect(got, "всё, что было в пути, пропало: сайт входит заново").toEqual(["welcome"]);
   expect(await asked).toBe("network");
+  expect([status(), old.readyState]).toEqual(["online", 3]);
+  await wait(10_000);
+  expect(Socket.all, "прежние проверки новое не трогают").toHaveLength(2);
+});
+
+it("новое тоже молчит: связи нет, и сайт говорит об этом, а потом поднимается сам", async () => {
+  connection.send({ t: "resign", game: "1" }).catch(() => undefined);
+  await wait(1500 + 2000);
+  expect(status()).toBe("lost");
+  // Время без связи считается с первого вопроса без ответа.
+  expect(connection.quietFor()).toBe(3500);
+  await expect(connection.send({ t: "resign", game: "1" })).rejects.toMatchObject({ code: "network" });
+  last().die();
   await wait(300);
+  expect(Socket.all).toHaveLength(3);
   await last().greet();
+  expect(status()).toBe("online");
+  expect(connection.quietFor()).toBe(0);
+});
+
+it("соединение только медленное: ответ пришёл, и ничего не случилось", async () => {
+  const [old] = Socket.all;
+  const asked = connection.send({ t: "resign", game: "1" });
+  const { id } = JSON.parse(old.sent.at(-1)!) as { id: number };
+  await wait(1600);
+  old.say({ t: "ok", id });
+  await asked;
+  expect(connection.quietFor()).toBe(0);
+  await wait(5000);
+  expect(status()).toBe("online");
+  got.length = 0;
+  rescue({ id: "1" });
+  expect(got).toEqual(["lobby", "game"]);
+});
+
+it("после обрыва сайт говорит серверу, что видел и сколько был без связи", async () => {
+  connection.watchGame(() => ({ game: "g1", ply: 5 }));
+  expect(hello(last())).toMatchObject({ shown: true });
+  last().die();
+  await wait(300);
+  last().readyState = 1;
+  await wait(700);
+  last().onopen!();
+  expect(hello(last())).toMatchObject({ gap: { game: "g1", ply: 5, ms: 1000 } });
+});
+
+it("сайт был свёрнут, а не без связи: время ему не возвращается", async () => {
+  connection.watchGame(() => ({ game: "g1", ply: 5 }));
+  look("hidden");
+  expect(JSON.parse(last().sent.at(-1)!)).toMatchObject({ t: "shown", yes: false });
+  sleep(20_000);
+  look("visible");
+  last().readyState = 1;
+  last().onopen!();
+  expect(hello(last())).toMatchObject({ shown: true });
+  expect(hello(last()).gap).toBeUndefined();
+});
+
+it("сеть замораживает соединения: сайт запоминает, сколько она пропускает, и дальше меняет их заранее", async () => {
+  connection.watchGame(() => ({ game: "g1", ply: 5 }));
+  // Привет, ok и один ход прошли, а ответа на следующий вопрос уже нет.
+  last().say({ t: "moved" });
+  connection.send({ t: "resign", game: "1" }).catch(() => undefined);
+  await wait(1500);
+  const second = rescue({ id: "g1" });
+  second.say({ t: "ok", id: -1 });
   expect(Socket.all).toHaveLength(2);
+  second.say({ t: "moved" });
+  expect(Socket.all, "одно сообщение — и новое соединение уже готовится").toHaveLength(3);
+  got.length = 0;
+  const third = rescue({ id: "g1" });
+  expect(got).toEqual(["lobby", "game"]);
+  third.say({ t: "ok", id: -1 });
+  // Пока друг думает, соединение проверяется и тоже меняется.
+  await wait(8000);
+  expect(third.sent.at(-1)).toBe("ping");
+  third.onmessage!({ data: "pong" });
+  expect(Socket.all).toHaveLength(4);
+});
+
+it("сервер молчит уже на входе: сайт пробует снова, а не ждёт без конца", async () => {
+  last().die();
+  await wait(300);
+  const next = last();
+  next.readyState = 1;
+  next.onopen!();
+  await wait(4000);
+  expect(next.readyState).toBe(3);
+  await wait(1000);
+  await last().greet();
   expect(status()).toBe("online");
 });

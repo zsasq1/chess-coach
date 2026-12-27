@@ -152,11 +152,14 @@ function Game({ table, game, end }: { table: TableState; game: LiveGame; end: Ga
       const reason = REASON[over.reason];
       return [verdict, invitationText(table, name) ?? (typeof reason === "string" ? reason : reason[over.winner === color ? 0 : 1])];
     }
-    if (offline) return ["Нет связи", table.unsent ? "Ход отправится сам. Часы идут" : "Подключаюсь снова. Часы идут"];
+    if (offline) return [myTurn || table.unsent ? "Нет связи, часы стоят" : "Нет связи", table.unsent ? "Ход отправится сам" : "Подключаюсь снова"];
     const turn = pending ? "Подтверди ход" : myTurn ? "Твой ход" : `Ходит ${name}`;
     if (offered) return ["Друг предлагает ничью", turn];
     if (claimable) return [turn, "Друг не на связи больше минуты"];
-    if (gone !== null) return [turn, <Fragment key="away">Друг не на связи <Countdown up from={gone} at={awayAt} /></Fragment>];
+    if (gone !== null) {
+      const since = <Countdown key="away" up from={gone} at={awayAt} />;
+      return !myTurn && game.firstMove === null ? ["Друг не на связи", <>Часы стоят {since}</>] : [turn, <>Друг не на связи {since}</>];
+    }
     if (game.firstMove !== null) {
       const rest = <Countdown key="first" from={game.firstMove} at={clockAt} />;
       return [turn, myTurn ? <>На первый ход осталось {rest}</> : <>Ждём первый ход {rest}</>];

@@ -31,7 +31,7 @@ it("сервер упал посреди партии: всё на месте, �
   expect(b2.welcome.friends[0]).toMatchObject({ id: a.me, online: true, playing: true });
   const { game } = b2.welcome;
   expect(game).toMatchObject({ id, moves: ["f2f3", "e7e5", "g2g4"], draw: "w", away: { w: null, b: null }, clocks: { running: "b" }, over: null });
-  // Пока сервер лежал, время чёрных шло.
+  // Этот сайт не сказал, что был без связи: пока сервер лежал, время чёрных шло.
   expect(game!.clocks.b).toBeLessThan(57_500);
   expect(game!.clocks.b).toBeGreaterThan(30_000);
   // Сайт не знает, дошёл ли ход до обрыва, и шлёт его ещё раз.
@@ -40,9 +40,10 @@ it("сервер упал посреди партии: всё на месте, �
   expect((await a2.next("over")).over).toMatchObject({ winner: "b", reason: "mate", ratings: { w: { before: 800, after: 780 } } });
   await b2.next("over");
 
-  // У этой пары время вышло без сервера: итог ждёт игрока.
+  // У этой пары время вышло без сервера, но итог решается, только когда игрок вернётся: вдруг он скажет, что был без связи.
   const c2 = await c.again(url);
-  expect(c2.welcome.game).toMatchObject({ id: quick.id, over: { winner: "b", reason: "time" }, clocks: { w: 0, running: null } });
+  expect(c2.welcome.game).toMatchObject({ id: quick.id, over: null, clocks: { w: 0 } });
+  expect(await c2.next("over")).toMatchObject({ over: { winner: "b", reason: "time" }, clocks: { w: 0, running: null } });
   await Promise.all([a2, b2, c2].map((device) => device.leave()));
   await server.restart();
   const later = await a.again(url);

@@ -2,11 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Challenge, ClientMessage, Clocks, LiveGame, Lobby, ServerMessage } from "@/lib/friends/protocol";
 
 type Sent = { message: ClientMessage; ok: () => Promise<void>; fail: (code: string, text?: string) => Promise<void> };
-const net = vi.hoisted(() => ({ sent: [] as Sent[] }));
+const net = vi.hoisted(() => ({ sent: [] as Sent[], quiet: 0, pings: 0 }));
 vi.mock("@/lib/friends/connection", async () => {
   const { create } = await import("zustand");
   return {
     useConnection: create(() => ({ status: "online" })),
+    quietFor: () => net.quiet,
+    ping: () => void net.pings++,
+    watchGame: () => undefined,
     send: (message: ClientMessage) =>
       new Promise<void>((resolve, reject) => {
         const settle = (run: () => void) => async () => {
@@ -66,6 +69,7 @@ beforeEach(async () => {
   vi.useFakeTimers();
   const saved = new Map<string, string>();
   vi.stubGlobal("localStorage", { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value), removeItem: (key: string) => saved.delete(key) });
+  Object.assign(net, { quiet: 0, pings: 0 });
   net.sent.length = 0;
   vi.resetModules();
   table = await import("@/lib/friends/table");
@@ -197,10 +201,11 @@ describe("обрыв", () => {
     await cut(moves()[0]);
     expect(sans()).toBe("e4 e5 Nf3");
     expect(get()).toMatchObject({ unsent: true, note: null });
-    // Сервер хода не видел, и на нём идут мои часы.
-    expect(get().game!.clocks.running).toBe("w");
+    // Сервер хода не видел, но время без связи вернёт: мои часы стоят.
+    expect(get().game!.clocks.running).toBe(null);
     const { line } = get();
     await wait(5000);
+    expect(clock("w")).toBe(10 * MIN - 1000);
     back(live(["e2e4", "e7e5"], { clocks: { w: 10 * MIN - 6000, b: 10 * MIN, running: "w" } }));
     expect(get().line).toBe(line);
     expect(get().unsent).toBe(false);
@@ -208,6 +213,74 @@ describe("обрыв", () => {
     expect(moves()[1].message).toEqual({ t: "move", game: "g1", ply: 2, uci: "g1f3", spent: 1000 });
     expect(get().game!.clocks.running).toBe("b");
     expect(clock("w")).toBe(10 * MIN - 6000);
+  });
+
+  it("без связи мои часы стоят с того мига, как сервер замолчал, а обдумывание считается без обрыва", async () => {
+    welcome(live(["e2e4", "e7e5"]));
+    await wait(9000);
+    // Сервер молчит уже четыре секунды, но заметно это стало только сейчас.
+    net.quiet = 4000;
+    await cut();
+    expect(clock("w")).toBe(10 * MIN - 5000);
+    await wait(30_000);
+    expect(clock("w")).toBe(10 * MIN - 5000);
+    back(live(["e2e4", "e7e5"], { clocks: { w: 10 * MIN - 5000, b: 10 * MIN, running: "w" } }));
+    await wait(2000);
+    expect(clock("w")).toBe(10 * MIN - 7000);
+    get().play("g1", "f3");
+    expect(moves()[0].message).toMatchObject({ spent: 7000 });
+  });
+
+  it("ход, сделанный без связи: обдумывание — только до обрыва", async () => {
+    welcome(live(["e2e4", "e7e5"]));
+    await wait(3000);
+    await cut();
+    await wait(20_000);
+    get().play("g1", "f3");
+    await moves()[0].fail("network");
+    expect(get()).toMatchObject({ unsent: true, game: { clocks: { running: null } } });
+    back(live(["e2e4", "e7e5"], { clocks: { w: 10 * MIN - 3000, b: 10 * MIN, running: "w" } }));
+    expect(moves().at(-1)!.message).toMatchObject({ ply: 2, uci: "g1f3", spent: 3000 });
+  });
+
+  it("обрыв в очередь друга его часов не останавливает", async () => {
+    welcome(live(["e2e4", "e7e5", "g1f3"]));
+    await cut();
+    expect(get().game!.clocks.running).toBe("b");
+  });
+
+  it("прежнее соединение ожило само: ход уходит снова, часы идут", async () => {
+    welcome(live(["e2e4", "e7e5"]));
+    get().play("g1", "f3");
+    await cut(moves()[0]);
+    connection.setState({ status: "online" });
+    await wait(0);
+    expect(moves()).toHaveLength(2);
+    expect(get()).toMatchObject({ unsent: false, game: { clocks: { running: "b" } } });
+  });
+
+  it("друга нет на связи: его часы стоят и пойдут, когда он вернётся", async () => {
+    welcome(live(["e2e4", "e7e5", "g1f3"]));
+    await wait(8000);
+    say({ t: "away", game: "g1", away: { w: null, b: 3000 }, clocks: { w: 10 * MIN, b: 10 * MIN - 5000, running: null } });
+    await wait(10_000);
+    expect(clock("b")).toBe(10 * MIN - 5000);
+    say({ t: "away", game: "g1", away: { w: null, b: null }, clocks: { w: 10 * MIN, b: 10 * MIN - 5000, running: "b" } });
+    await wait(1000);
+    expect(clock("b")).toBe(10 * MIN - 6000);
+    // Пропал в мою очередь: мой ход его часов не запускает.
+    moved(3, "b8c6", { b: 9 * MIN });
+    say({ t: "away", game: "g1", away: { w: null, b: 100 }, clocks: { w: 10 * MIN, b: 9 * MIN, running: "w" } });
+    get().play("f1", "b5");
+    expect(get().game!.clocks.running).toBe(null);
+  });
+
+  it("мои часы дошли до нуля: сайт сразу отзывается, чтобы сервер не принял это за обрыв", async () => {
+    welcome(live(["e2e4", "e7e5"], { clocks: { w: 3000, b: 10 * MIN, running: "w" } }));
+    await wait(3000);
+    expect(net.pings).toBe(0);
+    await wait(300);
+    expect(net.pings).toBe(1);
   });
 
   it("ход дошёл, а ответ потерялся: второй раз не уходит", async () => {

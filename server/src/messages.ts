@@ -15,7 +15,11 @@ const v = z.number();
 const { base, inc } = TIME_LIMITS;
 
 const schema = z.discriminatedUnion("t", [
-  z.object({ id, t: z.literal("hello"), v, token: z.string().min(1).max(128) }),
+  z.object({
+    id, t: z.literal("hello"), v, token: z.string().min(1).max(128), shown: z.boolean().optional(),
+    gap: z.object({ game: key, ply: z.number().int().min(0), ms: z.number().min(0) }).optional(),
+  }),
+  z.object({ id, t: z.literal("shown"), yes: z.boolean() }),
   z.object({ id, t: z.literal("register"), v, name }),
   z.object({ id, t: z.literal("login"), v, code: z.string().max(64) }),
   z.object({ id, t: z.literal("link") }),

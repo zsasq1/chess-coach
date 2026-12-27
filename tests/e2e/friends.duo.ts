@@ -42,7 +42,8 @@ async function befriend(a: Player, b: Player): Promise<void> {
   await a.page.getByLabel("Ник друга").filter({ visible: true }).fill(b.name);
   await button(a, "Позвать").click();
   await b.page.getByRole("group", { name: `${a.name} зовёт в друзья` }).getByRole("button", { name: "Принять" }).click();
-  await expect(a.page.getByRole("listitem", { name: b.name })).toContainText("В сети");
+  // В новой плохой сети первый обрыв сайт замечает не сразу.
+  await expect(a.page.getByRole("listitem", { name: b.name })).toContainText("В сети", { timeout: 20_000 });
   await expect(b.page.getByRole("listitem", { name: a.name })).toContainText("В сети");
 }
 /** a вызывает и играет белыми. */
@@ -274,4 +275,71 @@ test("интернет, где соединение замирает после 
   console.log(`в узкой сети ход виден у друга через, мс: ${all.map(Math.round).join(" ")}`);
   expect(Math.max(...all)).toBeLessThan(1500);
   clean(a, b);
+});
+
+/** Сколько времени на часах, мс. */
+async function clock({ page }: Player, bar: "my-bar" | "rival-bar"): Promise<number> {
+  const [minutes, seconds] = (await page.getByTestId(bar).getByRole("timer").innerText()).split(":").map(Number);
+  return minutes * 60_000 + seconds * 1000;
+}
+const network = (shift: number) => process.env.DUO_NARROW!.replace(/\d+(?=\/$)/, (port) => String(Number(port) + shift));
+const LINE = "e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7 f1e1 b7b5 a4b3 d7d6 c2c3 e8g8 h2h3 c6b8 d2d4 b8d7".split(" ");
+
+test("самый плохой интернет: соединение замирает почти сразу, а партия идёт и время не теряется", async ({ duo: [a, b] }) => {
+  test.skip(!near, "такой интернет есть только у проверки");
+  await a.page.addInitScript((url) => {
+    Object.assign(window, { FRIENDS_URL: url, offline: 0 });
+    new MutationObserver(() => document.querySelector("[data-testid=table-status]")?.textContent?.includes("Нет связи") && (window as unknown as { offline: number }).offline++)
+      .observe(document, { subtree: true, childList: true, characterData: true });
+  }, network(1));
+  await befriend(a, b);
+  await start(a, b);
+  const all: number[] = [];
+  const began = Date.now();
+  for (const [ply, uci] of LINE.entries()) {
+    all.push(await play(ply % 2 ? b : a, ply % 2 ? a : b, uci));
+    await a.page.waitForTimeout(700);
+  }
+  const took = Date.now() - began;
+  console.log(`в самой узкой сети ход виден у друга через, мс: ${all.map(Math.round).join(" ")}`);
+  expect(all.toSorted((x, y) => x - y)[Math.floor(all.length / 2)], "обычно ход доходит сразу").toBeLessThan(700);
+  expect(Math.max(...all)).toBeLessThan(5000);
+  // На двоих потрачено не больше, чем прошло.
+  const spent = 600_000 - (await clock(b, "my-bar")) - (await clock(b, "rival-bar"));
+  expect(spent).toBeLessThan(took + 1500);
+  expect(Math.abs((await clock(a, "my-bar")) - (await clock(b, "rival-bar")))).toBeLessThanOrEqual(1000);
+  expect(await a.page.evaluate(() => (window as unknown as { offline: number }).offline), "«Нет связи» ученик не видел").toBe(0);
+  clean(b);
+});
+
+test("связь пропала посреди своего хода: часы стоят у обоих, а потом идут с того же места", async ({ duo: [a, b] }) => {
+  test.skip(!near, "выключить сеть можно только у проверки");
+  test.setTimeout(100_000);
+  const power = (state: "on" | "off") => fetch(`${network(3).replace("ws:", "http:")}${state}`);
+  await a.page.addInitScript((url) => Object.assign(window, { FRIENDS_URL: url }), network(2));
+  await befriend(a, b);
+  await start(a, b);
+  await play(a, b, "e2e4");
+  await play(b, a, "e7e5");
+  await a.page.waitForTimeout(1500);
+  await power("off");
+  await expect(status(a)).toContainText("Нет связи, часы стоят", { timeout: 20_000 });
+  const stood = await clock(a, "my-bar");
+  await expect(a.page.getByTestId("my-bar").getByRole("timer")).not.toHaveAttribute("data-running");
+  await expect(status(b)).toContainText(/Друг не на связи.*Часы стоят/, { timeout: 35_000 });
+  const seen = await clock(b, "rival-bar");
+  expect(Math.abs(seen - stood), "у друга то же время").toBeLessThanOrEqual(9000);
+  // Ход без связи: он дождётся её сам.
+  await a.page.locator("#play-square-g1").click();
+  await a.page.locator("#play-square-f3").click();
+  await expect(status(a)).toContainText("Нет связи, часы стоятХод отправится сам");
+  expect(await clock(a, "my-bar")).toBe(stood);
+  await power("on");
+  await expect(board(b)).toHaveAttribute("data-fen", /5N2/, { timeout: 15_000 });
+  await expect(status(a)).toContainText(`Ходит ${b.name}`);
+  const [mine, theirs] = [await clock(a, "my-bar"), await clock(b, "rival-bar")];
+  expect(Math.abs(mine - theirs)).toBeLessThanOrEqual(1000);
+  expect(stood - mine, "за всё время без связи ничего не списано").toBeLessThanOrEqual(2000);
+  await play(b, a, "b8c6");
+  clean(b);
 });

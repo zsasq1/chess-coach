@@ -10,6 +10,9 @@ vi.mock("@/lib/friends/connection", async () => {
     FriendsError: Error,
     connect: () => undefined,
     useConnection: create(() => ({ status: "online" })),
+    quietFor: () => 0,
+    ping: () => undefined,
+    watchGame: () => undefined,
     send: (message: ClientMessage) =>
       new Promise<void>((resolve, reject) => {
         const settle = async (run: () => void) => {

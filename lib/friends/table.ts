@@ -5,7 +5,7 @@ import { other } from "../chess/pieces";
 import { lookAhead, premoveTargets } from "../chess/premove";
 import { useSettings } from "../game/settings";
 import { buzz } from "../haptics";
-import { send, useConnection, type FriendsError } from "./connection";
+import { ping, quietFor, send, useConnection, watchGame, type FriendsError } from "./connection";
 import { colorOf, FIRST_MOVE_MS, type Challenge, type ClientMessage, type Clocks, type Color, type GameOver, type LiveGame, type ServerMessage } from "./protocol";
 
 /** Сделанный ход и позиция после него. */
@@ -59,6 +59,8 @@ export type TableState = {
 const EMPTY = { game: null, line: [] as Step[], planned: [] as UciMove[], unsent: false, settled: false, refused: null, offeredAt: null, rematch: null, note: null };
 const LEFT = "friends-left";
 const RETRY_MS = 500;
+/** Часы сайта могут спешить на доли секунды. */
+const ZERO_MS = 200;
 
 /** Партия, какой её знает сервер. at — когда пришли её часы. */
 let truth: { game: LiveGame; at: number; awayAt: number } | null = null;
@@ -68,6 +70,9 @@ let mine: { ply: number; uci: string; spent: number; at: number; lost: boolean }
 let hasty: { over?: GameOver; overAt?: number; draw?: Color | null } = {};
 /** Когда стала видна позиция, над которой ученик думает. */
 let seenAt = 0;
+/** С какого мига связи нет: часы ученика стоят. null — связь есть. */
+let still: number | null = null;
+let zero: ReturnType<typeof setTimeout> | undefined;
 /** Моё приглашение на реванш и чужое, на которое уже ответили: оно ещё может прийти в запоздавшем списке. */
 let asked: string | null = null;
 let answered: string | null = null;
@@ -121,16 +126,29 @@ function wound(clocks: Clocks, ms: number): Clocks {
 /** Предложение ничьей после хода: тот, кто пошёл, не отвечая на него, отказался. */
 const offerAfter = (game: LiveGame): Color | null => (game.draw === turnOf(game.moves) ? game.draw : null);
 
-/** Часы с учётом моего хода. Если он не дошёл, на сервере идут мои: так их и показываем. */
+/** Часы с учётом моего хода. Если он не дошёл, на сервере ходить всё ещё мне. Без связи мои часы стоят: это время сервер вернёт. */
 function timing(): Pick<LiveGame, "clocks" | "firstMove"> & { clockAt: number } {
   const { game, at } = truth!;
   const { clocks, firstMove, time } = game;
-  if (!mine || mine.lost) return { clocks, firstMove, clockAt: at };
+  if (!mine || mine.lost) {
+    if (still === null || clocks.running !== colorOf(game, useTable.getState().me)) return { clocks, firstMove, clockAt: at };
+    return { clocks: { ...wound(clocks, still - at), running: null }, firstMove, clockAt: still };
+  }
   const color: Color = mine.ply % 2 ? "b" : "w";
   if (mine.ply === 0) return { clocks, firstMove: FIRST_MOVE_MS, clockAt: mine.at };
-  if (mine.ply === 1) return { clocks: { ...clocks, running: other(color) }, firstMove: null, clockAt: mine.at };
+  // Пока друга нет на связи, его часы стоят.
+  const running = game.away[other(color)] === null ? other(color) : null;
+  if (mine.ply === 1) return { clocks: { ...clocks, running }, firstMove: null, clockAt: mine.at };
   const left = wound(clocks, mine.at - at);
-  return { clocks: { ...left, [color]: left[color] + time.inc * 1000, running: other(color) }, firstMove: null, clockAt: mine.at };
+  return { clocks: { ...left, [color]: left[color] + time.inc * 1000, running }, firstMove: null, clockAt: mine.at };
+}
+
+/** Мои часы дошли до нуля. Сервер ждёт знака, что я на связи: иначе он решит, что время вышло из-за обрыва. */
+function watchZero(): void {
+  clearTimeout(zero);
+  const { game, clockAt, me } = useTable.getState();
+  const color = game && colorOf(game, me);
+  if (color && game.clocks.running === color) zero = setTimeout(ping, game.clocks[color] - (performance.now() - clockAt) + ZERO_MS);
 }
 
 /** Складывает то, что знает сервер, и то, что ученик уже сделал. */
@@ -150,6 +168,7 @@ function show(extra: Partial<TableState> = {}): void {
     },
     line, clockAt, awayAt, unsent: mine?.lost ?? false, settled: game.over !== null, ...(over && { planned: [] }), ...extra,
   });
+  watchZero();
 }
 
 /** Отправляет мой ход. Обрыв его не отменяет: он уйдёт снова. */
@@ -197,7 +216,7 @@ function make(move: Move, rest: UciMove[] = [], spent?: number): void {
     hasty.draw = null;
     send({ t: "draw", game: game.id, yes: false }).catch(() => undefined);
   }
-  mine = { ply: game.moves.length, uci: toUci(move), spent: Math.max(0, Math.round(spent ?? now - seenAt)), at: now, lost: false };
+  mine = { ply: game.moves.length, uci: toUci(move), spent: Math.max(0, Math.round(spent ?? (still ?? now) - seenAt)), at: now, lost: false };
   const end = ending([...state.line, { uci: mine.uci, san: move.san, fen: move.after }]);
   if (end) hasty = { over: { ...end, ratings: null, at: Date.now() }, overAt: now };
   deliver();
@@ -424,6 +443,23 @@ export const useTable = create<TableState>((set, get) => ({
   },
 }));
 
+watchGame(() => (truth && !truth.game.over ? { game: truth.game.id, ply: truth.game.moves.length } : null));
+
+// Обрыв останавливает мои часы, а связь пускает их снова.
+useConnection.subscribe(({ status }) => {
+  const now = performance.now();
+  if (status === "lost" && still === null) {
+    still = now - quietFor();
+    if (truth && !truth.game.over) show();
+  } else if (status === "online" && still !== null) {
+    seenAt += now - Math.max(still, seenAt);
+    still = null;
+    if (truth && !truth.game.over) show();
+    // Прежнее соединение ожило само: welcome не придёт, и ход никто не повторит.
+    setTimeout(() => mine?.lost && resend());
+  }
+});
+
 // Правила поменялись посреди партии: что было сделано по прежним, отменяется.
 useSettings.subscribe((now, before) => {
   if (now.premove !== before.premove || now.confirmMoves !== before.confirmMoves) useTable.setState({ planned: [] });
@@ -470,7 +506,11 @@ export function receiveTable(message: ServerMessage): void {
     }
     case "away":
       if (!about) return;
-      truth = { ...truth!, game: { ...truth!.game, away: message.away }, awayAt: performance.now() };
+      truth = {
+        game: { ...truth!.game, away: message.away, clocks: message.clocks ?? truth!.game.clocks },
+        at: message.clocks ? performance.now() : truth!.at,
+        awayAt: performance.now(),
+      };
       return show();
     case "over":
       if (about) finish(message.over, message.clocks);
