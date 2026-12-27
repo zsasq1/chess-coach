@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { useConnection } from "@/lib/friends/connection";
 import { goLive } from "@/lib/friends/live";
 import { accept, add, answer, decline, incoming, remove, useLobby } from "@/lib/friends/lobby";
@@ -11,6 +11,7 @@ import { Fold } from "../Fold";
 import { Icon } from "../icons";
 import { Loading, PageBody } from "../Page";
 import { preloadBoard } from "../preloadBoard";
+import { CallCard } from "./CallCard";
 import { ChallengeSheet, Dots, Duel } from "./ChallengeSheet";
 import { FriendGame } from "./FriendGame";
 import { MeSheet } from "./MeSheet";
@@ -62,12 +63,80 @@ function useNow(): number {
 /** Сначала те, с кем можно сыграть сейчас, потом те, кто заходил недавно. */
 const byPresence = (a: Friend, b: Friend) => Number(b.online) - Number(a.online) || Number(a.playing) - Number(b.playing) || (a.online ? a.name.localeCompare(b.name) : b.seen - a.seen);
 
+/** Вызов пришёл на уже открытую страницу: то, что стоит под ним, съезжает, а не прыгает. */
+function useMakeWay(page: RefObject<HTMLDivElement | null>) {
+  const seen = useRef<HTMLElement[] | null>(null);
+  useLayoutEffect(() => {
+    const before = seen.current;
+    const asks = page.current?.querySelector<HTMLElement>(".asks");
+    const cards = [...(asks?.children ?? [])] as HTMLElement[];
+    seen.current = page.current && cards;
+    const fresh = cards.filter((card) => card.matches("[data-call]") && !before?.includes(card));
+    // Прокрученную страницу держит на месте сам браузер: см. useUnseen.
+    if (!before || !asks || !fresh.length || page.current!.style.overflowAnchor === "auto" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const rest = ([...page.current!.children, ...cards] as HTMLElement[]).filter((node) => node !== asks && !fresh.includes(node));
+    const places = () => rest.map((node) => [node.offsetLeft, node.offsetTop]);
+    const now = places();
+    // Где всё стояло бы без новых карточек. Прежние места не помним: с тех пор экран могли повернуть.
+    const added = fresh.length === cards.length ? [asks] : fresh;
+    added.forEach((node) => { node.hidden = true; });
+    const old = places();
+    added.forEach((node) => { node.hidden = false; });
+    rest.forEach((node, i) => {
+      const [x, y] = [old[i][0] - now[i][0], old[i][1] - now[i][1]];
+      if (x || y) node.animate({ transform: [`translate(${x}px, ${y}px)`, "none"] }, { duration: 260, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+    });
+  });
+}
+
+/** Верх экрана закрывает шапка. На компьютере она уезжает вместе со страницей. */
+const lid = () => Math.max(0, document.querySelector("header")!.getBoundingClientRect().bottom);
+/** Не меньше высоты карточки вызова. */
+const CARD_PX = 200;
+
+/**
+ * Открыт полный список или страница прокручена, и карточки на экране нет: тогда о ней скажет плашка, Notices.tsx.
+ * Что здесь уже видели, о том второй раз не говорим. ids — в том же порядке, что и карточки.
+ */
+function useUnseen(page: RefObject<HTMLDivElement | null>, ids: string[]) {
+  const seen = useRef(new Set<string>());
+  useLayoutEffect(() => {
+    const look = () => {
+      const cards = page.current?.querySelector(".asks")?.children;
+      const unseen = ids.filter((id, i) => {
+        if (seen.current.has(id)) return false;
+        const { top, bottom } = cards?.[i]?.getBoundingClientRect() ?? { top: 0, bottom: 0 };
+        const middle = (top + bottom) / 2;
+        if (middle <= lid() || middle >= innerHeight) return true;
+        seen.current.add(id);
+        return false;
+      });
+      if (unseen.join() !== useLobby.getState().unseen.join()) useLobby.setState({ unseen });
+    };
+    const scroll = () => {
+      look();
+      // Когда над экраном что-то добавилось, браузер сам удерживает то, что человек читает. У верха страницы это мешает:
+      // новый вызов ушёл бы за край. Решать надо заранее, когда вызов уже на странице, поздно.
+      page.current?.style.setProperty("overflow-anchor", page.current.getBoundingClientRect().top + CARD_PX > lid() ? "none" : "auto");
+    };
+    // Каскад только что показан, а страница может быть уже прокручена.
+    if (page.current && !page.current.style.overflowAnchor) scroll();
+    else look();
+    addEventListener("scroll", scroll, { passive: true });
+    return () => removeEventListener("scroll", scroll);
+  });
+  useEffect(() => () => useLobby.setState({ unseen: [] }), []);
+}
+
 function Friends({ me }: { me: Me }) {
   const lobby = useLobby();
   const { requests, sent, calls, playing } = lobby;
   const friends = lobby.friends.toSorted(byPresence);
   const invites = incoming(lobby);
   const now = useNow();
+  const page = useRef<HTMLDivElement>(null);
+  useMakeWay(page);
+  useUnseen(page, [...invites, ...requests].map(({ id }) => id));
   const [all, setAll] = useState(false);
   const [profile, setProfile] = useState(false);
   const [asking, setAsking] = useState({ id: "", open: false, opener: "" });
@@ -99,11 +168,11 @@ function Friends({ me }: { me: Me }) {
 
   return (
     <PageBody title="Друзья" aside={<Offline />}>
-      <div className="cascade flex flex-col gap-6 wide:grid wide:grid-cols-[minmax(0,1fr)_22rem] wide:items-start wide:gap-x-10">
+      <div ref={page} className="cascade flex flex-col gap-6 wide:grid wide:grid-cols-[minmax(0,1fr)_22rem] wide:items-start wide:gap-x-10">
         {(invites.length > 0 || requests.length > 0) && (
-          <section aria-label="Ждут твоего ответа" className="grid gap-y-2.5 wide:col-span-2 wide:grid-cols-subgrid">
-            {invites.map((invite) => (
-              <Asks key={invite.id} person={invite.from} title={callText(invite)} about={terms(invite)} away={friends.find(({ id }) => id === invite.from.id)?.online === false} onNo={() => void decline(invite)} onYes={() => void accept(invite)} go />
+          <section aria-label="Ждут твоего ответа" className="asks relative z-1 grid gap-y-2.5 wide:col-span-2 wide:grid-cols-subgrid">
+            {invites.map((invite, i) => (
+              <Asks key={invite.id} person={invite.from} title={callText(invite)} about={terms(invite)} away={friends.find(({ id }) => id === invite.from.id)?.online === false} onNo={() => void decline(invite)} onYes={() => void accept(invite)} order={i} />
             ))}
             {requests.map((person) => (
               <Asks key={person.id} person={person} title={`${person.name} зовёт в друзья`} about={`Рейтинг ${person.rating}`} onNo={() => void answer(person, false)} onYes={() => void answer(person, true)} />
@@ -226,7 +295,7 @@ function Row({ friend, now, called, onAsk }: { friend: Friend; now: number; call
 }
 
 /** Кто-то ждёт ответа: зовёт сыграть или дружить. */
-function Asks({ person, title, about, away = false, onNo, onYes, go = false }: {
+function Asks({ person, title, about, away = false, onNo, onYes, order }: {
   person: Person;
   title: string;
   about: string;
@@ -234,10 +303,12 @@ function Asks({ person, title, about, away = false, onNo, onYes, go = false }: {
   away?: boolean;
   onNo: () => void;
   onYes: () => void;
-  go?: boolean;
+  /** Зовёт сыграть: какой это вызов по счёту. Нет — зовёт дружить. */
+  order?: number;
 }) {
-  return (
-    <div role="group" aria-label={title} className={`rounded-2xl bg-panel p-3 ${go ? "ring-2 ring-go/70 ring-inset" : ""}`}>
+  const look = "rounded-2xl bg-panel p-3";
+  const inside = (
+    <>
       <div className="flex items-center gap-3">
         <PersonFace person={person} className="size-12 shrink-0" />
         <div className="min-w-0 leading-snug">
@@ -250,8 +321,11 @@ function Asks({ person, title, about, away = false, onNo, onYes, go = false }: {
         <button type="button" className="btn" onClick={onNo}>Отклонить</button>
         <button type="button" className="btn btn-go" onClick={onYes}>Принять</button>
       </div>
-    </div>
+    </>
   );
+  return order === undefined
+    ? <div role="group" aria-label={title} className={look}>{inside}</div>
+    : <CallCard role="group" aria-label={title} live={!away} order={order} className={look}>{inside}</CallCard>;
 }
 
 /** Поле «Добавить друга» и приглашения без ответа. */

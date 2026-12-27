@@ -1,5 +1,5 @@
 import { devices, expect, test as base, type Browser, type Page } from "@playwright/test";
-import { calm, closeEnd, gameEnd, move, settled } from "./helpers";
+import { callReady, calm, closeEnd, gameEnd, incomingCall, move, settled } from "./helpers";
 
 type Player = { page: Page; name: string; problems: string[] };
 /** Сервер на этом же компьютере: сроки короче, а сети между игроками нет. */
@@ -51,6 +51,7 @@ async function start(a: Player, b: Player, time = "5 минут"): Promise<void>
   await sheet(a).getByRole("button", { name: time, exact: true }).last().click();
   await sheet(a).getByRole("radio", { name: "Белыми" }).check({ force: true });
   await sheet(a).getByRole("button", { name: "Играть!" }).click();
+  await callReady(incomingCall(b.page));
   await b.page.getByRole("group", { name: new RegExp(a.name) }).getByRole("button", { name: "Принять" }).click();
   await Promise.all([a, b].map((one) => expect(board(one)).toBeVisible()));
   await expect(sheet(a)).toHaveCount(0);
@@ -198,7 +199,7 @@ test("друг ещё не на сайте: вызов ждёт, а партия
   await b.page.goto("./puzzles/");
   const call = b.page.getByRole("region", { name: "Вызов" });
   await expect(call).toContainText(a.name);
-  await calm(b.page);
+  await callReady(incomingCall(b.page));
   await call.getByRole("button", { name: "Принять" }).click();
   for (const one of [a, b]) await expect(board(one)).toBeVisible();
   const white = (await status(a).innerText()).includes("Твой ход") ? a : b;

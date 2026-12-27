@@ -25,6 +25,8 @@ type LobbyState = Lists & {
   watching: string | null;
   /** Приглашения в друзья, о которых на этом устройстве ещё не говорили. */
   fresh: string[];
+  /** Кто ждёт ответа на странице «Друзья», но на экран там ещё не попадал: вызовы и приглашения по id. */
+  unseen: string[];
   /** Вызов принят, партия вот-вот начнётся. */
   starting: Person | null;
   /** Партия, которая идёт прямо сейчас. */
@@ -57,7 +59,7 @@ let truth = remembered();
 type Patch = { apply: (lists: Lists) => Lists; done: boolean };
 let patches: Patch[] = [];
 
-export const useLobby = create<LobbyState>(() => ({ ...truth, calls: {}, watching: null, fresh: [], starting: null, playing: null, note: null }));
+export const useLobby = create<LobbyState>(() => ({ ...truth, calls: {}, watching: null, fresh: [], unseen: [], starting: null, playing: null, note: null }));
 
 const same = (id: string) => (person: { id: string }) => person.id === id;
 const other = (id: string) => (person: { id: string }) => person.id !== id;

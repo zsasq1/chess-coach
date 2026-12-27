@@ -260,6 +260,8 @@ describe("партия с тренером", { timeout: 60_000 }, () => {
     expect(twice()).toEqual([]);
     await until(() => expect(kept(game().id)!.moves.at(-1)!.cls).toBeTruthy());
     expect(game().moves.at(-1)!.cls).toBe(graded.moves.at(-1)!.cls);
+    // Иначе опоздавшие слова об этой партии прозвучат уже в следующей проверке.
+    await until(() => expect(closing()).toBeDefined());
   });
 
   it("звук выключен: тренер молчит, а мысль о партии в окне есть", async () => {

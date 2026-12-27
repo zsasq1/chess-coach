@@ -24,7 +24,7 @@ export const fen = (page: Page) => page.getByTestId("board").getAttribute("data-
 
 /** Ждём, пока всё вылетит на свои места: до этого размеры и отступы мерить рано. */
 export const settled = (page: Page) =>
-  page.waitForFunction(() => !document.getAnimations().some((move) => /^(unfold|appear)/.test((move as CSSAnimation).animationName ?? "")));
+  page.waitForFunction(() => !document.getAnimations().some((move) => /^(unfold|appear|call-in)/.test((move as CSSAnimation).animationName ?? "")));
 
 /** Лицо тренера: подпись видимого портрета. */
 export const face = (page: Page) => page.getByTestId("coach-face").filter({ visible: true }).first();
@@ -90,6 +90,11 @@ export async function closeEnd(page: Page): Promise<void> {
   // На том же месте может оказаться крестик доски, а второе касание подряд сайт не засчитывает.
   await calm(page);
 }
+
+/** Вызов от друга: карточка в разделе «Друзья» или плашка поверх другой страницы. */
+export const incomingCall = (page: Page) => page.locator("[data-call]");
+/** Вызов появился целиком и слышит нажатия. До этого он их не считает: он мог выйти прямо под пальцем. */
+export const callReady = (call: Locator) => expect(call, "вызов слышит нажатия").toHaveAttribute("data-ready");
 
 export async function askCoach(page: Page, question: string): Promise<void> {
   // На телефоне чат открывается значком в шапке, на компьютере он всегда рядом с доской.

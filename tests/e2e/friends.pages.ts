@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { CODE, friend, FRIENDS, FriendsServer, HOUR, person } from "./friends-server";
-import { fen, move, myTurn, newGame, settled } from "./helpers";
+import { callReady, fen, incomingCall, move, myTurn, newGame, settled } from "./helpers";
 
 const SIZES = {
   iphone: [{ width: 402, height: 874 }, { width: 402, height: 812 }, { width: 375, height: 667 }, { width: 320, height: 568 }],
@@ -372,6 +372,7 @@ test("вызов посреди партии с тренером: доска н�
   await move(page, "d2", "d4");
   await expect.poll(() => fen(page)).not.toBe(position);
 
+  await callReady(incomingCall(page));
   await call.getByRole("button", { name: "Скрыть" }).click();
   await expect(call).toHaveCount(0);
   const button = page.locator("#menu-button");
@@ -390,7 +391,7 @@ test("вызов посреди партии с тренером: доска н�
   server.mute = true;
   // Первые мгновения плашка не нажимается: она могла появиться прямо под пальцем.
   await expect(call).toBeVisible();
-  await settled(page);
+  await callReady(incomingCall(page));
   await call.getByRole("button", { name: "Отклонить" }).click();
   await expect(call, "сразу, до ответа сервера").toHaveCount(0);
   await expect.poll(() => last(server)).toMatchObject({ t: "decline" });
@@ -401,7 +402,7 @@ test("вызов посреди партии с тренером: доска н�
   server.invite(server.friends[0]);
   server.mute = true;
   await expect(call).toBeVisible();
-  await settled(page);
+  await callReady(incomingCall(page));
   await call.getByRole("button", { name: "Принять" }).click();
   await expect(page).toHaveURL(/\/friends\/$/);
   await expect(page.getByRole("status").filter({ hasText: "Начинаем партию" })).toBeVisible();
@@ -423,6 +424,7 @@ test("плашка не закрывает доску ни на одном те�
   await expect(call, "Бабушки нет в сети: партия всё равно не начнётся").toHaveCount(0);
   server.update(() => { server.friends[3].online = true; });
   await expect(call).toBeVisible();
+  await callReady(incomingCall(page));
   for (const size of SIZES.iphone) {
     await page.setViewportSize(size);
     const [notice, place] = [(await call.boundingBox())!, (await board.boundingBox())!];
@@ -472,7 +474,7 @@ test("страница с доской ещё загружается: плашк
   server.invite(server.friends[0]);
   const call = notice(page, "Вызов");
   await expect(call).toBeVisible();
-  await page.waitForTimeout(400);
+  await callReady(incomingCall(page));
   await call.getByRole("button", { name: "Принять" }).click();
   await expect(notice(page, "Партия начинается")).toContainText("Открываем доску");
   await expect(notice(page, "Идёт партия"), "с доски ещё никто не уходил").toHaveCount(0);

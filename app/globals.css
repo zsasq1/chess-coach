@@ -314,6 +314,20 @@ p {
     --fall: 0;
     --slide: 0;
   }
+  /*
+   * «Ждут твоего ответа». Вызов приводит пешка, каскад ему не нужен, поэтому сам раздел стоит на месте,
+   * а приглашения в друзья вылетают по-прежнему: оба движения каскада складываются на самой карточке.
+   */
+  .cascade > .asks {
+    animation: none;
+    > * {
+      animation: unfold 360ms var(--ease-soft) var(--late) backwards, unfold-in 360ms var(--ease-glide) var(--late) backwards;
+      animation-composition: replace, add;
+    }
+    > [data-call] {
+      animation: none;
+    }
+  }
   /* Доску не размываем: для телефона это дорого. */
   .cascade > :has([data-fen]) {
     --blur: 0px;
@@ -993,6 +1007,167 @@ dialog[data-open] .finale {
   100% {
     opacity: 0;
     transform: translate(calc(var(--x) * 1.12), calc(var(--y) + 60cqmin)) rotate(calc(var(--turn) * 2));
+  }
+}
+
+/*
+ * Вызов от друга, CallCard.tsx. У левого края возникает пешка, бежит направо в четыре прыжка и открывает за собой карточку.
+ * Карточка, рамка и пешка идут по одним и тем же отметкам, поэтому не расходятся: с 10% до 80% правый край рамки едет ровно
+ * за серединой пешки, до 88% доезжает до места, а пешка уходит.
+ * Потом, пока вызов ждёт ответа, рамка и свет вокруг бьются. Меняются только прозрачность и размер двух слоёв,
+ * поэтому карточка не перерисовывается, а текст и кнопки стоят на месте.
+ */
+[data-call] {
+  --pawn: 2.5rem;
+  position: relative;
+  &:not([data-ready]) > .call-card {
+    pointer-events: none;
+  }
+}
+.call-card {
+  animation: call-in-open var(--comes) linear var(--wait) backwards;
+}
+.call-frame,
+[data-live]::before,
+[data-live]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 1rem;
+  pointer-events: none;
+}
+.call-frame {
+  border: 2px solid rgb(131 189 98 / 0.7);
+  animation: call-in-frame var(--comes) linear var(--wait) backwards;
+}
+/* Дорога короче карточки на ширину пешки: сдвиг на -100% ставит пешку ровно к левому краю. */
+.call-way {
+  position: absolute;
+  inset: 0 var(--pawn) 0 0;
+  pointer-events: none;
+  animation: call-in-run var(--comes) linear var(--wait) backwards;
+}
+.call-pawn {
+  position: absolute;
+  bottom: 0.375rem;
+  left: 100%;
+  width: var(--pawn);
+  height: var(--pawn);
+  background-size: contain;
+  /* Стоит чуть присев: перед первым прыжком и после последнего. */
+  transform: scale(1, 0.88);
+  transform-origin: 50% 90%;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.75));
+  visibility: hidden;
+  /* Прыжок — это путь вверх и он же обратно, поэтому на четыре прыжка восемь раз. */
+  animation:
+    call-in-hop calc(var(--comes) * 0.0875) ease-out calc(var(--wait) + var(--comes) * 0.1) 8 alternate,
+    call-in-pawn var(--comes) var(--ease-soft) var(--wait) backwards;
+}
+/* Волна расходится из-под карточки. */
+[data-live]::before {
+  opacity: 0;
+  box-shadow: 0 0 2px 1.5px var(--color-go);
+  animation: call-pulse-wave 2s linear calc(var(--wait) + var(--comes)) infinite backwards;
+}
+/* Без движения свет просто горит. */
+[data-live]::after {
+  opacity: 0.6;
+  box-shadow: inset 0 0 0 2px #a4dc84, inset 0 0 1.25rem rgb(131 189 98 / 0.4), 0 0 0.75rem 1px rgb(131 189 98 / 0.75);
+  animation: call-pulse-light 2s linear calc(var(--wait) + var(--comes)) infinite backwards;
+}
+@keyframes call-in-open {
+  0% {
+    clip-path: inset(0 100% 0 0 round 1rem);
+  }
+  10% {
+    clip-path: inset(0 calc(100% - var(--pawn) / 2) 0 0 round 1rem);
+  }
+  80% {
+    clip-path: inset(0 calc(var(--pawn) / 2) 0 0 round 1rem);
+  }
+  88%,
+  100% {
+    clip-path: inset(0 0 0 0 round 1rem);
+  }
+}
+@keyframes call-in-frame {
+  0% {
+    right: 100%;
+    opacity: 0;
+  }
+  10% {
+    right: calc(100% - var(--pawn) / 2);
+    opacity: 1;
+  }
+  80% {
+    right: calc(var(--pawn) / 2);
+  }
+  88%,
+  100% {
+    right: 0;
+  }
+}
+@keyframes call-in-run {
+  0%,
+  10% {
+    transform: translateX(-100%);
+  }
+  80%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes call-in-hop {
+  to {
+    transform: translateY(-0.75rem) rotate(7deg);
+  }
+}
+@keyframes call-in-pawn {
+  0% {
+    visibility: visible;
+    opacity: 0;
+    scale: 0.6;
+  }
+  12%,
+  80% {
+    opacity: 1;
+    scale: 1;
+    animation-timing-function: ease-out;
+  }
+  100% {
+    visibility: visible;
+    opacity: 0;
+    scale: 0.8;
+  }
+}
+@keyframes call-pulse-light {
+  0% {
+    opacity: 0;
+    animation-timing-function: ease-out;
+  }
+  16% {
+    opacity: 1;
+    animation-timing-function: ease-in-out;
+  }
+  75%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes call-pulse-wave {
+  0% {
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.7;
+    transform: none;
+    animation-timing-function: var(--ease-soft);
+  }
+  60%,
+  100% {
+    opacity: 0;
+    transform: scale(1.018, 1.055);
   }
 }
 
