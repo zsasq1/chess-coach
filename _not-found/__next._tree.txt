@@ -1,4 +1,4 @@
 :HL["/chess-coach/_next/static/chunks/10lc0b-fivw__.css","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"/_not-found","h":96,"c":"$Q2"}]]
-0:{"b":"NQZeFd5XzVxv435sF6S8p","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"A2feeXUrmjgq3qTttcAJi","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
