@@ -140,3 +140,25 @@ export async function loadGame(page: Page, startFen = DEFAULT_POSITION, sans: st
   });
   expect(response.ok(), await response.text()).toBe(true);
 }
+
+/** Расстановка: { e2: "wP", … }. */
+export const placement = (position: string) =>
+  Object.fromEntries(new Chess(position).board().flat().flatMap((p) => (p ? [[p.square, p.color + p.type.toUpperCase()]] : [])));
+
+/** Что стоит на большой доске. Фигура не на своём поле помечена. */
+const shown = (page: Page) =>
+  page.getByTestId("board").evaluate((board) =>
+    Object.fromEntries(
+      [...board.querySelectorAll<HTMLElement>("[data-square] [data-piece]")].map((piece) => {
+        const cell = piece.closest<HTMLElement>("[data-square]")!;
+        const [a, b] = [piece.getBoundingClientRect(), cell.getBoundingClientRect()];
+        return [cell.dataset.square, piece.dataset.piece + (Math.hypot(a.x - b.x, a.y - b.y) < 1 ? "" : " съехала")];
+      }),
+    ),
+  );
+
+/** Доска совпадает с позицией, когда скольжение закончилось. */
+export async function expectBoard(page: Page, position: string): Promise<void> {
+  await expect(page.getByTestId("board")).toHaveAttribute("data-fen", position);
+  await expect.poll(() => shown(page), position).toEqual(placement(position));
+}

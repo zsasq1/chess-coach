@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import type { MoveClass } from "@/lib/engine/classify";
 import type { MoveRecord } from "@/lib/game/types";
+import { useRushing } from "./HoldButton";
 import { classColor, MoveBadge } from "./MoveBadge";
 import { San } from "./San";
 
@@ -50,7 +51,7 @@ export function MoveList({
       box.scrollTo({ top: element!.offsetTop - box.clientHeight / 2, left: element!.offsetLeft - box.clientWidth / 2 });
       return;
     }
-    const calm = !placed.current || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const calm = !placed.current || useRushing.getState() || matchMedia("(prefers-reduced-motion: reduce)").matches;
     placed.current = true;
     let left = element ? element.offsetLeft + (element.offsetWidth - box.clientWidth) / 2 : 0;
     if (snap) {

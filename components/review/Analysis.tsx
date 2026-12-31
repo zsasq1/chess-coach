@@ -150,8 +150,8 @@ export function Analysis({ game, index }: { game: SavedGame; index: number }) {
     >
       <Tool glyph="first" label="Сначала" disabled={at < 0} onClick={() => go(-1)} />
       <Tool glyph="flip" label="Перевернуть" spoken="Перевернуть доску" onClick={() => setOrientation(orientation === "w" ? "b" : "w")} />
-      <Tool glyph="back" label="Назад" spoken="Ход назад" disabled={at < 0} onClick={() => go(at - 1)} />
-      <Tool glyph="next" label="Вперёд" spoken="Ход вперёд" disabled={at >= moves.length - 1} onClick={() => go(at + 1)} />
+      <Tool glyph="back" label="Назад" spoken="Ход назад" hold disabled={at < 0} onClick={() => go(at - 1)} />
+      <Tool glyph="next" label="Вперёд" spoken="Ход вперёд" hold disabled={at >= moves.length - 1} onClick={() => go(at + 1)} />
     </Stage>
   );
 }

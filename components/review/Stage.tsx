@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { HoldButton } from "../HoldButton";
 
 /**
  * Экран разбора и анализа. На телефоне блоки идут сверху вниз с равными промежутками (.stage),
@@ -55,7 +56,7 @@ const GLYPHS = {
 
 /** Кнопка под доской: значок и подпись под ним. */
 export function Tool({
-  glyph, label, spoken, active, big, go, act, ...button
+  glyph, label, spoken, active, big, go, act, hold, ...button
 }: {
   glyph: keyof typeof GLYPHS;
   label: string;
@@ -68,12 +69,15 @@ export function Tool({
   go?: boolean;
   /** Что делает кнопка сейчас, если на этом месте бывают разные: по нему узнаём лишнее касание. */
   act?: string;
+  /** Пока кнопку держат, нажатие повторяется. */
+  hold?: boolean;
   id?: string;
   disabled?: boolean;
   onClick: () => void;
 }) {
+  const Button = hold ? HoldButton : "button";
   return (
-    <button
+    <Button
       type="button"
       aria-label={spoken}
       aria-pressed={active || undefined}
@@ -85,17 +89,17 @@ export function Tool({
     >
       <svg viewBox="0 0 24 24" className={`shrink-0 ${big ? "size-7" : "size-6"}`} aria-hidden="true">{GLYPHS[glyph]}</svg>
       {label}
-    </button>
+    </Button>
   );
 }
 
-const STEP = "grid size-11 shrink-0 place-items-center rounded-lg text-muted transition-[color,opacity] hover:text-ink disabled:pointer-events-none disabled:opacity-30 wide:h-10 wide:w-full wide:bg-raised/60";
+const STEP = "grid size-11 shrink-0 place-items-center rounded-lg text-muted transition-[color,opacity] hover:text-ink active:text-ink disabled:pointer-events-none disabled:opacity-30 wide:h-10 wide:w-full wide:bg-raised/60";
 
-/** Ход назад или вперёд по краям ленты. На компьютере эти кнопки стоят рядом под списком. */
+/** Ход назад или вперёд по краям ленты, а если держать — много ходов подряд. На компьютере эти кнопки стоят рядом под списком. */
 export function StepButton({ to, disabled, onClick }: { to: "back" | "next"; disabled: boolean; onClick: () => void }) {
   return (
-    <button type="button" aria-label={to === "back" ? "Предыдущий ход" : "Следующий ход"} className={STEP} disabled={disabled} onClick={onClick}>
+    <HoldButton aria-label={to === "back" ? "Предыдущий ход" : "Следующий ход"} className={STEP} disabled={disabled} onClick={onClick}>
       <svg viewBox="0 0 24 24" className="size-7 wide:size-6" aria-hidden="true">{GLYPHS[to]}</svg>
-    </button>
+    </HoldButton>
   );
 }

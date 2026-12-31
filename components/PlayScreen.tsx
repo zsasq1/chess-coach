@@ -25,6 +25,7 @@ import { classColor, MoveBadge } from "./MoveBadge";
 import { END_BUTTON, EndButton } from "./EndButton";
 import { EvalBar } from "./EvalBar";
 import { SettingsButton, SettingsSheet } from "./GameSettings";
+import { HoldButton } from "./HoldButton";
 import { Icon } from "./icons";
 import { LazyBoard } from "./LazyBoard";
 import { MoveList } from "./MoveList";
@@ -511,8 +512,8 @@ export function PlayScreen({ against = "coach" }: { against?: "coach" | "bot" })
           <MoveList moves={game.moves} startFen={game.startFen} current={index} badges={settings.badges && !bot && "player"} onSelect={go} />
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" className="btn" disabled={index < 0} onClick={() => go(index - 1)}><Icon name="back" /> Назад</button>
-          <button type="button" className="btn" disabled={live} onClick={() => go(index + 1)}>Вперёд <Icon name="next" /></button>
+          <HoldButton className="btn" disabled={index < 0} onClick={() => go(index - 1)}><Icon name="back" /> Назад</HoldButton>
+          <HoldButton className="btn" disabled={live} onClick={() => go(index + 1)}>Вперёд <Icon name="next" /></HoldButton>
         </div>
         {/* Тренер без звука ещё ничего не сказал: место остаётся ходам. */}
         {!bot && (settings.voice || game.chat.length > 0) && (

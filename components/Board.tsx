@@ -8,6 +8,7 @@ import { premoveTargets } from "@/lib/chess/premove";
 import type { SquareArrow } from "@/lib/coach/facts";
 import type { MoveClass } from "@/lib/engine/classify";
 import { useSettings } from "@/lib/game/settings";
+import { useRushing } from "./HoldButton";
 import { classColor, MoveBadge } from "./MoveBadge";
 import { BOARD_IMAGE, LAST_MOVE, PieceImage } from "./PieceImage";
 
@@ -77,6 +78,8 @@ function difference(before: string, after: string): number {
 }
 /** Ход и ответ на него меняют не больше восьми полей: столько выходит, когда рокируют обе стороны. */
 const TWO_MOVES = 8;
+/** Пока ходы бегут под удержанием, фигура успевает доехать до следующего хода. */
+const RUSH_MS = 45;
 
 type Target = { to: string; captured: boolean; promotion?: string };
 
@@ -116,6 +119,7 @@ export default function Board({
   onSquare, paint = {}, labels = true,
 }: BoardProps) {
   const settings = useSettings();
+  const rushing = useRushing();
   const [picked, setPicked] = useState<string | null>(null);
   const [promotion, setPromotion] = useState<{ fen: string; from: string; to: string } | null>(null);
   // В тренажёре доски королей может не быть.
@@ -200,7 +204,7 @@ export default function Board({
             id,
             position: fen,
             boardOrientation: orientation === "w" ? "white" : "black",
-            animationDurationInMs: settings.fastAnimation ? 90 : 180,
+            animationDurationInMs: rushing ? RUSH_MS : settings.fastAnimation ? 90 : 180,
             allowDragging: canMove,
             allowDragOffBoard: false,
             dragActivationDistance: 4,

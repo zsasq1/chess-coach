@@ -1,7 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { Chess, DEFAULT_POSITION, type Color } from "chess.js";
 import type { SavedGame } from "@/lib/game/types";
-import { backButton, nextButton } from "./helpers";
+import { backButton, expectBoard, move, nextButton } from "./helpers";
 import { openReport, sample } from "./report";
 
 type Moves = Pick<SavedGame["moves"][number], "uci" | "san" | "fen">[];
@@ -172,4 +172,73 @@ test("значок оценки не выходит за доску и не за
       expect(Math.max(cell!.y - mark!.y, right - cell!.x - cell!.width), `${state}: соседнее поле`).toBeLessThan(3);
     }
   }
+});
+
+/** Держит кнопку, пока не выполнится условие. */
+async function hold(page: Page, button: Locator, until: () => Promise<void>): Promise<void> {
+  await button.hover();
+  await page.mouse.down();
+  await until();
+  await page.mouse.up();
+}
+
+test("стрелку держат: ходы бегут, пока не отпустят, а нажатие листает по одному", async ({ page }) => {
+  const long = sample("long");
+  const moves = long.moves.slice(0, long.moves.findLastIndex(({ fen }) => fen.includes(` ${long.playerColor} `)) + 1);
+  const fens = [DEFAULT_POSITION, ...moves.map(({ fen }) => fen)];
+  const last = fens.length - 1;
+  const board = page.getByTestId("board");
+  const index = async () => fens.indexOf((await board.getAttribute("data-fen"))!);
+  await openGame(page, long.playerColor, DEFAULT_POSITION, moves);
+
+  await backButton(page).click();
+  await page.waitForTimeout(500);
+  expect(await index(), "одно нажатие — один ход").toBe(last - 1);
+
+  await hold(page, backButton(page), () => expect.poll(index, { intervals: [30] }).toBeLessThan(last - 6));
+  const stopped = await index();
+  expect(stopped, "остановились не в начале").toBeGreaterThan(0);
+  await page.waitForTimeout(600);
+  expect(await index(), "после отпускания ходы стоят").toBeGreaterThanOrEqual(stopped - 1);
+  const rest = await index();
+  await backButton(page).click();
+  await expect.poll(index, "нажатие после удержания").toBe(rest - 1);
+
+  await hold(page, backButton(page), () => expect(backButton(page)).toBeDisabled());
+  expect(await index()).toBe(0);
+  await nextButton(page).click();
+  await expect.poll(index, "от начала вперёд").toBe(1);
+
+  await hold(page, nextButton(page), () => expect(nextButton(page)).toBeDisabled());
+  expect(await index()).toBe(last);
+  await expectBoard(page, fens[last]);
+});
+
+test("разбор: стрелку держат до конца партии и обратно, фигуры не путаются", async ({ page }) => {
+  const long = sample("long");
+  await openReport(page, long, "moves");
+  const back = page.getByRole("button", { name: "Предыдущий ход" });
+  await expect(page.getByTestId("board")).toHaveAttribute("data-fen", long.moves[0].fen);
+  await hold(page, nextButton(page), () => expect(nextButton(page)).toBeDisabled());
+  await expectBoard(page, long.moves.at(-1)!.fen);
+  await expect(page.getByTestId("moves").locator("[aria-current]")).toBeInViewport();
+  await hold(page, back, () => expect(back).toBeDisabled());
+  await expectBoard(page, DEFAULT_POSITION);
+});
+
+test("анализ: «Назад» и «Вперёд» тоже можно держать", async ({ page }) => {
+  const game = sample("win");
+  await openReport(page, game, "analysis");
+  const [back, next] = ["Ход назад", "Ход вперёд"].map((name) => page.getByRole("button", { name }));
+  const chess = new Chess(game.moves[0].fen);
+  await expectBoard(page, chess.fen());
+  for (const san of ["e5", "Nf3", "Nc6", "Bc4"]) {
+    const { from, to, after } = chess.move(san);
+    await move(page, from, to, "analysis");
+    await expectBoard(page, after);
+  }
+  await hold(page, back, () => expect(back).toBeDisabled());
+  await expectBoard(page, game.moves[0].fen);
+  await hold(page, next, () => expect(next).toBeDisabled());
+  await expectBoard(page, chess.fen());
 });
